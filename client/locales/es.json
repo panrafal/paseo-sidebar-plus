@@ -143,6 +143,8 @@
     "copyBranch": "Copiar nombre de rama",
     "copiedBranch": "Nombre de rama copiado",
     "rename": "Renombrar",
+    "markRead": "Marcar como leído",
+    "markUnread": "Marcar como no leído",
     "pin": "Fijar",
     "unpin": "Desfijar",
     "labels": "Etiquetas",

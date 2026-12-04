@@ -143,6 +143,8 @@
     "copyBranch": "Copier le nom de branche",
     "copiedBranch": "Nom de branche copié",
     "rename": "Renommer",
+    "markRead": "Marquer comme lu",
+    "markUnread": "Marquer comme non lu",
     "pin": "Épingler",
     "unpin": "Désépingler",
     "labels": "Libellés",

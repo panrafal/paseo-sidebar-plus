@@ -143,6 +143,8 @@
     "copyBranch": "Copiar nome do branch",
     "copiedBranch": "Nome do branch copiado",
     "rename": "Renomear",
+    "markRead": "Marcar como lido",
+    "markUnread": "Marcar como não lido",
     "pin": "Fixar",
     "unpin": "Desafixar",
     "labels": "Rótulos",

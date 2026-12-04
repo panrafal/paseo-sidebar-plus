@@ -143,6 +143,8 @@
     "copyBranch": "브랜치 이름 복사",
     "copiedBranch": "브랜치 이름을 복사했습니다",
     "rename": "이름 변경",
+    "markRead": "읽음으로 표시",
+    "markUnread": "읽지 않음으로 표시",
     "pin": "고정",
     "unpin": "고정 해제",
     "labels": "레이블",

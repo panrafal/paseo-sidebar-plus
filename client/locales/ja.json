@@ -143,6 +143,8 @@
     "copyBranch": "ブランチ名をコピー",
     "copiedBranch": "ブランチ名をコピーしました",
     "rename": "名前を変更",
+    "markRead": "既読にする",
+    "markUnread": "未読にする",
     "pin": "ピン留め",
     "unpin": "ピン留めを解除",
     "labels": "ラベル",

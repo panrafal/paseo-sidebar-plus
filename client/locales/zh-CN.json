@@ -143,6 +143,8 @@
     "copyBranch": "复制分支名",
     "copiedBranch": "已复制分支名",
     "rename": "重命名",
+    "markRead": "标记为已读",
+    "markUnread": "标记为未读",
     "pin": "置顶",
     "unpin": "取消置顶",
     "labels": "标签",

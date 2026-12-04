@@ -143,6 +143,8 @@
     "copyBranch": "Copy branch name",
     "copiedBranch": "Copied branch name",
     "rename": "Rename",
+    "markRead": "Mark as read",
+    "markUnread": "Mark as unread",
     "pin": "Pin",
     "unpin": "Unpin",
     "labels": "Labels",

@@ -5,6 +5,7 @@ import { Icon, copyText, useToast } from "@getpaseo/plugin/client/ui";
 import { useEffect, useMemo, useState } from "react";
 import { Text, View } from "react-native";
 import { Button } from "./group-editor";
+import { workspaceReadMarks } from "./fork-sdk";
 import { LabelBadge } from "./label-badge";
 import { MoveWorkspaceChoices } from "./move-project";
 import { useT } from "./i18n";
@@ -43,6 +44,7 @@ interface MenuTarget {
   hostId: string;
   pinned: boolean;
   labels: readonly string[];
+  indicator: PluginWorkspaceSnapshot["indicator"];
 }
 
 function selectTarget(workspace: PluginWorkspaceSnapshot): MenuTarget {
@@ -54,6 +56,7 @@ function selectTarget(workspace: PluginWorkspaceSnapshot): MenuTarget {
     hostId: workspace.hostId,
     pinned: workspace.pinnedAt !== null,
     labels: workspace.labels,
+    indicator: workspace.indicator,
   };
 }
 
@@ -67,6 +70,7 @@ function sameTarget(left: MenuTarget | null, right: MenuTarget | null): boolean 
     left.branch === right.branch &&
     left.hostId === right.hostId &&
     left.pinned === right.pinned &&
+    left.indicator === right.indicator &&
     left.labels.join("\n") === right.labels.join("\n")
   );
 }
@@ -78,7 +82,8 @@ function errorText(error: unknown): string {
 const byLabel = (workspace: PluginWorkspaceSnapshot) => workspace.labels;
 
 /**
- * A workspace's ⋮ actions: copy path, copy branch name, rename, pin, labels, archive. Labels and the archive
+ * A workspace's ⋮ actions: copy path, copy branch name, rename, mark as unread / read (forked app), pin, labels,
+ * archive. Labels and the archive
  * confirmation open as pages inside the same menu (popover on pointer layouts, sheet on touch, see
  * `ActionMenu`). Rename edits the row title in place on pointer layouts (`onRenameInline`), and is a page with
  * a field otherwise. `initialPage` "archive" opens on the confirmation, whose Cancel then closes the menu.
@@ -141,6 +146,19 @@ export function WorkspaceActionsMenu({
 
   const open = reference !== null && target !== null;
   const handle = () => paseo.workspaces.ref(reference!);
+  /**
+   * Paseo's mark unread / mark read (forked app), as in its menu: unread for a finished workspace, read for one
+   * that is ready to review or failed. Hidden when the handle lacks them.
+   */
+  const readMarks = reference ? workspaceReadMarks(paseo.workspaces.ref(reference)) : null;
+  const readAction =
+    !readMarks || !target
+      ? null
+      : target.indicator === "done"
+        ? { label: t("workspaceMenu.markUnread"), icon: "Circle", run: readMarks.markUnread }
+        : target.indicator === "attention" || target.indicator === "failed"
+          ? { label: t("workspaceMenu.markRead"), icon: "CircleCheck", run: readMarks.markRead }
+          : null;
   const goTo = (next: Page) => {
     setError(null);
     setPage(next);
@@ -241,6 +259,15 @@ export function WorkspaceActionsMenu({
             }}
             theme={theme}
           />
+          {readAction ? (
+            <MenuItem
+              label={readAction.label}
+              icon={readAction.icon}
+              disabled={busy}
+              onPress={() => void run(readAction.run, true)}
+              theme={theme}
+            />
+          ) : null}
           <MenuItem
             label={target.pinned ? t("workspaceMenu.unpin") : t("workspaceMenu.pin")}
             icon={target.pinned ? "PinOff" : "Pin"}

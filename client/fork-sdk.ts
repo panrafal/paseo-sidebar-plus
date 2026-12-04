@@ -81,3 +81,20 @@ export function hostAppearanceOf(host: object): PluginHostAppearance | null {
   if (typeof value.badgeDisplay !== "string" || typeof value.icon !== "string") return null;
   return appearance as PluginHostAppearance;
 }
+
+/** Paseo's mark unread / mark read actions on a workspace handle. */
+export interface WorkspaceReadMarks {
+  /** Marks the most recently finished agent unread (leaving the open pane first); rejects with the host's error. */
+  markUnread(): Promise<void>;
+  /** Clears the unread and failed marks. */
+  markRead(): Promise<void>;
+}
+
+/** A workspace handle's read marks (`paseo.workspaces.ref(ref)`), or null when the app's handle lacks them. */
+export function workspaceReadMarks(handle: object): WorkspaceReadMarks | null {
+  const value = handle as Partial<Record<keyof WorkspaceReadMarks, unknown>>;
+  if (typeof value.markUnread !== "function" || typeof value.markRead !== "function") return null;
+  const markUnread = value.markUnread as () => Promise<void>;
+  const markRead = value.markRead as () => Promise<void>;
+  return { markUnread: () => markUnread.call(handle), markRead: () => markRead.call(handle) };
+}
