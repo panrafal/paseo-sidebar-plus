@@ -660,6 +660,7 @@ export function GroupHeader({
   pressProps,
   touch,
   iconFold,
+  inset = 0,
   theme,
   fontSize,
   lineHeight,
@@ -684,6 +685,8 @@ export function GroupHeader({
   touch: boolean;
   /** "Show icons instead of arrows": the group icon takes the chevron's slot (see `HeadingFold`). */
   iconFold: boolean;
+  /** Nesting shift of the content (a subgroup); the heading itself, and its hover fill, span the full width. */
+  inset?: number;
   theme: PluginTheme;
   fontSize: number;
   lineHeight: number;
@@ -710,7 +713,7 @@ export function GroupHeader({
         flexDirection: "row",
         alignItems: "center",
         gap: HEADING_GAP,
-        paddingLeft: LIST_INSET,
+        paddingLeft: LIST_INSET + inset,
         paddingRight: 8,
         paddingTop: tight ? 4 : 16,
         paddingBottom: 4,

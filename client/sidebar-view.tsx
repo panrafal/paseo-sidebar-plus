@@ -129,6 +129,7 @@ function ProjectHeader({
   pressProps,
   touch,
   iconFold,
+  inset = 0,
   theme,
   fontSize,
   lineHeight,
@@ -168,6 +169,8 @@ function ProjectHeader({
   touch: boolean;
   /** "Show icons instead of arrows": the project icon takes the chevron's slot (see `HeadingFold`). */
   iconFold: boolean;
+  /** Nesting shift of the content (inside groups); the heading itself, and its hover fill, span the full width. */
+  inset?: number;
   theme: PluginSidebarViewProps["theme"];
   fontSize: number;
   lineHeight: number;
@@ -286,7 +289,7 @@ function ProjectHeader({
     flexDirection: "row" as const,
     alignItems: "center" as const,
     gap: HEADING_GAP,
-    paddingLeft: HEADING_INSET,
+    paddingLeft: HEADING_INSET + inset,
     paddingRight: 8,
   };
   if (openMode === "off")
@@ -341,10 +344,13 @@ function ProjectHeader({
 
 function NewWorkspaceRow({
   onPress,
+  inset = 0,
   theme,
   metrics,
 }: {
   onPress(): void;
+  /** Nesting shift of the content; the row spans the full width. */
+  inset?: number;
   theme: PluginSidebarViewProps["theme"];
   metrics: ReturnType<typeof densityMetrics>;
 }) {
@@ -362,7 +368,7 @@ function NewWorkspaceRow({
         minHeight: metrics.rowMinHeight,
         paddingVertical: metrics.rowPaddingVertical,
         paddingRight: 12,
-        paddingLeft: metrics.rowIndent,
+        paddingLeft: metrics.rowIndent + inset,
         flexDirection: "row",
         alignItems: "center",
         gap: 8,
@@ -380,11 +386,14 @@ function NewWorkspaceRow({
 function ShowMoreRow({
   count,
   onPress,
+  inset = 0,
   theme,
   metrics,
 }: {
   count: number;
   onPress(): void;
+  /** Nesting shift of the content; the row spans the full width. */
+  inset?: number;
   theme: PluginSidebarViewProps["theme"];
   metrics: ReturnType<typeof densityMetrics>;
 }) {
@@ -403,7 +412,7 @@ function ShowMoreRow({
         minHeight: metrics.rowMinHeight,
         paddingVertical: metrics.rowPaddingVertical,
         paddingRight: 12,
-        paddingLeft: metrics.rowIndent,
+        paddingLeft: metrics.rowIndent + inset,
         flexDirection: "row",
         alignItems: "center",
         gap: 8,
@@ -527,6 +536,7 @@ function SectionHeader({
   pressProps,
   touch,
   iconFold,
+  inset = 0,
   theme,
   fontSize,
   lineHeight,
@@ -548,6 +558,8 @@ function SectionHeader({
   touch: boolean;
   /** "Show icons instead of arrows": the icon takes the chevron's slot (see `HeadingFold`). */
   iconFold: boolean;
+  /** Nesting shift of the content (a virtual group inside a group); the heading and its hover fill span the full width. */
+  inset?: number;
   theme: PluginSidebarViewProps["theme"];
   fontSize: number;
   lineHeight: number;
@@ -570,7 +582,7 @@ function SectionHeader({
         flexDirection: "row",
         alignItems: "center",
         gap: HEADING_GAP,
-        paddingLeft: HEADING_INSET,
+        paddingLeft: HEADING_INSET + inset,
         // Counts line up with the other headings' counts: in their ⋮ column on pointer layouts (where the
         // count shows until hover), before it on touch (where the ⋮ always shows).
         paddingRight: touch ? 8 + HEADING_BUTTON + 2 : 8,
@@ -687,14 +699,14 @@ const VIRTUAL_GROUP_ICONS: Record<AutoGroupBy, string> = {
  * The boundary between a group's arranged content and the workspaces it includes automatically: a thin line in
  * the tree lines' grey, from the content's leading inset, with some space above and below.
  */
-function AutoDivider({ theme }: { theme: PluginSidebarViewProps["theme"] }) {
+function AutoDivider({ inset, theme }: { inset: number; theme: PluginSidebarViewProps["theme"] }) {
   const tone = doneDotTone(theme);
   return (
     <View
       pointerEvents="none"
       style={{
         height: 1,
-        marginLeft: HEADING_INSET,
+        marginLeft: HEADING_INSET + inset,
         marginRight: 12,
         marginTop: 6,
         marginBottom: 4,
@@ -1169,7 +1181,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
    * The workspaces a group includes automatically, after its arranged entries. They reorder among themselves with
    * "Manual order" but cannot be dragged to another group: their membership follows the group's rule.
    */
-  const renderGroupAuto = (node: GroupNode, parent: string) => {
+  const renderGroupAuto = (node: GroupNode, parent: string, inset: number) => {
     const auto = node.auto;
     if (!auto || auto.keys.length === 0) return null;
     const groupId = node.group.id;
@@ -1177,7 +1189,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
     const plain = renderRows(
       auto.rows,
       { scope, container: scope, movable: false, groupId },
-      { outsideProject: true, indent: HEADING_INSET, projectIcons: true },
+      { outsideProject: true, indent: HEADING_INSET + inset, projectIcons: true },
     );
     const plainOf = new Map(auto.rows.rows.map((row, index) => [row.key, plain[index]]));
     /** A virtual group: a heading that folds, then its rows; with "Manual order" it moves among the plain rows. */
@@ -1210,6 +1222,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
           pressProps={reorderable ? pressProps : undefined}
           touch={touch}
           iconFold={settings.iconInsteadOfChevron}
+          inset={inset}
           theme={theme}
           fontSize={metrics.primaryFontSize}
           lineHeight={metrics.primaryLineHeight}
@@ -1220,10 +1233,16 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
           {renderRows(
             group.rows,
             { scope: rowsScope, container: rowsScope, movable: false, groupId },
-            { outsideProject: true, indent: metrics.rowIndent, projectIcons: true },
+            { outsideProject: true, indent: metrics.rowIndent + inset, projectIcons: true },
           )}
           {group.rows.hidden > 0 ? (
-            <ShowMoreRow count={group.rows.hidden} onPress={() => reveal.revealSection(group.rows.id)} theme={theme} metrics={metrics} />
+            <ShowMoreRow
+              count={group.rows.hidden}
+              onPress={() => reveal.revealSection(group.rows.id)}
+              inset={inset}
+              theme={theme}
+              metrics={metrics}
+            />
           ) : null}
         </View>
       );
@@ -1251,7 +1270,13 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
       <View onLayout={drag.onLayout(scope, parent)}>
         {auto.entries.map((entry) => (entry.kind === "row" ? plainOf.get(entry.row.key) : renderVirtualGroup(entry.group)))}
         {auto.rows.hidden > 0 ? (
-          <ShowMoreRow count={auto.rows.hidden} onPress={() => reveal.revealSection(auto.rows.id)} theme={theme} metrics={metrics} />
+          <ShowMoreRow
+            count={auto.rows.hidden}
+            onPress={() => reveal.revealSection(auto.rows.id)}
+            inset={inset}
+            theme={theme}
+            metrics={metrics}
+          />
         ) : null}
       </View>
     );
@@ -1261,16 +1286,18 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
     node.entries.length > 0 || node.rows.keys.length > 0 || (node.auto?.keys.length ?? 0) > 0;
   /**
    * A group's or subgroup's body content: its arranged entries (its own rows, subgroups and projects, in their
-   * arranged order), "Show more" for its capped rows, then the workspaces it includes automatically.
+   * arranged order), "Show more" for its capped rows, then the workspaces it includes automatically. `inset`: the
+   * content's nesting shift, applied by each row and heading to its own content, so their hover and selected
+   * fills span the full width.
    */
-  const renderGroupBody = (node: GroupNode, body: string) => {
+  const renderGroupBody = (node: GroupNode, body: string, inset: number) => {
     const groupId = node.group.id;
     const rows = node.rows;
     const rendered = renderRows(
       rows,
       { scope: body, container: body, movable: true, groupId, arranged: groupId },
       // The status dot lines up with the chevrons of the group's projects.
-      { outsideProject: true, indent: HEADING_INSET, projectIcons: true },
+      { outsideProject: true, indent: HEADING_INSET + inset, projectIcons: true },
     );
     const rowOf = new Map(rows.rows.map((row, index) => [row.key, rendered[index]]));
     return (
@@ -1279,20 +1306,27 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
           entry.kind === "row"
             ? rowOf.get(entry.row.key)
             : entry.kind === "group"
-              ? renderSubgroup(entry.group, groupId, index)
-              : renderProject(entry.project, index, groupId),
+              ? renderSubgroup(entry.group, groupId, index, inset)
+              : renderProject(entry.project, index, groupId, inset),
         )}
         {rows.hidden > 0 ? (
-          <ShowMoreRow key="more" count={rows.hidden} onPress={() => reveal.revealSection(rows.id)} theme={theme} metrics={metrics} />
+          <ShowMoreRow
+            key="more"
+            count={rows.hidden}
+            onPress={() => reveal.revealSection(rows.id)}
+            inset={inset}
+            theme={theme}
+            metrics={metrics}
+          />
         ) : null}
         {(node.entries.length > 0 || rows.hidden > 0) && (node.auto?.keys.length ?? 0) > 0 ? (
-          <AutoDivider key="autoDivider" theme={theme} />
+          <AutoDivider key="autoDivider" inset={inset} theme={theme} />
         ) : null}
-        {renderGroupAuto(node, body)}
+        {renderGroupAuto(node, body, inset)}
       </>
     );
   };
-  const renderProject = (project: ProjectNode, index: number, groupId: string | null) => {
+  const renderProject = (project: ProjectNode, index: number, groupId: string | null, inset = 0) => {
     const key = project.key;
     const title = project.title;
     const collapsed = project.collapsed;
@@ -1343,23 +1377,31 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
         pressProps={pressProps}
         touch={touch}
         iconFold={settings.iconInsteadOfChevron}
+        inset={inset}
         theme={theme}
         fontSize={metrics.primaryFontSize}
         lineHeight={metrics.primaryLineHeight}
       />
     );
     const body = collapsed ? null : rows.keys.length === 0 ? (
-      onNewWorkspace ? <NewWorkspaceRow onPress={() => onNewWorkspace(null)} theme={theme} metrics={metrics} /> : null
+      onNewWorkspace ? (
+        <NewWorkspaceRow onPress={() => onNewWorkspace(null)} inset={inset} theme={theme} metrics={metrics} />
+      ) : null
     ) : (
       <>
-        {renderRows(rows, {
-          scope: element.project(key),
-          container: element.project(key),
-          movable: projectGrouping,
-          groupId: null,
-        })}
+        {renderRows(
+          rows,
+          { scope: element.project(key), container: element.project(key), movable: projectGrouping, groupId: null },
+          { indent: metrics.rowIndent + inset },
+        )}
         {rows.hidden > 0 ? (
-          <ShowMoreRow count={rows.hidden} onPress={() => reveal.revealSection(rows.id)} theme={theme} metrics={metrics} />
+          <ShowMoreRow
+            count={rows.hidden}
+            onPress={() => reveal.revealSection(rows.id)}
+            inset={inset}
+            theme={theme}
+            metrics={metrics}
+          />
         ) : null}
       </>
     );
@@ -1382,12 +1424,12 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
       </DragBlock>
     );
   };
-  /** Dashed placeholder for a group or subgroup with nothing to show. */
-  const emptyGroup = (node: GroupNode) => (
+  /** Dashed placeholder for a group or subgroup with nothing to show; `inset`: its heading's nesting shift. */
+  const emptyGroup = (node: GroupNode, inset: number) => (
     <View
       style={{
         minHeight: metrics.rowMinHeight,
-        marginLeft: metrics.rowIndent,
+        marginLeft: metrics.rowIndent + inset,
         marginRight: 12,
         marginVertical: 4,
         borderRadius: 6,
@@ -1411,7 +1453,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
     </View>
   );
   /** A subgroup inside its group body: heading (draggable among its siblings, not sticky yet), then its projects. */
-  const renderSubgroup = (node: GroupNode, parentId: string, index: number) => {
+  const renderSubgroup = (node: GroupNode, parentId: string, index: number, inset: number) => {
     const subgroup = node.group;
     const collapsed = node.collapsed;
     const item: DragItem = { kind: "subgroup", id: subgroup.id, parentId };
@@ -1441,20 +1483,18 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
             pressProps={pressProps}
             touch={touch}
             iconFold={settings.iconInsteadOfChevron}
+            inset={inset}
             theme={theme}
             fontSize={metrics.primaryFontSize}
             lineHeight={metrics.primaryLineHeight}
           />
         </DragHandle>
         {collapsed ? null : hasContent(node) ? (
-          <View
-            onLayout={drag.onLayout(element.subgroupBody(subgroup.id), element.subgroup(subgroup.id))}
-            style={{ paddingLeft: nestIndent }}
-          >
-            {renderGroupBody(node, element.subgroupBody(subgroup.id))}
+          <View onLayout={drag.onLayout(element.subgroupBody(subgroup.id), element.subgroup(subgroup.id))}>
+            {renderGroupBody(node, element.subgroupBody(subgroup.id), inset + nestIndent)}
           </View>
         ) : (
-          emptyGroup(node)
+          emptyGroup(node, inset)
         )}
       </DragBlock>
     );
@@ -1500,11 +1540,11 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
         </DragHandle>
         {collapsed ? null : hasContent(node) ? (
           // Shift nested rows, subgroups and projects so their chevron lines up with the group icon.
-          <View onLayout={drag.onLayout(element.groupBody(group.id), element.group(group.id))} style={{ paddingLeft: nestIndent }}>
-            {renderGroupBody(node, element.groupBody(group.id))}
+          <View onLayout={drag.onLayout(element.groupBody(group.id), element.group(group.id))}>
+            {renderGroupBody(node, element.groupBody(group.id), nestIndent)}
           </View>
         ) : (
-          emptyGroup(node)
+          emptyGroup(node, 0)
         )}
       </DragBlock>
     );
