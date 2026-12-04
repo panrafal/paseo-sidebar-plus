@@ -1,11 +1,12 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import type { PluginSidebarViewProps, WorkspaceRef } from "@getpaseo/plugin/client";
-import { useWorkspace } from "@getpaseo/plugin/client";
-import { Icon } from "@getpaseo/plugin/client/ui";
-import { memo, useMemo } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { usePaseo, useWorkspace } from "@getpaseo/plugin/client";
+import { Icon, TextInput, useToast } from "@getpaseo/plugin/client/ui";
+import { memo, useMemo, useRef, useState } from "react";
+import { ActivityIndicator, Pressable, Text, type TextStyle, View } from "react-native";
 import { type DensityMetrics, type DisplaySettings, LIST_INSET, ROW_FIELDS, type RowField, densityMetrics, fieldsOnLine } from "../shared/display-settings";
 import { CountChip } from "./count-chip";
+import { useDoublePress } from "./double-press";
 import { FieldLine, type RowFieldValues } from "./field-line";
 import { HoverFill, type HoverReveal, RowRevealContext, useClearOnUnmount, useHoverReveal } from "./hover-reveal";
 import { useT } from "./i18n";
@@ -120,6 +121,71 @@ function RowButton({
   );
 }
 
+/**
+ * The title, edited in place: same font metrics and spot as the title text. Enter saves; Escape or leaving
+ * the field cancels. Saving an empty title clears it, so the workspace name shows (as in the menu's rename).
+ */
+function TitleEditor({
+  initial,
+  placeholder,
+  onSave,
+  onCancel,
+  theme,
+  metrics,
+}: {
+  initial: string;
+  placeholder: string;
+  onSave(title: string): void;
+  onCancel(): void;
+  theme: PluginTheme;
+  metrics: DensityMetrics;
+}) {
+  const t = useT();
+  const [draft, setDraft] = useState(initial);
+  // Enter blurs the field too; only the first of the two ends the edit.
+  const done = useRef(false);
+  const finish = (save: boolean) => {
+    if (done.current) return;
+    done.current = true;
+    if (save) onSave(draft);
+    else onCancel();
+  };
+  return (
+    <TextInput
+      value={draft}
+      onChangeText={setDraft}
+      onSubmitEditing={() => finish(true)}
+      onBlur={() => finish(false)}
+      onKeyPress={(event) => {
+        if (event.nativeEvent.key === "Escape") finish(false);
+      }}
+      placeholder={placeholder}
+      placeholderTextColor={theme.colors.foregroundMuted}
+      maxLength={200}
+      autoFocus
+      selectTextOnFocus
+      accessibilityLabel={t("workspaceMenu.titleInput")}
+      style={{
+        flex: 1,
+        minWidth: 0,
+        height: metrics.primaryLineHeight,
+        // A faint field behind the text; the negative margin keeps the text where the title was.
+        marginHorizontal: -3,
+        paddingHorizontal: 3,
+        paddingVertical: 0,
+        borderWidth: 0,
+        borderRadius: 4,
+        backgroundColor: theme.colors.surface0,
+        color: theme.colors.foreground,
+        fontSize: metrics.primaryFontSize,
+        lineHeight: metrics.primaryLineHeight,
+        // Web: no focus ring around a field that sits inline in the row.
+        outlineStyle: "none" as TextStyle["outlineStyle"],
+      }}
+    />
+  );
+}
+
 export const WorkspaceRow = memo(function WorkspaceRow({
   reference,
   active,
@@ -155,9 +221,14 @@ export const WorkspaceRow = memo(function WorkspaceRow({
   onMenu(reference: WorkspaceRef, page?: WorkspaceActionsPage): void;
 }) {
   const t = useT();
+  const paseo = usePaseo();
+  const toast = useToast();
   const reveal = useHoverReveal();
+  const [editingTitle, setEditingTitle] = useState(false);
   const titleSource = settings.title;
   const workspace = useWorkspace(reference, (item) => ({
+    title: item.title ?? item.name,
+    name: item.name,
     label:
       titleSource === "name"
         ? item.name
@@ -197,6 +268,26 @@ export const WorkspaceRow = memo(function WorkspaceRow({
   const runningAgents = useRunningAgentCount(reference, settings.showRunningAgents);
   const archiving = workspace?.archiving ?? false;
   const contextMenuRef = useContextMenu(archiving ? null : () => onMenu(reference));
+  /**
+   * Pointer layouts: a double click on the row renames it in place when the row shows the title or name
+   * (a branch is not renamed here). The first click opens the workspace at once, as a single click does.
+   * Touch keeps double taps as two taps; rename stays in the ⋮ menu there.
+   */
+  const canRename = !touch && !archiving && titleSource !== "branch";
+  const onPress = useDoublePress(
+    () => navigation.openWorkspace(reference),
+    canRename ? () => setEditingTitle(true) : null,
+  );
+  const saveTitle = (draft: string) => {
+    setEditingTitle(false);
+    const title = draft.trim();
+    if (title === (workspace?.title ?? "")) return;
+    // Same call as the menu's rename; the row shows the new title once the host confirms it.
+    paseo.workspaces
+      .ref(reference)
+      .setTitle(title.length > 0 ? title : null)
+      .catch((error: unknown) => toast.show(error instanceof Error ? error.message : String(error), { variant: "error" }));
+  };
   if (!workspace) return null;
   // While the host archives the workspace: spinner for the dot, "Archiving…" for the last activity (no running agents chip), dimmed and inert.
   /**
@@ -212,8 +303,9 @@ export const WorkspaceRow = memo(function WorkspaceRow({
       accessibilityRole="button"
       accessibilityLabel={t(archiving ? "a11y.archivingWorkspace" : "a11y.openWorkspace", { name: workspace.label })}
       accessibilityState={{ disabled: archiving, busy: archiving }}
-      disabled={archiving}
-      onPress={() => navigation.openWorkspace(reference)}
+      // While renaming, clicks in the field must not open the workspace.
+      disabled={archiving || editingTitle}
+      onPress={onPress}
       {...(touch ? null : reveal.handlers("row"))}
       {...pressProps}
       style={{
@@ -237,18 +329,29 @@ export const WorkspaceRow = memo(function WorkspaceRow({
         ) : (
           <StatusIndicator indicator={workspace.indicator} kind={workspace.kind} theme={theme} height={metrics.primaryLineHeight} />
         )}
-        <Text
-          numberOfLines={1}
-          style={{
-            flex: 1,
-            minWidth: 0,
-            color: theme.colors.foreground,
-            fontSize: metrics.primaryFontSize,
-            lineHeight: metrics.primaryLineHeight,
-          }}
-        >
-          {workspace.label}
-        </Text>
+        {editingTitle ? (
+          <TitleEditor
+            initial={workspace.title}
+            placeholder={workspace.name}
+            onSave={saveTitle}
+            onCancel={() => setEditingTitle(false)}
+            theme={theme}
+            metrics={metrics}
+          />
+        ) : (
+          <Text
+            numberOfLines={1}
+            style={{
+              flex: 1,
+              minWidth: 0,
+              color: theme.colors.foreground,
+              fontSize: metrics.primaryFontSize,
+              lineHeight: metrics.primaryLineHeight,
+            }}
+          >
+            {workspace.label}
+          </Text>
+        )}
         {!archiving && runningAgents > 0 ? (
           <CountChip
             count={runningAgents}

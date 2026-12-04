@@ -6,6 +6,7 @@ import type { HostColor } from "../shared/display-settings";
 import type { Appearance } from "../shared/appearance";
 import { GROUP_COLORS, type Group, type GroupColor, type GroupIcon } from "../shared/groups";
 import { type GroupDraft, useGroups } from "./groups";
+import { useDoublePress } from "./double-press";
 import { HeadingTrailing } from "./heading-actions";
 import { HoverFill, useHoverReveal } from "./hover-reveal";
 import { LIST_INSET } from "../shared/display-settings";
@@ -531,7 +532,8 @@ export function headingNameColor(appearance: Appearance, theme: PluginTheme, fal
 /**
  * A group's section heading: collapse chevron, icon, name, project count, and a ⋮ menu button. On pointer
  * layouts the heading highlights on hover and the ⋮ replaces the count (see `HeadingTrailing`); on touch both
- * always show. Press toggles collapse; right-click (web) opens the menu.
+ * always show. Press toggles collapse; right-click (web) opens the menu; a double click (pointer layouts)
+ * opens the group editor, leaving the collapse state as it was before the first click.
  */
 export function GroupHeader({
   group,
@@ -539,6 +541,7 @@ export function GroupHeader({
   count,
   onToggle,
   onMenu,
+  onEdit,
   status = null,
   tight = false,
   pressProps,
@@ -556,6 +559,8 @@ export function GroupHeader({
   status?: WorkspaceIndicator | null;
   onToggle(): void;
   onMenu(): void;
+  /** Opens the group editor (name, color, icon); double click. */
+  onEdit(): void;
   /** Long-press handling for the heading (drag arming on touch). */
   pressProps?: { onLongPress?(): void; onPressOut?(): void; delayLongPress?: number };
   /** Touch layout: no hover, so the count and ⋮ always show. */
@@ -567,6 +572,11 @@ export function GroupHeader({
   const t = useT();
   const reveal = useHoverReveal();
   const contextMenuRef = useContextMenu(onMenu);
+  // The first click already toggled: toggle back, then edit.
+  const onPress = useDoublePress(onToggle, touch ? null : () => {
+    onToggle();
+    onEdit();
+  });
   const color = groupColorValue(group.color, theme);
   return (
     <Pressable
@@ -575,7 +585,7 @@ export function GroupHeader({
       accessibilityLabel={t(collapsed ? "a11y.expandGroup" : "a11y.collapseGroup", { name: group.name })}
       accessibilityState={{ expanded: !collapsed }}
       {...(touch ? null : reveal.handlers("heading"))}
-      onPress={onToggle}
+      onPress={onPress}
       {...pressProps}
       style={{
         flexDirection: "row",

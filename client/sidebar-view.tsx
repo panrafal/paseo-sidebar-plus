@@ -26,6 +26,7 @@ import {
 } from "../shared/groups";
 import { type CollapseControls, useCollapse, useViewCollapse } from "./collapse";
 import { CountColumn } from "./count-chip";
+import { useDoublePress } from "./double-press";
 import { HEADING_BUTTON, HeadingTrailing } from "./heading-actions";
 import { HoverFill, useHoverReveal } from "./hover-reveal";
 import { DragBlock, DragHandle, type DragItem, type DropTarget, DropIndicator, dragPressProps, useDragController } from "./drag";
@@ -157,7 +158,8 @@ const HEADING_INSET = LIST_INSET;
 /**
  * A project heading: collapse chevron, Sidebar+ icon, name (tinted by its color), optional host tag, workspace count, then + (new workspace)
  * and ⋮ (menu) buttons: on hover in place of the count on pointer layouts, always on touch (see `HeadingTrailing`).
- * Right-click (web) opens the menu.
+ * Right-click (web) opens the menu. A double click (pointer layouts) opens the appearance editor; when a click
+ * toggles, the second click toggles back first, so the heading keeps the state it had.
  */
 function ProjectHeader({
   title,
@@ -174,6 +176,7 @@ function ProjectHeader({
   onOpenTop,
   onNewWorkspace,
   onMenu,
+  onEdit,
   pressProps,
   touch,
   theme,
@@ -203,6 +206,8 @@ function ProjectHeader({
   /** Starts Paseo's new workspace flow for the project; null hides the + button. */
   onNewWorkspace: (() => void) | null;
   onMenu(): void;
+  /** Opens the project's appearance editor (icon and color); double click. */
+  onEdit(): void;
   /** Long-press handling for the heading (drag arming on touch). */
   pressProps?: { onLongPress?(): void; onPressOut?(): void; delayLongPress?: number };
   /** Touch layout: no hover, so the count and buttons always show. */
@@ -216,6 +221,12 @@ function ProjectHeader({
   const contextMenuRef = useContextMenu(onMenu);
   /** Nothing to open (empty project or all rows pinned) falls back to plain toggling, chevron included. */
   const openMode = onOpenTop ? openTopMode : "off";
+  const onTogglePress = useDoublePress(onToggle, touch ? null : () => {
+    onToggle();
+    onEdit();
+  });
+  // Opening the top workspace cannot be undone; the second click only opens the editor.
+  const onOpenTopPress = useDoublePress(() => onOpenTop?.(), touch ? null : onEdit);
   const headerLabel =
     openMode === "single"
       ? t("a11y.openTopWorkspaceIn", { name: title })
@@ -305,7 +316,7 @@ function ProjectHeader({
         accessibilityLabel={headerLabel}
         accessibilityState={{ expanded: !collapsed }}
         {...(touch ? null : reveal.handlers("heading"))}
-        onPress={onToggle}
+        onPress={onTogglePress}
         {...pressProps}
         style={{ ...rowStyle, ...padY }}
       >
@@ -337,7 +348,7 @@ function ProjectHeader({
         accessibilityRole="button"
         accessibilityLabel={headerLabel}
         {...(touch ? null : reveal.handlers("heading"))}
-        onPress={() => onOpenTop?.()}
+        onPress={onOpenTopPress}
         {...pressProps}
         style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: HEADING_GAP, ...padY }}
       >
@@ -1131,6 +1142,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
         onOpenTop={onOpenTop}
         onNewWorkspace={projectRef ? () => navigation.openProject(projectRef) : null}
         onMenu={() => setProjectMenu({ key, title, ref: projectRef })}
+        onEdit={() => setEditingAppearance({ kind: "project", project: { key, title } })}
         pressProps={pressProps}
         touch={touch}
         theme={theme}
@@ -1258,6 +1270,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
             tight={index === 0}
             onToggle={() => void toggle("groups", subgroup.id)}
             onMenu={() => setGroupMenuId(subgroup.id)}
+            onEdit={() => setEditing(subgroup)}
             pressProps={pressProps}
             touch={touch}
             theme={theme}
@@ -1304,6 +1317,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
             status={collapsed ? mostUrgent(allMembers.flatMap((project) => project.items), indicators) : null}
             onToggle={() => void toggle("groups", group.id)}
             onMenu={() => setGroupMenuId(group.id)}
+            onEdit={() => setEditing(group)}
             pressProps={pressProps}
             touch={touch}
             theme={theme}
