@@ -281,7 +281,7 @@
     "on": "Sí",
     "hostDisplay": "Mostrar host",
     "iconAndName": "Icono + nombre",
-    "projectName": "Nombre del proyecto",
+    "projectName": "Nombre",
     "showChildWorkspaces": "Agrupar espacios hijos"
   },
   "bulkArchive": {

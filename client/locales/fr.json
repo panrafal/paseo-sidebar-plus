@@ -281,7 +281,7 @@
     "on": "Oui",
     "hostDisplay": "Affichage de l’hôte",
     "iconAndName": "Icône + nom",
-    "projectName": "Nom du projet",
+    "projectName": "Nom",
     "showChildWorkspaces": "Regrouper les espaces enfants"
   },
   "bulkArchive": {

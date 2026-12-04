@@ -281,7 +281,7 @@
     "on": "オン",
     "hostDisplay": "ホストの表示",
     "iconAndName": "アイコン + 名前",
-    "projectName": "プロジェクト名",
+    "projectName": "名前",
     "showChildWorkspaces": "子ワークスペースをまとめる"
   },
   "bulkArchive": {

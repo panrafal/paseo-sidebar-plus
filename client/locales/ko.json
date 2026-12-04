@@ -281,7 +281,7 @@
     "on": "켜기",
     "hostDisplay": "호스트 표시",
     "iconAndName": "아이콘 + 이름",
-    "projectName": "프로젝트 이름",
+    "projectName": "이름",
     "showChildWorkspaces": "하위 워크스페이스 묶기"
   },
   "bulkArchive": {

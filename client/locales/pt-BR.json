@@ -281,7 +281,7 @@
     "on": "Sim",
     "hostDisplay": "Exibição do host",
     "iconAndName": "Ícone + nome",
-    "projectName": "Nome do projeto",
+    "projectName": "Nome",
     "showChildWorkspaces": "Agrupar espaços filhos"
   },
   "bulkArchive": {

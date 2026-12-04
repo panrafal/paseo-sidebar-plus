@@ -281,7 +281,7 @@
     "on": "开启",
     "hostDisplay": "主机显示",
     "iconAndName": "图标 + 名称",
-    "projectName": "项目名称",
+    "projectName": "名称",
     "showChildWorkspaces": "归组子工作区"
   },
   "bulkArchive": {

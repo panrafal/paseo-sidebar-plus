@@ -305,7 +305,7 @@
     "on": "تشغيل",
     "hostDisplay": "عرض المضيف",
     "iconAndName": "أيقونة + اسم",
-    "projectName": "اسم المشروع",
+    "projectName": "الاسم",
     "showChildWorkspaces": "تجميع مساحات العمل الفرعية"
   },
   "bulkArchive": {

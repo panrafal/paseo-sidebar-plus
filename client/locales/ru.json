@@ -293,7 +293,7 @@
     "on": "Вкл.",
     "hostDisplay": "Отображение хоста",
     "iconAndName": "Значок + имя",
-    "projectName": "Имя проекта",
+    "projectName": "Имя",
     "showChildWorkspaces": "Группировать дочерние области"
   },
   "bulkArchive": {

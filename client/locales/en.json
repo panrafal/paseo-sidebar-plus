@@ -281,7 +281,7 @@
     "on": "On",
     "hostDisplay": "Host display",
     "iconAndName": "Icon + name",
-    "projectName": "Project name",
+    "projectName": "Name",
     "showChildWorkspaces": "Group child workspaces"
   },
   "bulkArchive": {
