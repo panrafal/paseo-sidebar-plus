@@ -474,7 +474,8 @@ export const WorkspaceRow = memo(function WorkspaceRow({
   /**
    * Shown outside its project's heading (Pinned, placed in or included by a group, status and label sections):
    * the project's icon leads the row, carrying the status dot. A parent row (child workspaces) shows its fold
-   * chevron there instead while hovered, and always on touch, where there is no hover to reveal it.
+   * chevron there instead while hovered, and always on touch, where there is no hover to reveal it. When the row
+   * shows the project field on a line, that names the project and the plain status mark leads instead.
    */
   project?: RowProject | null;
   /** Long-press handling for the row (drag arming on touch). */
@@ -577,6 +578,10 @@ export const WorkspaceRow = memo(function WorkspaceRow({
   const actionsShown = !archiving && (touch || reveal.revealed);
   const timeShown = !archiving && lastActivity !== null && (touch || !reveal.revealed);
   const buttonSize = touch ? BUTTON_TOUCH : BUTTON_POINTER;
+  const fieldsOutside = outsideProject || project !== null;
+  /** The project field shows on line 2 or 3: it names the project, so the leading slot need not. */
+  const projectOnLine = fieldsOutside && settings.fields.project !== "hidden" && values.project != null;
+  const leadingProject = projectOnLine ? null : project;
   return (
     <Pressable
       ref={contextMenuRef}
@@ -609,9 +614,9 @@ export const WorkspaceRow = memo(function WorkspaceRow({
             {/* The smallest native spinner is 20pt; scale it to the status slot. */}
             <ActivityIndicator size="small" color={theme.colors.foregroundMuted} style={{ transform: [{ scale: 0.6 }] }} />
           </View>
-        ) : project && !(tree?.children && (touch || reveal.revealed)) ? (
+        ) : leadingProject && !(tree?.children && (touch || reveal.revealed)) ? (
           <ProjectSlot
-            project={project}
+            project={leadingProject}
             indicator={workspace.indicator}
             active={active}
             hovered={!active && reveal.revealed}
@@ -723,14 +728,14 @@ export const WorkspaceRow = memo(function WorkspaceRow({
       {/* Pressable fields (the PR badge) report their hover to the row, so hovering them keeps it highlighted. */}
       <RowRevealContext.Provider value={touch ? null : reveal}>
         <FieldLine
-          fields={rowFieldsOnLine(settings, "line2", outsideProject || project !== null)}
+          fields={rowFieldsOnLine(settings, "line2", fieldsOutside)}
           values={values}
           paddingLeft={STATUS_SLOT_SIZE + DOT_GAP}
           theme={theme}
           metrics={metrics}
         />
         <FieldLine
-          fields={rowFieldsOnLine(settings, "line3", outsideProject || project !== null)}
+          fields={rowFieldsOnLine(settings, "line3", fieldsOutside)}
           values={values}
           paddingLeft={STATUS_SLOT_SIZE + DOT_GAP}
           theme={theme}
