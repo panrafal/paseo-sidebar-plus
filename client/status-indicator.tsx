@@ -34,6 +34,11 @@ const RING_HEAD_OPACITY = 0.9;
 const RING_PERIOD_MS = 900;
 const DONE_OPACITY = 0.3;
 
+/** The idle/done grey dot as rows draw it: its color and opacity (tree lines match it). */
+export function doneDotTone(theme: PluginTheme): { color: string; opacity: number } {
+  return { color: theme.colors.foregroundMuted, opacity: DONE_OPACITY };
+}
+
 /** A status dot's color: the app's sidebar status dot tokens, else the status colors (see `sidebarColors`). */
 export function indicatorColor(theme: PluginTheme, indicator: string): string {
   const dots = sidebarColors(theme).statusDot;
@@ -159,8 +164,8 @@ export const StatusIndicator = memo(function StatusIndicator({
           width: FILLED_DOT_SIZE,
           height: FILLED_DOT_SIZE,
           borderRadius: FILLED_DOT_SIZE / 2,
-          backgroundColor: indicator === "attention" ? indicatorColor(theme, "attention") : theme.colors.foregroundMuted,
-          opacity: indicator === "done" ? DONE_OPACITY : 1,
+          backgroundColor: indicator === "attention" ? indicatorColor(theme, "attention") : doneDotTone(theme).color,
+          opacity: indicator === "done" ? doneDotTone(theme).opacity : 1,
         }}
       />
     );

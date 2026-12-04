@@ -20,7 +20,7 @@ import { useLabelFieldValues } from "./label-fields";
 import { usePullRequestFieldValues } from "./pull-request-fields";
 import { useRunningAgentCount } from "./running-agents";
 import { useServiceFieldValues } from "./service-fields";
-import { STATUS_SLOT_SIZE, StatusIndicator, indicatorColor } from "./status-indicator";
+import { STATUS_SLOT_SIZE, StatusIndicator, doneDotTone, indicatorColor } from "./status-indicator";
 import { lastActivityText, selectSnapshotFields, snapshotFieldText, useMinuteNow } from "./snapshot-fields";
 import { type MenuAnchor, measureAnchor } from "./popover-menu";
 import { useRowMenu } from "./row-menu";
@@ -101,8 +101,9 @@ const TREE_LINE = 1;
 function TreeLines({ tree, metrics, theme }: { tree: RowTree; metrics: DensityMetrics; theme: PluginTheme }) {
   const center = (depth: number) => tree.baseIndent + depth * tree.step + STATUS_SLOT_SIZE / 2 - TREE_LINE / 2;
   const elbowY = metrics.rowPaddingVertical + metrics.primaryLineHeight / 2;
-  // The fold chevron's neutral color, so the lines read as part of the same tree.
-  const color = theme.colors.foregroundMuted;
+  // Exactly the grey of an idle/done status dot (color and opacity). The opacity goes on one layer holding every
+  // line, so where lines meet (elbows) the joint is not drawn twice as dark.
+  const tone = doneDotTone(theme);
   const lines: { key: string; left: number; top: number; width: number; height?: number; bottom?: number }[] = [];
   for (let level = 1; level < tree.depth; level += 1)
     if (tree.guides[level - 1]) lines.push({ key: `guide${level}`, left: center(level - 1), top: 0, width: TREE_LINE, bottom: 0 });
@@ -120,11 +121,11 @@ function TreeLines({ tree, metrics, theme }: { tree: RowTree; metrics: DensityMe
   if (tree.children && !tree.children.collapsed)
     lines.push({ key: "down", left: center(tree.depth), top: elbowY + STATUS_SLOT_SIZE / 2, width: TREE_LINE, bottom: 0 });
   return (
-    <>
+    <View pointerEvents="none" style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, opacity: tone.opacity }}>
       {lines.map(({ key, ...line }) => (
-        <View key={key} pointerEvents="none" style={{ position: "absolute", backgroundColor: color, ...line }} />
+        <View key={key} style={{ position: "absolute", backgroundColor: tone.color, ...line }} />
       ))}
-    </>
+    </View>
   );
 }
 
