@@ -51,9 +51,9 @@ export interface ProjectIconSource {
 
 /**
  * The default project icon, like Paseo's fallback: a rounded square in a color derived from the project name,
- * with the name's initial in white.
+ * with the name's initial in white. `color` (a Sidebar++ project color) replaces the derived one.
  */
-export function ProjectInitialIcon({ name, size }: { name: string; size: number }) {
+export function ProjectInitialIcon({ name, size, color }: { name: string; size: number; color?: string }) {
   return (
     <View
       style={{
@@ -62,7 +62,7 @@ export function ProjectInitialIcon({ name, size }: { name: string; size: number 
         borderRadius: Math.round(size * 0.25),
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: projectIconColor(name),
+        backgroundColor: color ?? projectIconColor(name),
       }}
     >
       <Text
@@ -76,14 +76,18 @@ export function ProjectInitialIcon({ name, size }: { name: string; size: number 
 
 /**
  * The project's icon where it has no Sidebar++ icon: Paseo's own project icon (the repo's image, or its
- * initial square) when the app provides it and the project's ref is known, else the view's initial square.
+ * initial square, kept as is) when the app provides it and the project's ref is known, else the view's initial
+ * square, in `color` when the project has a Sidebar++ color.
  */
-export function DefaultProjectIcon({ project, size }: { project: ProjectIconSource; size: number }) {
+export function DefaultProjectIcon({ project, size, color }: { project: ProjectIconSource; size: number; color?: string }) {
   if (ForkProjectIcon && project.ref) return <ForkProjectIcon project={project.ref} size={size} />;
-  return <ProjectInitialIcon name={project.name} size={size} />;
+  return <ProjectInitialIcon name={project.name} size={size} color={color} />;
 }
 
-/** A project's icon: its Sidebar++ icon (in its Sidebar++ color) when set, else the default icon. */
+/**
+ * A project's icon: its Sidebar++ icon (in its Sidebar++ color) when set, else the default icon (tinted with a
+ * Sidebar++ color set alone).
+ */
 export function ProjectIconView({
   project,
   appearance,
@@ -96,7 +100,9 @@ export function ProjectIconView({
   theme: PluginTheme;
 }) {
   if (appearance.icon) return <GroupIconView icon={appearance.icon} color={groupColorValue(appearance.color, theme)} size={size} />;
-  return <DefaultProjectIcon project={project} size={size} />;
+  return (
+    <DefaultProjectIcon project={project} size={size} color={appearance.color ? groupColorValue(appearance.color, theme) : undefined} />
+  );
 }
 
 /**

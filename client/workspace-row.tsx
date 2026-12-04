@@ -8,7 +8,8 @@ import { type DensityMetrics, type DisplaySettings, LIST_INSET, type RowField, d
 import { BUCKET_PREFIX_SEPARATOR } from "../shared/auto-include";
 import { CountChip } from "./count-chip";
 import { useDoublePress } from "./double-press";
-import { FieldLine, type RowFieldValues } from "./field-line";
+import { FIELD_MIN_EMS, FieldLine, type RowFieldValues } from "./field-line";
+import { groupColorValue } from "./group-editor";
 import { HOVER_FILL_OPACITY, HoverFill, type HoverReveal, RowRevealContext, useClearOnUnmount, useHoverReveal } from "./hover-reveal";
 import { useT } from "./i18n";
 import { useHostFieldValue } from "./host-field";
@@ -447,6 +448,7 @@ export const WorkspaceRow = memo(function WorkspaceRow({
   const now = useMinuteNow();
   const additions = workspace?.additions ?? 0;
   const deletions = workspace?.deletions ?? 0;
+  const projectColorName = project?.appearance.color ?? null;
   const values = useMemo<RowFieldValues>(() => {
     const text: RowFieldValues = snapshot ? snapshotFieldText(snapshot, now) : {};
     const diffStats =
@@ -456,8 +458,27 @@ export const WorkspaceRow = memo(function WorkspaceRow({
             shrink: "none" as const,
           }
         : null;
-    return { ...text, diffStats, ...host, ...labels, ...pullRequest, ...services, ...fieldValues };
-  }, [snapshot, now, additions, deletions, theme, metrics, host, labels, pullRequest, services, fieldValues]);
+    // The project field in the project's Sidebar++ color, when it has one (rows outside their project only).
+    const projectColor = projectColorName ? groupColorValue(projectColorName, theme) : null;
+    const projectField: RowFieldValues =
+      projectColor && text.project && typeof text.project === "string"
+        ? {
+            project: {
+              content: (
+                <Text
+                  numberOfLines={1}
+                  style={{ flexShrink: 1, color: projectColor, fontSize: metrics.secondaryFontSize, lineHeight: metrics.secondaryLineHeight }}
+                >
+                  {text.project}
+                </Text>
+              ),
+              shrink: "ellipsis",
+              minWidth: metrics.secondaryFontSize * FIELD_MIN_EMS,
+            },
+          }
+        : {};
+    return { ...text, ...projectField, diffStats, ...host, ...labels, ...pullRequest, ...services, ...fieldValues };
+  }, [snapshot, now, additions, deletions, theme, metrics, host, labels, pullRequest, services, fieldValues, projectColorName]);
   const lastActivity = settings.showLastActivity && snapshot ? lastActivityText(snapshot, now, t) : null;
   const runningAgents = useRunningAgentCount(reference, settings.showRunningAgents);
   const archiving = workspace?.archiving ?? false;

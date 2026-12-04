@@ -50,6 +50,7 @@ import {
   GroupHeader,
   HeadingFold,
   HeadingMark,
+  groupColorValue,
   headingNameColor,
 } from "./group-editor";
 import { type MessageKey, useT } from "./i18n";
@@ -186,7 +187,13 @@ function ProjectHeader({
       ? t("a11y.openTopWorkspaceIn", { name: title })
       : t(collapsed ? "a11y.expandProject" : "a11y.collapseProject", { name: title });
   const foldLabel = t(collapsed ? "a11y.expandProject" : "a11y.collapseProject", { name: title });
-  const defaultIcon = <DefaultProjectIcon project={projectIcon} size={fontSize + 1} />;
+  const defaultIcon = (
+    <DefaultProjectIcon
+      project={projectIcon}
+      size={fontSize + 1}
+      color={appearance.color ? groupColorValue(appearance.color, theme) : undefined}
+    />
+  );
   const chevron = (
     <HeadingFold
       collapsed={collapsed}
