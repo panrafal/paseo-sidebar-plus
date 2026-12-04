@@ -100,10 +100,11 @@ const TEXT_METRICS: Record<TextSize, Pick<DensityMetrics, "primaryFontSize" | "p
   large: { primaryFontSize: 15, primaryLineHeight: 20, secondaryFontSize: 13, secondaryLineHeight: 18 },
 };
 
+/** Roomy ("comfortable") only pads rows more: its lines sit as close together as on Default. */
 const ROW_METRICS: Record<RowHeight, Pick<DensityMetrics, "rowMinHeight" | "rowPaddingVertical" | "lineGap">> = {
   compact: { rowMinHeight: 24, rowPaddingVertical: 3, lineGap: 1 },
   default: { rowMinHeight: 28, rowPaddingVertical: 6, lineGap: 2 },
-  comfortable: { rowMinHeight: 36, rowPaddingVertical: 10, lineGap: 4 },
+  comfortable: { rowMinHeight: 36, rowPaddingVertical: 10, lineGap: 2 },
 };
 
 /**
