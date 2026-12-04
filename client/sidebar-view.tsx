@@ -773,12 +773,16 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
   const { order: pinnedOrder, setOrder: setPinnedOrder } = usePinnedOrder();
   const { orders: workspaceOrders, setProjectOrder } = useWorkspaceOrder();
   const descriptors = useDescriptorStore();
-  /** PR data feeds the list only while a group sub-groups its included workspaces by pull request or stack. */
+  /**
+   * PR data feeds the list only while searching (PR numbers) or while a group sub-groups its included workspaces
+   * by pull request or stack.
+   */
   const needsPullRequests =
-    isProjectGrouping(settings.grouping) &&
+    searching ||
+    (isProjectGrouping(settings.grouping) &&
     groupsDoc.groups.some(
       (group) => group.include.enabled && (group.include.groupBy === "pullRequest" || group.include.groupBy === "pullRequestStack"),
-    );
+    ));
   const pullRequests = usePullRequestIdentities(descriptors, source.records, needsPullRequests);
   const model = useListModel(source, {
     settings,
@@ -1439,6 +1443,8 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
             void collapse.setDefaultCollapsed(value);
           }}
           allCollapsed={model.allCollapsed}
+          // Search results have no sections to fold.
+          canCollapseAll={!searching}
           onSetAllCollapsed={(value) => {
             reveal.resetAll();
             void collapseControls.setAllCollapsed(model.shownTargets, value);
@@ -1530,6 +1536,12 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
                       )}
                     </View>
                   )}
+                </View>
+              ) : null}
+              {model.searchResults ? (
+                // Search results: one flat list, no headings; rows lead with their project icon.
+                <View style={{ paddingTop: 4 }}>
+                  {renderRows(model.searchResults, null, { outsideProject: true, projectIcons: true, indent: HEADING_INSET })}
                 </View>
               ) : null}
               {groupSections}

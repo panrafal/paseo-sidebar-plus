@@ -440,6 +440,7 @@ export function ViewOptionsHeader({
   onCollapseByDefaultChange,
   allCollapsed,
   onSetAllCollapsed,
+  canCollapseAll = true,
 }: {
   theme: PluginTheme;
   settings: DisplaySettings;
@@ -458,6 +459,8 @@ export function ViewOptionsHeader({
   allCollapsed: boolean;
   /** Folds or unfolds every section the list shows now, after `allCollapsed`. */
   onSetAllCollapsed(value: boolean): void;
+  /** False hides the collapse-all button (search results have nothing to fold). */
+  canCollapseAll?: boolean;
 }) {
   const t = useT();
   const [expandedFilter, setExpandedFilter] = useState<FilterKind | null>(null);
@@ -521,6 +524,7 @@ export function ViewOptionsHeader({
         <View style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
           {/* Groups only exist in project and project-name grouping. */}
           {isProjectGrouping(settings.grouping) ? newGroup : null}
+          {canCollapseAll ? (
           <HeaderButton
             label={t(allCollapsed ? "a11y.expandAll" : "a11y.collapseAll")}
             active={allCollapsed}
@@ -529,6 +533,7 @@ export function ViewOptionsHeader({
           >
             {(color) => <Icon name={allCollapsed ? "UnfoldVertical" : "FoldVertical"} size={16} color={color} />}
           </HeaderButton>
+          ) : null}
           <HeaderButton label={t("options.preferences")} onPress={() => setOpen(true)} theme={theme}>
             {(color) => <SlidersIcon color={color} />}
           </HeaderButton>

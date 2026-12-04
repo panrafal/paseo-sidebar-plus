@@ -11,7 +11,7 @@ import {
 } from "./auto-include";
 import type { CollapseKind, CollapseTargets } from "./collapse";
 import type { Grouping, SortOrder } from "./display-settings";
-import { type Filters, hasActiveFilters, labelKey, matchesFilters, matchesSearch } from "./filters";
+import { type Filters, hasActiveFilters, labelKey, matchesFilters } from "./filters";
 import { type Group, type GroupsDocument, subgroupsOf, topLevelGroups } from "./groups";
 import { applyStoredOrder } from "./pinned-order";
 import {
@@ -23,6 +23,7 @@ import {
   resolveProjectGroup,
   resolveWorkspaceOrder,
 } from "./project-identity";
+import { searchScore } from "./search";
 import { type WorkspaceActivity, capSectionItems } from "./section-cap";
 
 /**
@@ -89,6 +90,8 @@ export function virtualGroupContainerOf(collapseId: string): ContainerId | null 
   const split = rest.indexOf(":");
   return split > 0 ? virtualGroupContainerId(rest.slice(0, split), rest.slice(split + 1)) : null;
 }
+/** The search results: one flat container while the search field has a query. */
+export const SEARCH_CONTAINER: ContainerId = "search";
 export const rowIdOf = (containerId: ContainerId, workspaceKey: string): string => `${containerId}|${workspaceKey}`;
 
 /**
@@ -270,6 +273,12 @@ export interface ListModel {
   readonly ungrouped: readonly ProjectNode[];
   /** Status or label sections (status and label grouping). */
   readonly sections: readonly SectionNode[];
+  /**
+   * While searching: every match in one flat container, best match first (see `shared/search.ts`), children
+   * under their parent with "Show child workspaces"; Pinned, groups, projects and sections are then empty.
+   * Null when not searching or nothing matches.
+   */
+  readonly searchResults: RowContainer | null;
   /** Projects come from several hosts and host tags are on: headings carry their host. */
   readonly multiHost: boolean;
   readonly projects: ReadonlyMap<string, ProjectNode>;
@@ -324,7 +333,7 @@ export interface ListModelInput {
   readonly hostLabels: ReadonlyMap<string, string>;
   /** The filters as applied (`resolveFilters`). */
   readonly filters: Filters;
-  /** The normalized search query; empty means no search. */
+  /** The search query, trimmed; empty means no search. */
   readonly search: string;
   readonly groups: GroupsDocument;
   readonly workspaceOrders: Readonly<Record<string, readonly string[]>>;
@@ -339,7 +348,10 @@ export interface ListModelInput {
   readonly activeKey: string | null;
   /** "Show child workspaces": children render beneath their parent. */
   readonly showChildren: boolean;
-  /** Pull request identity per workspace key, for groups that sub-group their included workspaces by PR or stack. */
+  /**
+   * Pull request identity per workspace key, for groups that sub-group their included workspaces by PR or stack,
+   * and for the search (PR numbers).
+   */
   readonly pullRequests: ReadonlyMap<string, PullRequestIdentity>;
 }
 
@@ -494,9 +506,21 @@ export function buildListModel(input: ListModelInput): ListModel {
   const filtersActive = hasActiveFilters(input.filters);
   const searching = input.search !== "";
   const filtered = filtersActive || searching;
-  const matches = (record: WorkspaceRecord) =>
-    (!filtersActive || matchesFilters(record, input.filters)) &&
-    matchesSearch(record, input.search, input.hostLabels.get(record.hostId) ?? record.hostId);
+  /** Search scores of the matches (filters applied); empty when not searching. */
+  const scores = new Map<string, number>();
+  const matches = (record: WorkspaceRecord) => {
+    if (filtersActive && !matchesFilters(record, input.filters)) return false;
+    if (!searching) return true;
+    const score = searchScore(input.search, {
+      title: labelOf(record),
+      branch: record.branch,
+      pullRequest: input.pullRequests.get(record.key)?.number ?? null,
+      labels: record.labels,
+    });
+    if (score === null) return false;
+    scores.set(record.key, score);
+    return true;
+  };
   const shown = filtered ? listed.filter(matches) : listed;
 
   const indicators = new Map<string, WorkspaceIndicator>();
@@ -636,7 +660,7 @@ export function buildListModel(input: ListModelInput): ListModel {
   const allPinnedSet = new Set(allPinned);
   const pinnedSet = new Set(pinnedKeys);
   const pinned: PinnedNode | null =
-    pinnedKeys.length > 0
+    !searching && pinnedKeys.length > 0
       ? { collapsed: input.pinnedCollapsed, rows: container(PINNED_CONTAINER, pinnedKeys, null, true, false) }
       : null;
 
@@ -652,7 +676,18 @@ export function buildListModel(input: ListModelInput): ListModel {
   let multiHost = false;
   let fullProjectOrder: string[] = [];
 
-  if (isProjectGrouping(grouping)) {
+  /**
+   * Search results: best score first, then the most recent activity (last prompt, else creation). Rows are
+   * outside their groups and projects, so each workspace shows once; no cap, no manual order.
+   */
+  let searchResults: RowContainer | null = null;
+  if (searching) {
+    const time = (record: WorkspaceRecord) => record.lastPromptAt ?? record.createdAt;
+    const keys = [...shown]
+      .sort((a, b) => (scores.get(b.key) ?? 0) - (scores.get(a.key) ?? 0) || byTimeDesc(time(a), time(b)))
+      .map((record) => record.key);
+    if (keys.length > 0) searchResults = container(SEARCH_CONTAINER, keys, null, false, false);
+  } else if (isProjectGrouping(grouping)) {
     const byName = grouping === "projectName";
     const manual = input.manualOrder;
     const comparator = SORTERS[input.sort];
@@ -1093,6 +1128,7 @@ export function buildListModel(input: ListModelInput): ListModel {
   }
   for (const project of ungrouped) placeProject(project, []);
   for (const section of sections) place(section.rows, { sections: [section.key] });
+  if (searchResults) place(searchResults, {});
 
   // The most recently prompted workspace on display (pins included).
   let latest: WorkspaceRecord | null = null;
@@ -1132,6 +1168,7 @@ export function buildListModel(input: ListModelInput): ListModel {
     groups: topGroups,
     ungrouped,
     sections,
+    searchResults,
     multiHost,
     projects,
     groupNodes,

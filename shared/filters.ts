@@ -7,15 +7,6 @@ export interface FilterSubject {
   readonly labels: readonly string[];
 }
 
-/** What the search reads from a workspace. */
-export interface SearchSubject {
-  readonly title: string | null;
-  readonly name: string;
-  readonly branch: string | null;
-  readonly projectName: string;
-  readonly labels: readonly string[];
-}
-
 /**
  * Sidebar filters, as in Paseo's sidebar (`stores/sidebar-view-store.ts`). Each list is an allowlist;
  * empty means "all". Hosts are server ids, projects are project ref keys, labels are label keys.
@@ -92,17 +83,7 @@ export function mergeVisibleOrder(fullOrder: readonly string[], visibleOrder: re
   return next < visibleOrder.length ? [...merged, ...visibleOrder.slice(next)] : merged;
 }
 
-/** The search query as matched: trimmed and lower-cased; empty means no search. */
+/** The search query as matched: trimmed (case kept, for exact matches); empty means no search (see `shared/search.ts`). */
 export function normalizeQuery(query: string): string {
-  return query.trim().toLowerCase();
-}
-
-/**
- * Case-insensitive substring match of a normalized query on title, name, branch, project, labels,
- * and host label. An empty query matches everything.
- */
-export function matchesSearch(workspace: SearchSubject, query: string, hostLabel: string): boolean {
-  if (!query) return true;
-  const fields = [workspace.title, workspace.name, workspace.branch, workspace.projectName, hostLabel, ...workspace.labels];
-  return fields.some((field) => field != null && field.toLowerCase().includes(query));
+  return query.trim();
 }

@@ -142,7 +142,7 @@ export function useListSource(settings: DisplaySettings, storedFilters: Filters)
 
 export interface ListModelOptions {
   settings: DisplaySettings;
-  /** Normalized search query. */
+  /** Search query, trimmed (see `normalizeQuery`). */
   search: string;
   groups: GroupsDocument;
   workspaceOrders: Readonly<Record<string, readonly string[]>>;
