@@ -282,7 +282,7 @@
     "hostDisplay": "主机显示",
     "iconAndName": "图标 + 名称",
     "projectName": "项目名称",
-    "showChildWorkspaces": "显示子工作区"
+    "showChildWorkspaces": "归组子工作区"
   },
   "bulkArchive": {
     "title": "归档 {{name}} 中的工作区",

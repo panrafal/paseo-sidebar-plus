@@ -282,7 +282,7 @@
     "hostDisplay": "Exibição do host",
     "iconAndName": "Ícone + nome",
     "projectName": "Nome do projeto",
-    "showChildWorkspaces": "Mostrar espaços filhos"
+    "showChildWorkspaces": "Agrupar espaços filhos"
   },
   "bulkArchive": {
     "title": "Arquivar workspaces em {{name}}",

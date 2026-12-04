@@ -282,7 +282,7 @@
     "hostDisplay": "호스트 표시",
     "iconAndName": "아이콘 + 이름",
     "projectName": "프로젝트 이름",
-    "showChildWorkspaces": "하위 워크스페이스 표시"
+    "showChildWorkspaces": "하위 워크스페이스 묶기"
   },
   "bulkArchive": {
     "title": "{{name}}의 워크스페이스 보관",

@@ -282,7 +282,7 @@
     "hostDisplay": "ホストの表示",
     "iconAndName": "アイコン + 名前",
     "projectName": "プロジェクト名",
-    "showChildWorkspaces": "子ワークスペースを表示"
+    "showChildWorkspaces": "子ワークスペースをまとめる"
   },
   "bulkArchive": {
     "title": "{{name}} のワークスペースをアーカイブ",

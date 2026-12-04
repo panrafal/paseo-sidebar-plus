@@ -95,7 +95,7 @@ export const SEARCH_CONTAINER: ContainerId = "search";
 export const rowIdOf = (containerId: ContainerId, workspaceKey: string): string => `${containerId}|${workspaceKey}`;
 
 /**
- * One workspace row in a container. With "Show child workspaces", a workspace whose parent is listed in the
+ * One workspace row in a container. With "Group child workspaces", a workspace whose parent is listed in the
  * same container is the parent's child (recursively); otherwise it is a top-level row.
  */
 export interface RowNode {
@@ -275,7 +275,7 @@ export interface ListModel {
   readonly sections: readonly SectionNode[];
   /**
    * While searching: every match in one flat container, best match first (see `shared/search.ts`), children
-   * under their parent with "Show child workspaces"; Pinned, groups, projects and sections are then empty.
+   * under their parent with "Group child workspaces"; Pinned, groups, projects and sections are then empty.
    * Null when not searching or nothing matches.
    */
   readonly searchResults: RowContainer | null;
@@ -292,7 +292,7 @@ export interface ListModel {
   /** Project groupings: the group a workspace was placed in directly (moved out of its project); null when none. */
   workspaceGroupOf(key: string): string | null;
   /**
-   * Project groupings with "Show child workspaces": the group a workspace would follow its parent into without
+   * Project groupings with "Group child workspaces": the group a workspace would follow its parent into without
    * a placement of its own; null when none.
    */
   inheritedGroupOf(key: string): string | null;
@@ -346,7 +346,7 @@ export interface ListModelInput {
   isRevealed(containerId: ContainerId): boolean;
   /** The open workspace: always shows, even past a cap. */
   readonly activeKey: string | null;
-  /** "Show child workspaces": children render beneath their parent. */
+  /** "Group child workspaces": children render beneath their parent. */
   readonly showChildren: boolean;
   /**
    * Pull request identity per workspace key, for groups that sub-group their included workspaces by PR or stack,
@@ -549,7 +549,7 @@ export function buildListModel(input: ListModelInput): ListModel {
   };
 
   /**
-   * A container's rows, the cap applied. `keys` are in display order. With "Show child workspaces", a
+   * A container's rows, the cap applied. `keys` are in display order. With "Group child workspaces", a
    * workspace whose parent is also in `keys` becomes its child; siblings keep the container order.
    */
   const container = (
@@ -730,7 +730,7 @@ export function buildListModel(input: ListModelInput): ListModel {
       if (groupId === EXPLICITLY_UNGROUPED) return null;
       return groupIds.has(groupId) ? groupId : undefined;
     };
-    /** The listed parent a child follows (with "Show child workspaces"). */
+    /** The listed parent a child follows (with "Group child workspaces"). */
     const followedParent = (key: string): string | null => {
       const parent = input.showChildren ? parentKeys.get(key) : undefined;
       return parent && listedKeys.has(parent) ? parent : null;
@@ -795,7 +795,7 @@ export function buildListModel(input: ListModelInput): ListModel {
       }
     /**
      * The keys a rule includes from `records` (sorted), its group's own rows (`own`) left out: the matches that
-     * meet its "Group by" (`qualifiesForGroupBy`) and, with "Show child workspaces", every descendant of one
+     * meet its "Group by" (`qualifiesForGroupBy`) and, with "Group child workspaces", every descendant of one
      * (qualifying or not), in `records` order, then the stored manual order.
      */
     const includedKeys = (group: Group, rule: CompiledInclude, records: readonly WorkspaceRecord[], own: ReadonlySet<string>) => {

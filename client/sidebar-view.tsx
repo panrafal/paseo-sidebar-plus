@@ -967,7 +967,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
    */
   const nestIndent = Math.round((metrics.primaryFontSize + HEADING_GAP) * metrics.indentScale);
   /**
-   * Indentation of a child row per level with "Show child workspaces": none with indentation "None" (tree lines
+   * Indentation of a child row per level with "Group child workspaces": none with indentation "None" (tree lines
    * then share the leading column), else a step that grows with the indentation option.
    */
   const childStep = settings.indentation === "none" ? 0 : Math.max(8, Math.round(24 * metrics.indentScale));

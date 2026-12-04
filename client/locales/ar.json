@@ -306,7 +306,7 @@
     "hostDisplay": "عرض المضيف",
     "iconAndName": "أيقونة + اسم",
     "projectName": "اسم المشروع",
-    "showChildWorkspaces": "إظهار مساحات العمل الفرعية"
+    "showChildWorkspaces": "تجميع مساحات العمل الفرعية"
   },
   "bulkArchive": {
     "title": "أرشفة مساحات العمل في {{name}}",

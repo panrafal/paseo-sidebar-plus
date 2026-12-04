@@ -69,7 +69,7 @@ function DiffStats({
   );
 }
 
-/** A row's place in a tree of child workspaces ("Show child workspaces"). */
+/** A row's place in a tree of child workspaces ("Group child workspaces"). */
 export interface RowTree {
   /** 0 for a top-level row. */
   readonly depth: number;
@@ -387,7 +387,7 @@ export const WorkspaceRow = memo(function WorkspaceRow({
   outsideProject?: boolean;
   /** Left padding; defaults to the indentation setting, or the row padding outside a project. */
   indent?: number;
-  /** Its place in a tree of child workspaces ("Show child workspaces"): connector lines and the fold chevron. */
+  /** Its place in a tree of child workspaces ("Group child workspaces"): connector lines and the fold chevron. */
   tree?: RowTree;
   /**
    * Muted text before the title (the bucket a lone included workspace falls into, see `RowNode.titlePrefix`).

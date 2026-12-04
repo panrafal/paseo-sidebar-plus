@@ -294,7 +294,7 @@
     "hostDisplay": "Отображение хоста",
     "iconAndName": "Значок + имя",
     "projectName": "Имя проекта",
-    "showChildWorkspaces": "Показывать дочерние области"
+    "showChildWorkspaces": "Группировать дочерние области"
   },
   "bulkArchive": {
     "title": "Архивировать рабочие пространства в {{name}}",

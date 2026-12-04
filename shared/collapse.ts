@@ -8,7 +8,7 @@ import { z } from "zod";
  * `sections` holds status and label section keys (`status:<bucket>`, `label:<label key>`, `unlabelled`) and virtual
  * group ids (`vg:<group id>:<bucket key>`, sub-groups of a group's included workspaces);
  * `pinned` is the Pinned section's differing-state flag. `workspaces` holds the keys of parent workspaces
- * ("Show child workspaces") whose fold differs from `collapsedByDefault` too: with sections starting collapsed,
+ * ("Group child workspaces") whose fold differs from `collapsedByDefault` too: with sections starting collapsed,
  * parents start with their children folded.
  *
  * Version 2: `workspaces` follows `collapsedByDefault`. Before, it always listed folded parents; a version 1
