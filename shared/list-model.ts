@@ -293,12 +293,11 @@ export interface ListModel {
   placementOf(key: string | null): Placement | null;
   /**
    * Full order of a container's workspaces before filters and caps, the stored manual order applied, so a
-   * drag made while filtered keeps the hidden workspaces' places. A group's included workspaces: workspace keys
-   * and virtual group tokens.
+   * drag made while filtered keeps the hidden workspaces' places. Children are in it too: their order among
+   * their siblings is their order here. A group's included workspaces: workspace keys and virtual group tokens
+   * (then the children of plain rows).
    */
   fullOrderOf(containerId: ContainerId): readonly string[];
-  /** The order a drag reorders: a container's top-level rows as shown, or a group's included entries' keys and tokens. */
-  visibleOrderOf(containerId: ContainerId): readonly string[];
   /**
    * Full project order before filters, as node keys of the grouping: the mode's stored keys (offline projects'
    * kept), then the others in their current order. Store reorders with `nextProjectOrder`.
@@ -508,7 +507,6 @@ export function buildListModel(input: ListModelInput): ListModel {
   }
   const alwaysVisible = new Set(input.activeKey ? [input.activeKey] : []);
   const fullOrders = new Map<ContainerId, readonly string[]>();
-  const visibleOrders = new Map<ContainerId, readonly string[]>();
   /** Virtual groups shown, for the header's collapse-all button. */
   const virtualGroupIds: string[] = [];
   const containers = new Map<ContainerId, RowContainer>();
@@ -864,7 +862,9 @@ export function buildListModel(input: ListModelInput): ListModel {
       const rule = rules.get(group.id);
       if (!rule) continue;
       const layout = layoutAuto(group, rule, includedKeys(group, rule, sortedListed, new Set(fullGroupRows.get(group.id))));
-      fullOrders.set(autoContainerId(group.id), layout.tokens);
+      // Plain rows' children follow the tokens, so a stored order keeps their order among their siblings.
+      const tokenSet = new Set(layout.tokens);
+      fullOrders.set(autoContainerId(group.id), [...layout.tokens, ...layout.plain.filter((key) => !tokenSet.has(key))]);
       for (const { bucket, keys } of layout.buckets) fullOrders.set(virtualGroupContainerId(group.id, bucket.key), keys);
     }
     const orderIndex = new Map(doc.projectOrder.map((key, index) => [key, index]));
@@ -948,7 +948,6 @@ export function buildListModel(input: ListModelInput): ListModel {
           const row = rowOf.get(token);
           return row ? [{ kind: "row", row }] : [];
         });
-        visibleOrders.set(autoId, entries.map((entry) => (entry.kind === "row" ? entry.row.key : entry.group.token)));
         auto = {
           rows: plainRows,
           virtualGroups,
@@ -1144,7 +1143,6 @@ export function buildListModel(input: ListModelInput): ListModel {
     latestKey: latest?.key ?? null,
     placementOf: (key) => (key ? (placements.get(key) ?? null) : null),
     fullOrderOf: (id) => fullOrders.get(id) ?? [],
-    visibleOrderOf: (id) => visibleOrders.get(id) ?? (containers.get(id)?.rows ?? []).map((row) => row.key),
     fullProjectOrder,
     projectKeysOf: (groupId) =>
       (groupId === null ? ungrouped : (groupNodes.get(groupId)?.projects ?? [])).map((project) => project.key),

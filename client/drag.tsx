@@ -130,6 +130,10 @@ export const element = {
   children: (rowId: string) => `kids:${rowId}`,
 };
 
+const CHILDREN_PREFIX = element.children("");
+/** The element is a parent row's children block (a child row's `RowDragItem.scope`). */
+const isChildrenBlock = (id: string) => id.startsWith(CHILDREN_PREFIX);
+
 const itemElement = (item: DragItem): string =>
   item.kind === "group"
     ? element.group(item.id)
@@ -294,7 +298,11 @@ export function useDragController({
      * its project over the project block, or into the group or subgroup under the pointer.
      */
     const rowTarget = (item: RowDragItem, pointer: number): DropTarget | null => {
-      if (item.reorder && (!item.movable || inside(item.scope, pointer)))
+      // A child reorders among its siblings while over its parent's block (the parent row and the children):
+      // above the first sibling (over the parent row) it goes first. Elsewhere in its container the drop
+      // cancels rather than landing among rows of another level.
+      const zone = isChildrenBlock(item.scope) ? (layout.parents.get(item.scope) ?? item.scope) : item.scope;
+      if (item.reorder && (!item.movable || inside(zone, pointer)))
         return position(live.current.rowIds(item.scope).map(element.row), element.row(item.rowId), pointer);
       if (!item.movable || inside(item.container, pointer)) return null;
       if (item.home && inside(item.home, pointer)) return { kind: "home" };

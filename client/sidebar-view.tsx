@@ -826,9 +826,16 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
       if (item.kind === "row" && target.kind === "position") {
         const rows = model.containers.get(item.containerId);
         if (!rows) return;
-        // Saves the displayed order into the full one, which also drops archived workspaces.
-        const keys = model.visibleOrderOf(rows.id);
-        const next = mergeVisibleOrder(model.fullOrderOf(rows.id), moveKey(keys, item.key, target.index));
+        // The index is among the row's siblings as rendered (`rowIds` of its scope): a container's top-level rows,
+        // or its parent's children. Only their slots in the full order take the new order, so a child moves
+        // among its siblings and a top-level row's family keeps its own order. Writing the full order also drops
+        // archived workspaces.
+        const prefix = rowIdOf(rows.id, "");
+        const siblings = (rowScopes.get(item.scope) ?? []).flatMap((rowId) =>
+          rowId.startsWith(prefix) ? [rowId.slice(prefix.length)] : [],
+        );
+        if (!siblings.includes(item.key)) return;
+        const next = mergeVisibleOrder(model.fullOrderOf(rows.id), moveKey(siblings, item.key, target.index));
         if (rows.id === PINNED_CONTAINER) reportDrop(setPinnedOrder(next));
         else if (rows.orderKey) reportDrop(setProjectOrder(rows.orderKey, next));
       }
