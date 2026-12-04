@@ -121,11 +121,43 @@ const STATUS_ICON_CHOICES = [
   "Circle",
 ] as const;
 
-/** A group's icon: Lucide in the group color, or an emoji. Renders nothing when the group has no icon. */
+/**
+ * An emoji's font size relative to its icon box. Emoji glyphs are wider and taller than their font size (on iOS
+ * an Apple Color Emoji glyph runs about 1.2 font sizes from top to bottom), and a text view clips what spills
+ * out of its frame: at this scale the glyph fits a line as tall as the box.
+ */
+const EMOJI_SCALE = 0.8;
+
+/**
+ * A group's icon: Lucide in the group color, or an emoji. Renders nothing when the group has no icon.
+ *
+ * An emoji takes a square box of `size`, like a Lucide icon: its text is drawn smaller than the box, on one line
+ * exactly as tall as the box and centred in it, without Android's font padding or the system font scale. The text
+ * box is at least the box wide and may grow past it (several emoji), spilling evenly; nothing around clips it.
+ */
 export function GroupIconView({ icon, color, size }: { icon: GroupIcon | null; color: string; size: number }) {
   if (!icon) return null;
   if (icon.kind === "lucide") return <Icon name={icon.name} color={color} size={size} />;
-  return <Text style={{ fontSize: size, lineHeight: size + 4 }}>{icon.value}</Text>;
+  return (
+    // A row: on the main axis the text keeps its natural width rather than wrapping to the box.
+    <View
+      style={{ width: size, height: size, flexDirection: "row", alignItems: "center", justifyContent: "center", overflow: "visible" }}
+    >
+      <Text
+        allowFontScaling={false}
+        style={{
+          minWidth: size,
+          fontSize: Math.round(size * EMOJI_SCALE),
+          lineHeight: size,
+          textAlign: "center",
+          textAlignVertical: "center",
+          includeFontPadding: false,
+        }}
+      >
+        {icon.value}
+      </Text>
+    </View>
+  );
 }
 
 const EMPTY_DRAFT: GroupDraft = { name: "", color: null, icon: null, include: DEFAULT_INCLUDE };
