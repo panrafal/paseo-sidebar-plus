@@ -19,14 +19,15 @@ export type AutoGroupBy = (typeof AUTO_GROUP_BY)[number];
 /**
  * Automatic inclusion: with `enabled`, the group also lists every workspace matching all set constraints
  * (empty lists and patterns are no constraint). `hosts` are server ids, `projects` project-name keys
- * (`name:<name>`, so one choice covers the project on every host), `labels` label keys ("" for unlabelled);
- * `title` and `branch` are case-insensitive regular expression sources. `groupBy` clusters the matches.
+ * (`name:<name>`, so one choice covers the project on every host), `labels` label keys ("" for unlabelled),
+ * `statuses` workspace indicators (`WorkspaceIndicator`; an unknown one matches no workspace); `title` and `branch` are case-insensitive regular expression sources. `groupBy` clusters the matches.
  */
 const groupInclude = z.object({
   enabled: z.boolean().default(false),
   hosts: z.array(z.string()).default([]),
   projects: z.array(z.string()).default([]),
   labels: z.array(z.string()).default([]),
+  statuses: z.array(z.string()).default([]),
   title: z.string().default(""),
   branch: z.string().default(""),
   // An unknown mode (a newer version's) reads as none rather than dropping the document.

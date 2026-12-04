@@ -335,6 +335,7 @@
     "hosts": "Hosts",
     "projects": "Projects",
     "labels": "Labels",
+    "statuses": "Statuses",
     "all": "All",
     "selectedCount": "{{count}} selected",
     "titlePattern": "Title matches",

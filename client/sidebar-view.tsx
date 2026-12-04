@@ -70,7 +70,7 @@ import { moveKey } from "../shared/pinned-order";
 import { usePinnedOrder } from "./pinned-order";
 import { useWorkspaceOrder } from "./workspace-order";
 import { UrgentDot } from "./urgent-status";
-import { indicatorColor } from "./status-indicator";
+import { STATUS_TITLES, indicatorColor } from "./status-indicator";
 import { ViewOptionsHeader } from "./view-options";
 import { WorkspaceActionsMenu, type WorkspaceMenuRequest } from "./workspace-actions";
 import { WorkspaceDescriptorFeed, useDescriptorStore, usePullRequestIdentities } from "./workspace-descriptors";
@@ -84,15 +84,6 @@ import { useListModel, useListSource } from "./use-list-model";
 import { stickyStyle, useContextMenu, useSurfaceBehind } from "./web";
 
 const DEFAULT_SETTINGS: DisplaySettings = displaySettings.schema.parse({});
-
-/** Status section names, as in Paseo's sidebar (`sidebar.statusBucket.*`). */
-const STATUS_TITLES: Record<WorkspaceIndicator, MessageKey> = {
-  needs_input: "statusSection.needsInput",
-  failed: "statusSection.failed",
-  attention: "statusSection.readyToReview",
-  running: "statusSection.working",
-  done: "statusSection.done",
-};
 
 /** Gap between a heading's chevron and the next element. */
 const HEADING_GAP = 6;

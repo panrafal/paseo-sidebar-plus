@@ -355,6 +355,7 @@
     "hosts": "Хосты",
     "projects": "Проекты",
     "labels": "Метки",
+    "statuses": "Статусы",
     "all": "Все",
     "selectedCount": "Выбрано: {{count}}",
     "titlePattern": "Название соответствует",

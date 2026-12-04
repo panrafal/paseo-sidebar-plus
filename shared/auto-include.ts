@@ -16,6 +16,8 @@ export interface IncludeSubject {
   readonly title: string | null;
   readonly name: string;
   readonly branch: string | null;
+  /** The workspace's status indicator. */
+  readonly indicator: string;
 }
 
 /** A rule ready to test: each null field is no constraint. */
@@ -25,6 +27,8 @@ export interface CompiledInclude {
   readonly projects: ReadonlySet<string> | null;
   /** Label keys; `UNLABELLED_KEY` matches workspaces without labels. */
   readonly labels: readonly string[] | null;
+  /** Workspace indicators. */
+  readonly statuses: ReadonlySet<string> | null;
   readonly title: RegExp | null;
   readonly branch: RegExp | null;
   /** A stored pattern does not compile: the rule matches nothing rather than everything. */
@@ -53,6 +57,7 @@ export function isUnconstrained(include: GroupInclude): boolean {
     include.hosts.length === 0 &&
     include.projects.length === 0 &&
     include.labels.length === 0 &&
+    include.statuses.length === 0 &&
     include.title.trim() === "" &&
     include.branch.trim() === ""
   );
@@ -74,6 +79,7 @@ export function compileInclude(include: GroupInclude): CompiledInclude | null {
     hosts: include.hosts.length > 0 ? new Set(include.hosts) : null,
     projects: include.projects.length > 0 ? new Set(include.projects) : null,
     labels: include.labels.length > 0 ? include.labels : null,
+    statuses: include.statuses.length > 0 ? new Set(include.statuses) : null,
     title,
     branch,
     invalid,
@@ -85,7 +91,7 @@ export const displayTitleOf = (subject: IncludeSubject): string => subject.title
 
 /**
  * Every set constraint holds: host, project (by name, on any host), any selected label (or no labels for
- * Unlabelled), title pattern on the display title, branch pattern on the branch (no branch never matches a
+ * Unlabelled), any selected status (the workspace's indicator), title pattern on the display title, branch pattern on the branch (no branch never matches a
  * branch pattern).
  */
 export function matchesInclude(subject: IncludeSubject, rule: CompiledInclude): boolean {
@@ -96,6 +102,7 @@ export function matchesInclude(subject: IncludeSubject, rule: CompiledInclude): 
     const keys = new Set(subject.labels.map(labelKey).filter(Boolean));
     if (!rule.labels.some((key) => (key === UNLABELLED_KEY ? keys.size === 0 : keys.has(key)))) return false;
   }
+  if (rule.statuses && !rule.statuses.has(subject.indicator)) return false;
   if (rule.title && !rule.title.test(displayTitleOf(subject))) return false;
   if (rule.branch && (subject.branch === null || !rule.branch.test(subject.branch))) return false;
   return true;

@@ -3,7 +3,16 @@ import { Icon } from "@getpaseo/plugin/client/ui";
 import { memo, useEffect } from "react";
 import { Animated, Easing, Platform, View } from "react-native";
 import { sidebarColors } from "./fork-sdk";
-import { useT } from "./i18n";
+import { type MessageKey, useT } from "./i18n";
+
+/** Status section names, as in Paseo's sidebar (`sidebar.statusBucket.*`). */
+export const STATUS_TITLES: Record<WorkspaceIndicator, MessageKey> = {
+  needs_input: "statusSection.needsInput",
+  failed: "statusSection.failed",
+  attention: "statusSection.readyToReview",
+  running: "statusSection.working",
+  done: "statusSection.done",
+};
 
 /** Width of the leading status slot on a workspace row; secondary lines indent by it. */
 export const STATUS_SLOT_SIZE = 16;

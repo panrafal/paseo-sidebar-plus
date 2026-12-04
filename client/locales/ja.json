@@ -335,6 +335,7 @@
     "hosts": "ホスト",
     "projects": "プロジェクト",
     "labels": "ラベル",
+    "statuses": "ステータス",
     "all": "すべて",
     "selectedCount": "{{count}}件を選択",
     "titlePattern": "タイトルが一致",

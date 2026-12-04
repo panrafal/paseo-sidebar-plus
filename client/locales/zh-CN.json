@@ -335,6 +335,7 @@
     "hosts": "主机",
     "projects": "项目",
     "labels": "标签",
+    "statuses": "状态",
     "all": "全部",
     "selectedCount": "已选 {{count}} 项",
     "titlePattern": "标题匹配",

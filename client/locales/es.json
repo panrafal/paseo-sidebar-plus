@@ -335,6 +335,7 @@
     "hosts": "Hosts",
     "projects": "Proyectos",
     "labels": "Etiquetas",
+    "statuses": "Estados",
     "all": "Todos",
     "selectedCount": "{{count}} seleccionados",
     "titlePattern": "El título coincide con",

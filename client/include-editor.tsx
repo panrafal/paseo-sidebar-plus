@@ -1,4 +1,4 @@
-import type { PluginTheme } from "@getpaseo/plugin";
+import type { PluginTheme, WorkspaceIndicator } from "@getpaseo/plugin";
 import { useHosts } from "@getpaseo/plugin/client";
 import { Icon, TextInput } from "@getpaseo/plugin/client/ui";
 import { useState } from "react";
@@ -6,12 +6,13 @@ import { Platform, Pressable, Text, View } from "react-native";
 import { isUnconstrained, patternError } from "../shared/auto-include";
 import { UNLABELLED_KEY, toggleEntry } from "../shared/filters";
 import type { AutoGroupBy, GroupInclude } from "../shared/groups";
-import type { IncludeChoices } from "../shared/list-model";
+import { type IncludeChoices, STATUS_SECTION_ORDER } from "../shared/list-model";
 import { FilterChoice, type Option, Segmented, SwitchRow, filterSummary } from "./form-controls";
 import { useT } from "./i18n";
 import { LabelBadge } from "./label-badge";
+import { STATUS_TITLES, StatusIndicator } from "./status-indicator";
 
-type PickerKind = "hosts" | "projects" | "labels";
+type PickerKind = "hosts" | "projects" | "labels" | "statuses";
 
 const GROUP_BY_OPTIONS: readonly Option<AutoGroupBy>[] = [
   { label: "options.none", value: "none" },
@@ -22,8 +23,11 @@ const GROUP_BY_OPTIONS: readonly Option<AutoGroupBy>[] = [
 /** Widest the "Group by" control gets. */
 const GROUP_BY_WIDTH = 340;
 
-/** Below this width the three pickers stack instead of sharing one row. */
-const STACK_BELOW = 380;
+/** From this width the four pickers share one row; below it they wrap two per row. */
+const ONE_ROW_FROM = 560;
+/** Below this width the pickers stack, one per row. */
+const STACK_BELOW = 300;
+const PICKER_GAP = 8;
 
 const MONOSPACE = Platform.select({ web: "ui-monospace, SFMono-Regular, Menlo, monospace", ios: "Menlo", default: "monospace" });
 
@@ -40,7 +44,7 @@ function PickerButton({
   active,
   expanded,
   onPress,
-  stacked,
+  width,
   theme,
 }: {
   label: string;
@@ -48,7 +52,8 @@ function PickerButton({
   active: boolean;
   expanded: boolean;
   onPress(): void;
-  stacked: boolean;
+  /** Fixed width when the pickers wrap or stack; undefined shares the row equally. */
+  width: number | undefined;
   theme: PluginTheme;
 }) {
   const t = useT();
@@ -62,7 +67,7 @@ function PickerButton({
       onHoverIn={() => setHovered(true)}
       onHoverOut={() => setHovered(false)}
       style={({ pressed }) => ({
-        ...(stacked ? null : { flex: 1, minWidth: 0 }),
+        ...(width === undefined ? { flex: 1, minWidth: 0 } : { width }),
         minHeight: 44,
         paddingHorizontal: 10,
         paddingVertical: 6,
@@ -92,6 +97,23 @@ function PickerButton({
       </View>
       <Icon name={expanded ? "ChevronUp" : "ChevronDown"} color={theme.colors.foregroundMuted} size={14} />
     </Pressable>
+  );
+}
+
+/** A status choice: the row's status mark, then the status section name. */
+function StatusChoice({ indicator, label, theme }: { indicator: string; label: string; theme: PluginTheme }) {
+  const known = (STATUS_SECTION_ORDER as readonly string[]).includes(indicator);
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0 }}>
+      {known ? (
+        <View accessible={false} importantForAccessibility="no-hide-descendants">
+          <StatusIndicator indicator={indicator as WorkspaceIndicator} kind="worktree" theme={theme} height={18} />
+        </View>
+      ) : null}
+      <Text numberOfLines={1} style={{ flexShrink: 1, color: theme.colors.foreground, fontSize: 13 }}>
+        {label}
+      </Text>
+    </View>
   );
 }
 
@@ -147,8 +169,8 @@ function PatternField({
 }
 
 /**
- * The group editor's automatic inclusion section: a switch, then (when on) host, project and label pickers in
- * one row (stacked when narrow; each lists its choices below the row while open, empty selection = all), title
+ * The group editor's automatic inclusion section: a switch, then (when on) host, project, label and status pickers
+ * in one row (two per row when narrower, stacked when narrow; each lists its choices below the row while open, empty selection = all), title
  * and branch patterns, and how the matches sub-group ("Group by").
  */
 export function IncludeFields({
@@ -167,6 +189,8 @@ export function IncludeFields({
   const [open, setOpen] = useState<PickerKind | null>(null);
   const [width, setWidth] = useState(0);
   const stacked = width > 0 && width < STACK_BELOW;
+  /** Each picker's width: shared in one row (undefined), half the row, or the whole row. */
+  const pickerWidth = width === 0 || width >= ONE_ROW_FROM ? undefined : stacked ? width : (width - PICKER_GAP) / 2;
   const errors = includeErrors(value);
   const hostName = (id: string) => hosts.find((host) => host.serverId === id)?.label?.trim() || id;
   const projectName = (key: string) =>
@@ -180,6 +204,7 @@ export function IncludeFields({
     const known = new Set(available.map((choice) => choice.key));
     return [...available, ...selected.filter((key) => !known.has(key)).map((key) => ({ key, label: nameOf(key) }))];
   };
+  const statusName = (key: string) => (key in STATUS_TITLES ? t(STATUS_TITLES[key as WorkspaceIndicator]) : key);
   const pickers: { kind: PickerKind; label: string; selected: readonly string[]; nameOf(key: string): string; icon: string; choices: { key: string; label: string }[] }[] = [
     {
       kind: "hosts",
@@ -217,6 +242,18 @@ export function IncludeFields({
         labelName,
       ),
     },
+    {
+      kind: "statuses",
+      label: t("include.statuses"),
+      selected: value.statuses,
+      nameOf: statusName,
+      icon: "CircleDashed",
+      choices: withStale(
+        STATUS_SECTION_ORDER.map((indicator) => ({ key: indicator, label: statusName(indicator) })),
+        value.statuses,
+        statusName,
+      ),
+    },
   ];
   const openPicker = pickers.find((picker) => picker.kind === open) ?? null;
   return (
@@ -233,7 +270,7 @@ export function IncludeFields({
           <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, lineHeight: 17, marginTop: -6 }}>
             {isUnconstrained(value) ? t("include.everything") : t("include.hint")}
           </Text>
-          <View style={{ flexDirection: stacked ? "column" : "row", gap: 8 }}>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: PICKER_GAP }}>
             {pickers.map((picker) => (
               <PickerButton
                 key={picker.kind}
@@ -242,7 +279,7 @@ export function IncludeFields({
                 active={picker.selected.length > 0}
                 expanded={open === picker.kind}
                 onPress={() => setOpen((current) => (current === picker.kind ? null : picker.kind))}
-                stacked={stacked}
+                width={pickerWidth}
                 theme={theme}
               />
             ))}
@@ -269,11 +306,19 @@ export function IncludeFields({
                   key={choice.key}
                   label={choice.label}
                   icon={
-                    openPicker.kind !== "labels" ? openPicker.icon : choice.key === UNLABELLED_KEY ? "CircleDashed" : undefined
+                    openPicker.kind === "statuses"
+                      ? undefined
+                      : openPicker.kind !== "labels"
+                        ? openPicker.icon
+                        : choice.key === UNLABELLED_KEY
+                          ? "CircleDashed"
+                          : undefined
                   }
                   content={
                     openPicker.kind === "labels" && choice.key !== UNLABELLED_KEY ? (
                       <LabelBadge name={choice.label} hostId={null} theme={theme} fontSize={13} lineHeight={18} accessible={false} />
+                    ) : openPicker.kind === "statuses" ? (
+                      <StatusChoice indicator={choice.key} label={choice.label} theme={theme} />
                     ) : undefined
                   }
                   selected={openPicker.selected.includes(choice.key)}

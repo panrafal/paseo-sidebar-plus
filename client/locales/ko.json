@@ -335,6 +335,7 @@
     "hosts": "호스트",
     "projects": "프로젝트",
     "labels": "레이블",
+    "statuses": "상태",
     "all": "전체",
     "selectedCount": "{{count}}개 선택됨",
     "titlePattern": "제목 일치",

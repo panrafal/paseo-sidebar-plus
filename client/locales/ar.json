@@ -375,6 +375,7 @@
     "hosts": "المضيفون",
     "projects": "المشاريع",
     "labels": "التسميات",
+    "statuses": "الحالات",
     "all": "الكل",
     "selectedCount": "المحدد: {{count}}",
     "titlePattern": "العنوان يطابق",
