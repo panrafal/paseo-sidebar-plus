@@ -201,6 +201,7 @@
     "groupName": "Название группы",
     "color": "Цвет",
     "icon": "Значок",
+    "statusIcons": "Статус",
     "noIcon": "Нет",
     "orEmoji": "Или эмодзи",
     "emojiIcon": "Эмодзи-значок",

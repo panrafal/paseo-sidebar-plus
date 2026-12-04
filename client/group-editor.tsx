@@ -106,6 +106,21 @@ const LUCIDE_CHOICES = [
   "GitBranch",
 ] as const;
 
+/**
+ * The marks the sidebar uses for workspace states, offered as their own picker row so a group like "Needs review"
+ * can carry the matching mark. Paseo draws some states as shapes; these are the closest Lucide glyphs: needs input
+ * (alert), failed, unread/attention (filled dot), running (ring), pending checks, done/passed checks, idle (faint dot).
+ */
+const STATUS_ICON_CHOICES = [
+  "CircleAlert",
+  "CircleX",
+  "CircleDot",
+  "LoaderCircle",
+  "CircleDashed",
+  "CircleCheck",
+  "Circle",
+] as const;
+
 /** A group's icon: Lucide in the group color, or an emoji. Renders nothing when the group has no icon. */
 export function GroupIconView({ icon, color, size }: { icon: GroupIcon | null; color: string; size: number }) {
   if (!icon) return null;
@@ -192,6 +207,34 @@ export function AppearanceFields({
 }) {
   const t = useT();
   const accent = groupColorValue(value.color, theme);
+  const renderIconCell = (iconName: string | null) => {
+    const selected = iconName ? value.icon?.kind === "lucide" && value.icon.name === iconName : !value.icon;
+    const label = iconName ?? "none";
+    return (
+      <Pressable
+        key={label}
+        accessibilityRole="radio"
+        accessibilityLabel={t("a11y.icon", { icon: iconName ?? t("editor.noIcon") })}
+        accessibilityState={{ selected }}
+        onPress={() => {
+          onEmojiChange("");
+          onChange({ ...value, icon: iconName ? { kind: "lucide", name: iconName } : null });
+        }}
+        style={({ pressed }) => ({
+          width: ICON_CELL,
+          height: ICON_CELL,
+          borderRadius: 8,
+          alignItems: "center",
+          justifyContent: "center",
+          borderWidth: 1,
+          borderColor: selected ? (iconName ? accent : theme.colors.foregroundMuted) : "transparent",
+          backgroundColor: pressed ? theme.colors.surface2 : "transparent",
+        })}
+      >
+        <Icon name={iconName ?? "Ban"} color={iconName ? accent : theme.colors.foregroundMuted} size={16} />
+      </Pressable>
+    );
+  };
   return (
     <>
       <View>
@@ -240,38 +283,13 @@ export function AppearanceFields({
       <View>
         <FieldLabel title={t("editor.icon")} theme={theme} />
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
-          {[null, ...LUCIDE_CHOICES].map((iconName) => {
-            const selected = iconName ? value.icon?.kind === "lucide" && value.icon.name === iconName : !value.icon;
-            const label = iconName ?? "none";
-            return (
-              <Pressable
-                key={label}
-                accessibilityRole="radio"
-                accessibilityLabel={t("a11y.icon", { icon: iconName ?? t("editor.noIcon") })}
-                accessibilityState={{ selected }}
-                onPress={() => {
-                  onEmojiChange("");
-                  onChange({ ...value, icon: iconName ? { kind: "lucide", name: iconName } : null });
-                }}
-                style={({ pressed }) => ({
-                  width: ICON_CELL,
-                  height: ICON_CELL,
-                  borderRadius: 8,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  borderWidth: 1,
-                  borderColor: selected ? (iconName ? accent : theme.colors.foregroundMuted) : "transparent",
-                  backgroundColor: pressed ? theme.colors.surface2 : "transparent",
-                })}
-              >
-                <Icon
-                  name={iconName ?? "Ban"}
-                  color={iconName ? accent : theme.colors.foregroundMuted}
-                  size={16}
-                />
-              </Pressable>
-            );
-          })}
+          {[null, ...LUCIDE_CHOICES].map((iconName) => renderIconCell(iconName))}
+        </View>
+        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, lineHeight: 16, marginTop: 8, marginBottom: 4 }}>
+          {t("editor.statusIcons")}
+        </Text>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
+          {STATUS_ICON_CHOICES.map((iconName) => renderIconCell(iconName))}
         </View>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 10 }}>
           <Text style={{ color: theme.colors.foregroundMuted, fontSize: 13 }}>{t("editor.orEmoji")}</Text>

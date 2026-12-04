@@ -195,6 +195,7 @@
     "groupName": "グループ名",
     "color": "色",
     "icon": "アイコン",
+    "statusIcons": "ステータス",
     "noIcon": "なし",
     "orEmoji": "または絵文字",
     "emojiIcon": "絵文字アイコン",

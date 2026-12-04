@@ -195,6 +195,7 @@
     "groupName": "Nombre del grupo",
     "color": "Color",
     "icon": "Icono",
+    "statusIcons": "Estado",
     "noIcon": "Ninguno",
     "orEmoji": "O emoji",
     "emojiIcon": "Icono emoji",
