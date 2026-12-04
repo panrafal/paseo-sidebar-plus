@@ -15,10 +15,10 @@ export const ROW_FIELDS = [
   "pullRequest",
   "checks",
   "pullRequestReview",
+  "pullRequestStack",
   "diffStats",
   "services",
   "labels",
-  "pullRequestStack",
 ] as const;
 export type RowField = (typeof ROW_FIELDS)[number];
 
@@ -29,10 +29,10 @@ export const DEFAULT_FIELD_PLACEMENTS: Readonly<Record<RowField, FieldPlacement>
   pullRequest: "line3",
   checks: "line3",
   pullRequestReview: "line3",
+  pullRequestStack: "line3",
   services: "line3",
   labels: "line3",
   diffStats: "line3",
-  pullRequestStack: "line3",
 };
 
 /** Host tag color: none (muted text, no fill), the theme accent, or one of the named group colors. */
@@ -153,10 +153,10 @@ export const displaySettings = defineSettings({
         pullRequest: placement.default(DEFAULT_FIELD_PLACEMENTS.pullRequest),
         checks: placement.default(DEFAULT_FIELD_PLACEMENTS.checks),
         pullRequestReview: placement.default(DEFAULT_FIELD_PLACEMENTS.pullRequestReview),
+        pullRequestStack: placement.default(DEFAULT_FIELD_PLACEMENTS.pullRequestStack),
         services: placement.default(DEFAULT_FIELD_PLACEMENTS.services),
         labels: placement.default(DEFAULT_FIELD_PLACEMENTS.labels),
         diffStats: placement.default(DEFAULT_FIELD_PLACEMENTS.diffStats),
-        pullRequestStack: placement.default(DEFAULT_FIELD_PLACEMENTS.pullRequestStack),
       })
       .default({ ...DEFAULT_FIELD_PLACEMENTS }),
     title: z.enum(TITLE_SOURCES).default("title"),

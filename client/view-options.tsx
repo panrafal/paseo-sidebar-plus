@@ -47,10 +47,10 @@ const FIELD_LABELS: Record<RowField, MessageKey> = {
   pullRequest: "fields.pullRequest",
   checks: "fields.checks",
   pullRequestReview: "fields.pullRequestReview",
+  pullRequestStack: "fields.pullRequestStack",
   services: "fields.services",
   labels: "fields.labels",
   diffStats: "fields.diffStats",
-  pullRequestStack: "fields.pullRequestStack",
 };
 
 const PLACEMENT_OPTIONS: readonly Option<FieldPlacement>[] = [
