@@ -41,7 +41,6 @@ import { useEscapeKey } from "./web";
 const CHECKS_DISPLAY_OPTIONS: readonly Option<ChecksDisplay>[] = [
   { label: "options.iconAndText", value: "iconAndText" },
   { label: "options.iconOnly", value: "icon" },
-  { label: "options.hidden", value: "none" },
 ];
 
 const HOST_DISPLAY_OPTIONS: readonly Option<HostDisplay>[] = [

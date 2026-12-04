@@ -43,8 +43,11 @@ export type HostColor = (typeof HOST_COLORS)[number];
 export const TITLE_SOURCES = ["title", "name", "branch"] as const;
 export type TitleSource = (typeof TITLE_SOURCES)[number];
 
-/** Checks badge: icon plus text ("passed", "2 failed"), icon only, or hidden. */
-export const CHECKS_DISPLAYS = ["iconAndText", "icon", "none"] as const;
+/**
+ * Checks badge: icon plus text ("passed", "2 failed"), or icon only. Hiding it is placing the field in Hidden;
+ * version 2 had a "none" display for that (see `migrate`).
+ */
+export const CHECKS_DISPLAYS = ["iconAndText", "icon"] as const;
 export type ChecksDisplay = (typeof CHECKS_DISPLAYS)[number];
 
 /** Host field: icon and host name, or the icon only. */
@@ -118,8 +121,8 @@ const INDENT_METRICS: Record<Indentation, number> = { none: 0, small: 4, medium:
 
 /**
  * Version 1 indentation values, mapped to the renamed option with the same spacing. Version 1 "none" meant
- * today's "small" (4px). The current "none" (0px) was added within version 2: `migrate` runs only on
- * documents stored before version 2, so a "none" saved since keeps its meaning and needs no version bump.
+ * today's "small" (4px). The current "none" (0px) was added within version 2: this mapping runs only on
+ * documents stored before version 2, so a "none" saved since keeps its meaning.
  */
 const V1_INDENTATIONS: Record<string, Indentation> = { none: "small", small: "medium", default: "large" };
 
@@ -135,15 +138,33 @@ export function densityMetrics(settings: DisplaySettings): DensityMetrics {
 const placement = z.enum(FIELD_PLACEMENTS);
 
 /** Host-scoped (shared across devices) display preferences. Filters stay per device (`deviceDisplaySettings`). */
+/** Version 1 values: indentation options were renamed (see `V1_INDENTATIONS`). */
+function migrateV1(values: Record<string, unknown>): Record<string, unknown> {
+  const { indentation } = values;
+  if (typeof indentation !== "string" || !(indentation in V1_INDENTATIONS)) return values;
+  return { ...values, indentation: V1_INDENTATIONS[indentation] };
+}
+
+/**
+ * Version 2 values: the Checks display "none" hid the badge. It is gone (the field board's Hidden zone hides
+ * fields), so a stored "none" becomes the default display with the checks field hidden: nothing reappears.
+ */
+function migrateV2(values: Record<string, unknown>): Record<string, unknown> {
+  if (values.checksDisplay !== "none") return values;
+  const fields = typeof values.fields === "object" && values.fields !== null ? values.fields : {};
+  return { ...values, checksDisplay: "iconAndText", fields: { ...fields, checks: "hidden" } };
+}
+
 export const displaySettings = defineSettings({
   id: "display",
   scope: "host",
-  version: 2,
+  version: 3,
   migrate: (values, fromVersion) => {
-    if (fromVersion >= 2 || typeof values !== "object" || values === null) return values;
-    const { indentation } = values as { indentation?: unknown };
-    if (typeof indentation !== "string" || !(indentation in V1_INDENTATIONS)) return values;
-    return { ...values, indentation: V1_INDENTATIONS[indentation] };
+    if (typeof values !== "object" || values === null) return values;
+    let next = values as Record<string, unknown>;
+    if (fromVersion < 2) next = migrateV1(next);
+    if (fromVersion < 3) next = migrateV2(next);
+    return next;
   },
   schema: z.object({
     fields: z
@@ -169,7 +190,7 @@ export const displaySettings = defineSettings({
     fieldOrder: z.array(z.string()).default([]).catch([]),
     title: z.enum(TITLE_SOURCES).default("title"),
     grouping: z.enum(GROUPINGS).default("project").catch("project"),
-    checksDisplay: z.enum(CHECKS_DISPLAYS).default("iconAndText"),
+    checksDisplay: z.enum(CHECKS_DISPLAYS).default("iconAndText").catch("iconAndText"),
     hostDisplay: z.enum(HOST_DISPLAYS).default("iconAndName").catch("iconAndName"),
     // `catch`: a stored "manual" value from before Manual moved into the Order row falls back to the default.
     sort: z.enum(SORT_ORDERS).default("created").catch("created"),

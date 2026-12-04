@@ -155,7 +155,6 @@ function checksBadge(
   display: ChecksDisplay,
   t: Translate,
 ): FieldSpec | null {
-  if (display === "none") return null;
   const spec = checksBadgeSpec(theme, data, t);
   if (!spec) return null;
   const badge = (withText: boolean) => (
