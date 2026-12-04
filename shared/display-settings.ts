@@ -23,7 +23,7 @@ export const ROW_FIELDS = [
 export type RowField = (typeof ROW_FIELDS)[number];
 
 export const DEFAULT_FIELD_PLACEMENTS: Readonly<Record<RowField, FieldPlacement>> = {
-  host: "hidden",
+  host: "line2",
   branch: "line2",
   project: "hidden",
   pullRequest: "line3",
