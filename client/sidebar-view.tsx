@@ -51,11 +51,10 @@ import {
   HeadingFold,
   HeadingMark,
   headingNameColor,
-  hostColorValue,
 } from "./group-editor";
 import { type MessageKey, useT } from "./i18n";
 import { useGroups } from "./groups";
-import { HostAppearanceContext, useHostAppearanceResolver } from "./host-field";
+import { type HostAppearance, HostAppearanceContext, useHostAppearanceResolver } from "./host-field";
 import { LabelBadge } from "./label-badge";
 import { DefaultProjectIcon, type ProjectIconSource, RowSurfaceContext } from "./project-icon";
 import { projectNameKey } from "../shared/project-identity";
@@ -114,8 +113,6 @@ function ProjectHeader({
   appearance,
   projectIcon,
   hostTag,
-  hostColor,
-  hostFill,
   collapsed,
   count,
   status,
@@ -139,12 +136,8 @@ function ProjectHeader({
   appearance: Appearance;
   /** The project, for its default icon where it has no Sidebar++ icon. */
   projectIcon: ProjectIconSource;
-  /** Host label shown after the name when projects span several hosts; null hides it. */
-  hostTag: string | null;
-  /** Host tag text, icon, and faded fill color. */
-  hostColor: string;
-  /** Draw the faded fill behind the host tag; off for the "none" color. */
-  hostFill: boolean;
+  /** The host shown after the name when projects span several hosts (label, glyph, colors); null hides it. */
+  hostTag: HostAppearance | null;
   /** Directly under a group heading: less space above. */
   tight: boolean;
   collapsed: boolean;
@@ -236,8 +229,8 @@ function ProjectHeader({
             overflow: "hidden",
           }}
         >
-          {/* Faded fill: the host color at low opacity, behind the content. */}
-          {hostFill ? (
+          {/* The host's ground (Paseo's tint, or the host color faded), behind the content. */}
+          {hostTag.tagFill ? (
             <View
               style={{
                 position: "absolute",
@@ -245,14 +238,14 @@ function ProjectHeader({
                 right: 0,
                 bottom: 0,
                 left: 0,
-                backgroundColor: hostColor,
-                opacity: 0.15,
+                backgroundColor: hostTag.tagFill.color,
+                opacity: hostTag.tagFill.opacity,
               }}
             />
           ) : null}
-          <Icon name="Server" color={hostColor} size={fontSize - 3} />
-          <Text numberOfLines={1} style={{ flexShrink: 1, color: hostColor, fontSize: fontSize - 2, lineHeight }}>
-            {hostTag}
+          {hostTag.renderIcon(fontSize - 3, hostTag.tagColor)}
+          <Text numberOfLines={1} style={{ flexShrink: 1, color: hostTag.tagColor, fontSize: fontSize - 2, lineHeight }}>
+            {hostTag.label}
           </Text>
         </View>
       ) : null}
@@ -718,7 +711,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
     setPinnedAppearance,
   } = useAppearance();
   const hosts = useHosts();
-  const hostAppearance = useHostAppearanceResolver(theme, settings.hostDisplay);
+  const hostAppearance = useHostAppearanceResolver(theme, settings.hostDisplay, settings.hostColors);
   const source = useListSource(settings, storedFilters);
   const { filters, filterOptions, hostLabels } = source;
   const filtersActive = source.filtersActive;
@@ -1179,15 +1172,12 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
         : memberRefs.length === 1
           ? () => navigation.openProject(memberRefs[0])
           : null;
-    const hostColor = settings.hostColors[project.hostId] ?? "accent";
     const header = (
       <ProjectHeader
         title={title}
         appearance={projectAppearance(key, project.fallbackKeys)}
         projectIcon={{ name: title, ref: memberRefs[0] ?? null }}
-        hostTag={model.multiHost ? hostLabel(project.hostId) : null}
-        hostColor={hostColorValue(hostColor, theme)}
-        hostFill={hostColor !== "none"}
+        hostTag={model.multiHost ? { ...hostAppearance(project.hostId), label: hostLabel(project.hostId) } : null}
         collapsed={collapsed}
         count={rows.keys.length}
         status={collapsed ? project.urgent : null}

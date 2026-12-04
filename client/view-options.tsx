@@ -36,6 +36,7 @@ import {
 } from "./form-controls";
 import { hostColorValue } from "./group-editor";
 import { LabelBadge } from "./label-badge";
+import { useHostAppearanceAvailable } from "./host-field";
 import { type MessageKey, type Translate, useT } from "./i18n";
 import { useEscapeKey } from "./web";
 
@@ -486,6 +487,8 @@ export function ViewOptionsHeader({
   const [open, setOpen] = useState(false);
   const { state, filters: storedFilters, setFieldPlacement, setOption, setHostColor, setOrder, toggleFilter, clearFilters } = useDisplaySettings();
   const hosts = useHosts();
+  /** Hosts look as set in Paseo's host settings: the view's own host display and colors do not apply. */
+  const paseoHostAppearance = useHostAppearanceAvailable();
   const disabled = state.status !== "ready";
   const manualOrder = isProjectGrouping(settings.grouping) && settings.manualOrder;
   /** Manual is offered only where drag order exists; labels and status keep the three sorts. */
@@ -747,7 +750,7 @@ export function ViewOptionsHeader({
                 disabled={disabled}
                 theme={theme}
               />
-              {hosts.length > 0 ? (
+              {hosts.length > 0 && !paseoHostAppearance ? (
                 <>
                   <FilterDisclosure
                     label={t("options.hostColors")}
@@ -843,16 +846,18 @@ export function ViewOptionsHeader({
                   theme={theme}
                 />
               </OptionRow>
-              <OptionRow label={t("options.hostDisplay")} theme={theme}>
-                <Segmented
-                  label={t("options.hostDisplay")}
-                  options={HOST_DISPLAY_OPTIONS}
-                  value={settings.hostDisplay}
-                  onChange={(value) => void setOption("hostDisplay", value)}
-                  disabled={disabled || settings.fields.host === "hidden"}
-                  theme={theme}
-                />
-              </OptionRow>
+              {paseoHostAppearance ? null : (
+                <OptionRow label={t("options.hostDisplay")} theme={theme}>
+                  <Segmented
+                    label={t("options.hostDisplay")}
+                    options={HOST_DISPLAY_OPTIONS}
+                    value={settings.hostDisplay}
+                    onChange={(value) => void setOption("hostDisplay", value)}
+                    disabled={disabled || settings.fields.host === "hidden"}
+                    theme={theme}
+                  />
+                </OptionRow>
+              )}
               <OptionRow label={t("options.rowTitle")} theme={theme}>
                 <Segmented
                   label={t("options.rowTitle")}
