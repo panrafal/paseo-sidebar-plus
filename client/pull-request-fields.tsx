@@ -4,6 +4,7 @@ import { type ReactNode, useMemo } from "react";
 import { openExternalUrl } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { Pressable, Text, View } from "react-native";
+import { useRowRevealPart } from "./hover-reveal";
 import type { ChecksDisplay, RowField } from "../shared/display-settings";
 import { type Translate, useT } from "./i18n";
 import { type WorkspaceDescriptor, useWorkspaceDescriptor } from "./workspace-descriptors";
@@ -164,6 +165,65 @@ function checksBadge(
   );
 }
 
+/**
+ * The PR badge: state icon and number, pressable to open the PR in the browser. Hovering it (pointer) turns
+ * the text to the foreground color and swaps the state icon for an external-link icon of the same size, as
+ * in Paseo's sidebar, so it reads as a link out of the app.
+ */
+function PullRequestBadge({
+  number,
+  url,
+  state,
+  theme,
+  font,
+}: {
+  number: number | null;
+  url: string | null;
+  state: PullRequestState;
+  theme: PluginTheme;
+  font: FieldFont;
+}) {
+  const t = useT();
+  const rowPart = useRowRevealPart("pullRequest");
+  const color = stateColor(theme, state);
+  return (
+    // Own press target, so pressing the badge opens the PR and not the workspace.
+    <Pressable
+      accessibilityRole={url !== null ? "link" : undefined}
+      accessibilityLabel={
+        number !== null
+          ? t("a11y.pullRequestNumber", { number, state: t(`pullRequest.state.${state}`) })
+          : t("a11y.pullRequest", { state: t(`pullRequest.state.${state}`) })
+      }
+      disabled={url === null}
+      hitSlop={4}
+      {...rowPart}
+      onPress={() => {
+        if (url !== null) void openExternalUrl(url);
+      }}
+      style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+    >
+      {({ hovered }: { pressed: boolean; hovered?: boolean }) => {
+        const link = hovered === true && url !== null;
+        return (
+          <IconLabel
+            icon={
+              <Icon
+                name={link ? "ExternalLink" : STATE_ICONS[state]}
+                color={link ? theme.colors.foreground : color}
+                size={font.fontSize}
+              />
+            }
+            label={pullRequestLabel(number, state, t)}
+            color={link ? theme.colors.foreground : color}
+            font={font}
+          />
+        );
+      }}
+    </Pressable>
+  );
+}
+
 /** Pull request and checks field content for a row, from the live descriptor feed. */
 export function usePullRequestFieldValues(
   reference: WorkspaceRef,
@@ -185,30 +245,7 @@ export function usePullRequestFieldValues(
     const summary: PullRequestFieldData = { number, url, state, checks, failedChecks };
     const badge = checksBadge(theme, summary, font, checksDisplay, t);
     return {
-      pullRequest: (
-        // Own press target, so pressing the badge opens the PR and not the workspace.
-        <Pressable
-          accessibilityRole={url !== null ? "link" : undefined}
-          accessibilityLabel={
-            number !== null
-              ? t("a11y.pullRequestNumber", { number, state: t(`pullRequest.state.${state}`) })
-              : t("a11y.pullRequest", { state: t(`pullRequest.state.${state}`) })
-          }
-          disabled={url === null}
-          hitSlop={4}
-          onPress={() => {
-            if (url !== null) void openExternalUrl(url);
-          }}
-          style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
-        >
-          <IconLabel
-            icon={<Icon name={STATE_ICONS[state]} color={stateColor(theme, state)} size={font.fontSize} />}
-            label={pullRequestLabel(number, state, t)}
-            color={stateColor(theme, state)}
-            font={font}
-          />
-        </Pressable>
-      ),
+      pullRequest: <PullRequestBadge number={number} url={url} state={state} theme={theme} font={font} />,
       checks: badge,
     };
   }, [theme, font, number, url, state, checks, failedChecks, checksDisplay, t]);

@@ -1,5 +1,5 @@
 import type { PluginTheme } from "@getpaseo/plugin";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import { isFocusVisible } from "./web";
 
@@ -85,6 +85,20 @@ export function useHoverReveal(): HoverReveal {
     [set],
   );
   return useMemo(() => ({ revealed: active.size > 0, handlers, clear }), [active, handlers, clear]);
+}
+
+/**
+ * The reveal state of the row around a nested pressable that renders elsewhere (a field such as the PR
+ * badge): it reports its hover there too, or hovering it would end the row's hover. Null outside a row and
+ * on touch layouts.
+ */
+export const RowRevealContext = createContext<HoverReveal | null>(null);
+
+/** Handlers that keep the surrounding row revealed while this nested part is hovered or focused. */
+export function useRowRevealPart(part: string): RevealHandlers | null {
+  const reveal = useContext(RowRevealContext);
+  useClearOnUnmount(reveal ?? undefined, part);
+  return reveal ? reveal.handlers(part) : null;
 }
 
 /** Clears a part's reveal state when it unmounts (a hidden button gets no hover-out or blur). */

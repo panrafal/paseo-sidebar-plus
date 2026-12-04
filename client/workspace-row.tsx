@@ -6,7 +6,7 @@ import { Fragment, memo, type ReactNode, useMemo } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { type DensityMetrics, type DisplaySettings, LIST_INSET, ROW_FIELDS, type RowField, densityMetrics, fieldsOnLine } from "../shared/display-settings";
 import { CountChip } from "./count-chip";
-import { HoverFill, type HoverReveal, useClearOnUnmount, useHoverReveal } from "./hover-reveal";
+import { HoverFill, type HoverReveal, RowRevealContext, useClearOnUnmount, useHoverReveal } from "./hover-reveal";
 import { useT } from "./i18n";
 import { useLabelFieldValues } from "./label-fields";
 import { usePullRequestFieldValues } from "./pull-request-fields";
@@ -359,8 +359,11 @@ export const WorkspaceRow = memo(function WorkspaceRow({
           </View>
         ) : null}
       </View>
-      <FieldLine fields={pinned ? pinnedLine2(settings) : fieldsOnLine(settings, "line2")} values={values} theme={theme} metrics={metrics} />
-      <FieldLine fields={fieldsOnLine(settings, "line3")} values={values} theme={theme} metrics={metrics} />
+      {/* Pressable fields (the PR badge) report their hover to the row, so hovering them keeps it highlighted. */}
+      <RowRevealContext.Provider value={touch ? null : reveal}>
+        <FieldLine fields={pinned ? pinnedLine2(settings) : fieldsOnLine(settings, "line2")} values={values} theme={theme} metrics={metrics} />
+        <FieldLine fields={fieldsOnLine(settings, "line3")} values={values} theme={theme} metrics={metrics} />
+      </RowRevealContext.Provider>
     </Pressable>
   );
 });
