@@ -101,7 +101,8 @@ const TREE_LINE = 1;
 function TreeLines({ tree, metrics, theme }: { tree: RowTree; metrics: DensityMetrics; theme: PluginTheme }) {
   const center = (depth: number) => tree.baseIndent + depth * tree.step + STATUS_SLOT_SIZE / 2 - TREE_LINE / 2;
   const elbowY = metrics.rowPaddingVertical + metrics.primaryLineHeight / 2;
-  const color = theme.colors.border;
+  // The fold chevron's neutral color, so the lines read as part of the same tree.
+  const color = theme.colors.foregroundMuted;
   const lines: { key: string; left: number; top: number; width: number; height?: number; bottom?: number }[] = [];
   for (let level = 1; level < tree.depth; level += 1)
     if (tree.guides[level - 1]) lines.push({ key: `guide${level}`, left: center(level - 1), top: 0, width: TREE_LINE, bottom: 0 });
