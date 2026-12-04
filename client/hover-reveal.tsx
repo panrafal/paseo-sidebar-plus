@@ -118,6 +118,11 @@ export function useClearOnUnmount(reveal: HoverReveal | undefined, part: string)
  * foreground color at low opacity over whatever is behind, so it reads on every theme (a solid `surface1`
  * vanishes where the host sidebar is itself `surface1` or `surface2`). See `sidebarColors`. The active row keeps
  * its selected fill and draws no fill.
+ *
+ * The fill sits below its siblings (`zIndex: -1`). On web an absolutely positioned view paints above every
+ * sibling that is not positioned itself, whatever their order: a bare Lucide icon is a static `<svg>`, so a
+ * heading's chevron and icons vanished under the fill while hovered (the title, a positioned text view, did
+ * not). Below its siblings it stays above the heading's own background, inside the heading's stacking context.
  */
 export function HoverFill({
   visible,
@@ -136,6 +141,7 @@ export function HoverFill({
       pointerEvents="none"
       style={{
         position: "absolute",
+        zIndex: -1,
         top,
         right: 0,
         bottom: 0,
