@@ -23,7 +23,7 @@ const KINDS: readonly CollapseKind[] = ["groups", "projects", "sections", "works
 /**
  * Device-scoped collapsed groups, projects, status and label sections, parent workspaces, and Pinned section,
  * with lookups and toggles. The stored lists always hold the ids whose state differs from the default
- * (`collapsedByDefault`; parent workspaces always default to expanded), so the default can flip without
+ * (`collapsedByDefault`, parent workspaces included), so the default can flip without
  * rewriting them: an id in the list is collapsed when sections start expanded, and expanded when they start
  * collapsed.
  */
@@ -31,11 +31,8 @@ export function useCollapse() {
   const state = useSettings(collapseSettings);
   const values = state.status === "ready" ? state.values : EMPTY_COLLAPSE;
   const collapsedByDefault = values.collapsedByDefault;
-  /** The default state of a kind. */
-  const defaultOf = useCallback(
-    (kind: CollapseKind) => (kind === "workspaces" ? false : collapsedByDefault),
-    [collapsedByDefault],
-  );
+  /** The default state of a kind: every kind follows `collapsedByDefault`. */
+  const defaultOf = useCallback((_kind: CollapseKind) => collapsedByDefault, [collapsedByDefault]);
   const flags = useMemo(
     () => ({
       groups: new Set(values.groups),
@@ -112,9 +109,8 @@ export function useCollapse() {
   const setDefaultCollapsed = useCallback(
     (value: boolean): Promise<boolean> => {
       if (state.status !== "ready") return Promise.resolve(false);
-      // Parent workspaces do not follow the default, so their folds stay.
       return state.save(
-        { ...state.values, groups: [], projects: [], sections: [], pinned: false, collapsedByDefault: value },
+        { ...state.values, groups: [], projects: [], sections: [], workspaces: [], pinned: false, collapsedByDefault: value },
         state.revision,
       );
     },

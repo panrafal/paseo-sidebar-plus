@@ -7,13 +7,23 @@ import { z } from "zod";
  * expanded ids. `groups` holds group ids; `projects` holds project keys (`ProjectRef.key`, host-qualified);
  * `sections` holds status and label section keys (`status:<bucket>`, `label:<label key>`, `unlabelled`) and virtual
  * group ids (`vg:<group id>:<bucket key>`, sub-groups of a group's included workspaces);
- * `pinned` is the Pinned section's differing-state flag. `workspaces` holds the keys of parent workspaces whose
- * children are folded ("Show child workspaces"); it does not follow `collapsedByDefault`: children start expanded.
+ * `pinned` is the Pinned section's differing-state flag. `workspaces` holds the keys of parent workspaces
+ * ("Show child workspaces") whose fold differs from `collapsedByDefault` too: with sections starting collapsed,
+ * parents start with their children folded.
+ *
+ * Version 2: `workspaces` follows `collapsedByDefault`. Before, it always listed folded parents; a version 1
+ * document with `collapsedByDefault` on drops them (its parents start folded, as the default now says), while
+ * one with it off keeps them unchanged (folded parents are the exceptions either way).
  */
 export const collapseSettings = defineSettings({
   id: "collapse",
   scope: "device",
-  version: 1,
+  version: 2,
+  migrate: (values, fromVersion) => {
+    if (fromVersion >= 2 || typeof values !== "object" || values === null) return values;
+    const { collapsedByDefault } = values as { collapsedByDefault?: unknown };
+    return collapsedByDefault === true ? { ...values, workspaces: [] } : values;
+  },
   schema: z.object({
     groups: z.array(z.string()).default([]),
     projects: z.array(z.string()).default([]),

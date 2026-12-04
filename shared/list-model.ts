@@ -534,6 +534,8 @@ export function buildListModel(input: ListModelInput): ListModel {
   /** Virtual groups shown, for the header's collapse-all button. */
   const virtualGroupIds: string[] = [];
   const containers = new Map<ContainerId, RowContainer>();
+  /** Parent workspaces shown with their children (rows with children), for collapse-all. */
+  const shownParents = new Set<string>();
 
   const parentKeys = new Map<string, string>();
   for (const record of listed) if (record.parentKey) parentKeys.set(record.key, record.parentKey);
@@ -620,6 +622,7 @@ export function buildListModel(input: ListModelInput): ListModel {
     const build = (key: string, depth: number, parentRowId: string | null, last: boolean, guides: readonly boolean[]): RowNode => {
       const rowId = rowIdOf(id, key);
       const kids = childrenOf.get(key) ?? [];
+      if (kids.length > 0) shownParents.add(key);
       // A child's guides: the lines of its parent's ancestors, plus its parent's own (when the parent is a child).
       const childGuides = depth >= 1 ? [...guides, !last] : guides;
       return {
@@ -1143,11 +1146,19 @@ export function buildListModel(input: ListModelInput): ListModel {
           projects: [...projects.keys()],
           // Virtual groups fold in the sections kind.
           sections: virtualGroupIds,
+          workspaces: [...shownParents],
           pinned: pinnedShowing,
         }
       : // Sections own their rows here, so a bulk action leaves the projects' own fold state alone.
-        { groups: [], projects: [], sections: sections.map((section) => section.key), pinned: pinnedShowing };
-  // Folded groups hide their projects, so those do not decide whether everything on screen is folded.
+        {
+          groups: [],
+          projects: [],
+          sections: sections.map((section) => section.key),
+          workspaces: [...shownParents],
+          pinned: pinnedShowing,
+        };
+  // Folded groups hide their projects, so those do not decide whether everything on screen is folded; nor do parent
+  // workspaces: with every top-level section folded none shows, and with one open the list is not all folded.
   const topLevel: { kind: CollapseKind; id: string }[] =
     isProjectGrouping(grouping)
       ? [
