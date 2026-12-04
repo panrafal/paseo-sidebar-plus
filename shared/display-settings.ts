@@ -214,7 +214,8 @@ export const displaySettings = defineSettings({
     showBackground: z.boolean().default(false),
     /**
      * Show child workspaces (created by an agent of another workspace) beneath their parent, as a tree, in every
-     * container that lists the parent too. Children without their own group placement follow their parent's.
+     * container that lists the parent too. Children without their own group placement follow their parent's
+     * either way (see `ListModel.inheritedGroupOf`).
      */
     showChildWorkspaces: z.boolean().default(false),
     /** Show the last activity time on the right of line 1. */

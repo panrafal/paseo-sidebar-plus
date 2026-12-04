@@ -211,8 +211,9 @@ export interface GroupNode {
   /** Projects of the group, its subgroups' included. */
   readonly allProjectKeys: readonly string[];
   /**
-   * Workspaces placed in the group directly; with "Show child workspaces", children without a placement of their
-   * own follow their parent's. Its top-level rows show among the subgroups and projects (`entries`).
+   * Workspaces placed in the group directly, and children without a placement of their own that follow their
+   * parent's (beneath it with "Group child workspaces", as ordinary rows without). Its top-level rows show among
+   * the subgroups and projects (`entries`).
    */
   readonly rows: RowContainer;
   /**
@@ -328,8 +329,8 @@ export interface ListModel {
   /** Project groupings: the group a workspace was placed in directly (moved out of its project); null when none. */
   workspaceGroupOf(key: string): string | null;
   /**
-   * Project groupings with "Group child workspaces": the group a workspace would follow its parent into without
-   * a placement of its own; null when none.
+   * Project groupings: the group a workspace would follow its parent into without a placement of its own; null
+   * when none.
    */
   inheritedGroupOf(key: string): string | null;
   /** The most recently prompted workspace on display. */
@@ -792,9 +793,12 @@ export function buildListModel(input: ListModelInput): ListModel {
       if (groupId === EXPLICITLY_UNGROUPED) return null;
       return groupIds.has(groupId) ? groupId : undefined;
     };
-    /** The listed parent a child follows (with "Group child workspaces"). */
+    /**
+     * The listed parent a child follows into its group, "Group child workspaces" or not: a child created after its
+     * parent was placed shows in the parent's group without a write of its own.
+     */
     const followedParent = (key: string): string | null => {
-      const parent = input.showChildren ? parentKeys.get(key) : undefined;
+      const parent = parentKeys.get(key);
       return parent && listedKeys.has(parent) ? parent : null;
     };
     const resolved = new Map<string, string | null>();
@@ -1056,8 +1060,8 @@ export function buildListModel(input: ListModelInput): ListModel {
     };
     /**
      * A stored token of an item not in the container right now that keeps its slot: a project not listed (an
-     * offline host's) whose own membership still puts it here, or a workspace still placed here (pinned, a
-     * background one, or on an offline host).
+     * offline host's) whose own membership still puts it here, or a workspace still placed here, itself or by
+     * following its parent (pinned, a background one, or on an offline host).
      */
     const keepsSlot = (groupId: string | null) => (token: string): boolean => {
       const item = parseToken(token);
@@ -1067,7 +1071,11 @@ export function buildListModel(input: ListModelInput): ListModel {
         return groupId === null ? !entry : entry?.id === groupId;
       }
       if (item?.kind === "workspace")
-        return groupId !== null && doc.workspaceMembership[item.key] === groupId && !gone(item.key);
+        return (
+          groupId !== null &&
+          (doc.workspaceMembership[item.key] === groupId || placedIn.get(item.key) === groupId) &&
+          !gone(item.key)
+        );
       return false;
     };
     const arrangements = new Map<string, readonly string[]>();
