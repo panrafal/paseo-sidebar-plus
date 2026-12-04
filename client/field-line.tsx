@@ -37,8 +37,79 @@ export type RowFieldValues = Partial<Record<RowField, FieldValue | null>>;
 /** Smallest width of an ellipsis field, in secondary font sizes: about an icon and two characters. */
 export const FIELD_MIN_EMS = 3;
 
+/**
+ * Width an ellipsis field keeps while the line decides whether to switch fields to their compact variant, in
+ * secondary font sizes: about eight characters (or the field's natural width when shorter). Ellipsis fields
+ * give up only what lies above it before a compact variant is used; the layout itself can still shrink them
+ * further, down to their `minWidth`, when even the compact variants do not fit.
+ */
+export const READABLE_MIN_EMS = 4.5;
+
+/** Which fields switch to their compact variant first; fields not listed follow, in line order. */
+const COMPACT_PRIORITY: readonly RowField[] = ["checks", "host"];
+
 function hasValue(value: FieldValue | null | undefined): value is FieldValue {
   return value != null && value !== "";
+}
+
+interface MeasuredSpec {
+  readonly field: RowField;
+  readonly spec: FieldSpec;
+}
+
+/** Width of each field at its natural size (`full`) and of its compact variant (`compact`), from the probe. */
+type Widths = Readonly<Record<string, number>>;
+
+/**
+ * The fields to show compact, given the measured widths: none while the ellipsis fields can absorb the overflow
+ * keeping their readable minimum, else the fewest fields in `COMPACT_PRIORITY` order until they can. `tight`
+ * when even every compact variant leaves too little room, so ellipsis fields go down to their `minWidth`. Null
+ * while a needed width is unknown (everything shows full, shrinking as before, until then).
+ */
+export function compactFields(
+  specs: readonly MeasuredSpec[],
+  widths: Widths,
+  natural: number,
+  available: number,
+  readableMin: number,
+): FitPlan | null {
+  const compact = new Set<RowField>();
+  if (available <= 0 || natural <= 0) return null;
+  const full = (field: RowField) => widths[`full:${field}`];
+  for (const { field } of specs) if (full(field) === undefined) return null;
+  /** What the ellipsis fields still showing in full can give up while keeping their readable minimum. */
+  const slack = () =>
+    specs.reduce((sum, { field, spec }) => {
+      if (spec.shrink !== "ellipsis" || compact.has(field)) return sum;
+      const width = full(field);
+      const keep = Math.min(width, Math.max(spec.minWidth ?? 0, readableMin));
+      return sum + Math.max(0, width - keep);
+    }, 0);
+  const candidates = specs
+    .filter(({ spec }) => spec.compact !== undefined)
+    .map(({ field }) => field)
+    .sort((a, b) => rank(a) - rank(b));
+  let width = natural;
+  const fits = () => width - available <= slack() + 0.5;
+  for (const field of candidates) {
+    if (fits()) break;
+    const compactWidth = widths[`compact:${field}`];
+    if (compactWidth === undefined) return null;
+    compact.add(field);
+    width -= Math.max(0, full(field) - compactWidth);
+  }
+  return { compact, tight: !fits() };
+}
+
+/** How a measured line fits: which fields show compact, and whether ellipsis fields must go below their readable minimum. */
+interface FitPlan {
+  readonly compact: ReadonlySet<RowField>;
+  readonly tight: boolean;
+}
+
+function rank(field: RowField): number {
+  const index = COMPACT_PRIORITY.indexOf(field);
+  return index === -1 ? COMPACT_PRIORITY.length : index;
 }
 
 /**
@@ -46,14 +117,16 @@ function hasValue(value: FieldValue | null | undefined): value is FieldValue {
  * the fields share the width. Renders nothing when none of its fields has a value, so the row collapses.
  *
  * A flex row with centered items (not one Text), so icon fields line up with text fields on every platform.
- * When the line is too narrow, fields with a `compact` variant switch to it first (the checks badge drops
- * its text); then ellipsis fields shrink, each down to its `minWidth`, in proportion to their widths, so a
- * long branch gives up more than a short label. Fixed fields never shrink. Whatever still does not fit at
- * the minimums is clipped at the end of the line.
+ * When the line is too narrow, ellipsis fields shrink first, in proportion to their widths, so a long branch
+ * gives up more than a short label, each keeping a readable minimum (about eight characters, `READABLE_MIN_EMS`,
+ * or its natural width when shorter). Only when that is not enough do fields with a `compact` variant switch to
+ * it, one at a time in a fixed priority (the checks text first, then the host name), until the rest fits. If
+ * even every compact variant does not make room, ellipsis fields go on down to their `minWidth`. Fixed fields
+ * never shrink. Whatever still does not fit at the minimums is clipped at the end of the line.
  *
- * Fitting is measured, not guessed: an invisible copy of the line at natural widths (rendered only when a
- * field has a compact variant) gives the content width, and the line's own layout gives the space. Neither
- * depends on which variant shows, so switching cannot loop.
+ * Fitting is measured, not guessed: an invisible copy of the line (rendered only when a field has a compact
+ * variant) gives each field's natural width and its compact variant's width, and the line's own layout gives
+ * the space. None of these depends on which variant shows, so switching cannot loop.
  */
 export function FieldLine({
   fields,
@@ -70,6 +143,7 @@ export function FieldLine({
 }) {
   const [lineWidth, setLineWidth] = useState(0);
   const [naturalWidth, setNaturalWidth] = useState(0);
+  const [widths, setWidths] = useState<Widths>({});
   const present = fields.flatMap((field) => {
     const value = values[field];
     return hasValue(value) ? [{ field, value }] : [];
@@ -95,8 +169,21 @@ export function FieldLine({
       : value;
   const specs = present.map(({ field, value }) => ({ field, spec: specOf(value) }));
   const measure = specs.some(({ spec }) => spec.compact !== undefined);
-  // Unmeasured counts as fitting: the full variant shows until both widths are known.
-  const compact = measure && lineWidth > 0 && naturalWidth > lineWidth + 0.5;
+  // Unmeasured counts as fitting: the full variants show until every width is known.
+  const readableMin = metrics.secondaryFontSize * READABLE_MIN_EMS;
+  const plan = measure ? compactFields(specs, widths, naturalWidth, lineWidth, readableMin) : null;
+  /**
+   * The width an ellipsis field never shrinks below: once measured and not tight, its readable minimum (or its
+   * natural width when shorter), so a short host name is not cut while a long branch has room to give.
+   */
+  const minWidthOf = (field: RowField, spec: FieldSpec): number => {
+    const floor = spec.minWidth ?? 0;
+    const natural = widths[`full:${field}`];
+    if (!plan || plan.tight || natural === undefined) return floor;
+    // Rounded up: measured widths are fractional and kept within half a pixel, so a field at exactly its
+    // measured width could be a fraction short and cut its last character.
+    return Math.ceil(Math.min(natural, Math.max(floor, readableMin)) + 0.5);
+  };
   const separator = <Text style={[text, { flexShrink: 0 }]}>{" · "}</Text>;
   const onLineLayout = (event: LayoutChangeEvent) => {
     const width = event.nativeEvent.layout.width - paddingLeft;
@@ -106,6 +193,11 @@ export function FieldLine({
     const width = event.nativeEvent.layout.width;
     setNaturalWidth((current) => (Math.abs(current - width) < 0.5 ? current : width));
   };
+  const onFieldLayout = (key: string) => (event: LayoutChangeEvent) => {
+    const width = event.nativeEvent.layout.width;
+    setWidths((current) => (current[key] !== undefined && Math.abs(current[key] - width) < 0.5 ? current : { ...current, [key]: width }));
+  };
+  const fixed = { flexDirection: "row", alignItems: "center", flexShrink: 0 } as const;
   return (
     <View
       // Always attached: react-native-web decides at mount whether a view reports layout, so a line whose
@@ -115,15 +207,15 @@ export function FieldLine({
     >
       {specs.map(({ field, spec }, index) => {
         // A compact variant is fixed width (an icon): it neither shrinks nor keeps the ellipsis minimum.
-        const showCompact = compact && spec.compact !== undefined;
+        const showCompact = plan !== null && plan.compact.has(field) && spec.compact !== undefined;
         return (
           <Fragment key={field}>
             {index > 0 ? separator : null}
             <View
               style={
                 spec.shrink === "ellipsis" && !showCompact
-                  ? { flexDirection: "row", alignItems: "center", flexShrink: 1, minWidth: spec.minWidth ?? 0 }
-                  : { flexDirection: "row", alignItems: "center", flexShrink: 0 }
+                  ? { flexDirection: "row", alignItems: "center", flexShrink: 1, minWidth: minWidthOf(field, spec) }
+                  : fixed
               }
             >
               {showCompact ? spec.compact : spec.content}
@@ -133,22 +225,36 @@ export function FieldLine({
       })}
       {measure ? (
         // Natural width probe: wider than any line, so nothing in it shrinks; transparent, inert, and hidden
-        // from assistive tech. Its pressables must not report hover to the row.
+        // from assistive tech. Its pressables must not report hover to the row. One row of the line at natural
+        // widths (each field measured too), and one of the compact variants.
         <View
           pointerEvents="none"
           aria-hidden
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
-          style={{ position: "absolute", left: 0, top: 0, width: 10000, flexDirection: "row", opacity: 0 }}
+          style={{ position: "absolute", left: 0, top: 0, width: 10000, opacity: 0 }}
         >
           <RowRevealContext.Provider value={null}>
-            <View onLayout={onNaturalLayout} style={{ flexDirection: "row", alignItems: "center" }}>
-              {specs.map(({ field, spec }, index) => (
-                <Fragment key={field}>
-                  {index > 0 ? separator : null}
-                  <View style={{ flexDirection: "row", alignItems: "center", flexShrink: 0 }}>{spec.content}</View>
-                </Fragment>
-              ))}
+            <View style={{ flexDirection: "row" }}>
+              <View onLayout={onNaturalLayout} style={{ flexDirection: "row", alignItems: "center" }}>
+                {specs.map(({ field, spec }, index) => (
+                  <Fragment key={field}>
+                    {index > 0 ? separator : null}
+                    <View onLayout={onFieldLayout(`full:${field}`)} style={fixed}>
+                      {spec.content}
+                    </View>
+                  </Fragment>
+                ))}
+              </View>
+            </View>
+            <View style={{ flexDirection: "row" }}>
+              {specs.map(({ field, spec }) =>
+                spec.compact !== undefined ? (
+                  <View key={field} onLayout={onFieldLayout(`compact:${field}`)} style={fixed}>
+                    {spec.compact}
+                  </View>
+                ) : null,
+              )}
             </View>
           </RowRevealContext.Provider>
         </View>
