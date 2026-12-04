@@ -118,7 +118,8 @@
     "collapseAll": "Replier toutes les sections",
     "expandAll": "Déplier toutes les sections",
     "runningAgents_one": "{{count}} agent en cours",
-    "runningAgents_other": "{{count}} agents en cours"
+    "runningAgents_other": "{{count}} agents en cours",
+    "stack": "Pull request {{position}} sur {{size}} dans sa pile"
   },
   "pinned": {
     "title": "Épinglés",
@@ -197,7 +198,8 @@
     "services": "Services",
     "labels": "Libellés",
     "diffStats": "Stats de diff",
-    "pullRequestReview": "Revue de la PR"
+    "pullRequestReview": "Revue de la PR",
+    "pullRequestStack": "Pile de PR"
   },
   "filter": {
     "host": "Hôte",

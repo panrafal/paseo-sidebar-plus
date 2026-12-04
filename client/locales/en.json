@@ -118,7 +118,8 @@
     "collapseAll": "Collapse all sections",
     "expandAll": "Expand all sections",
     "runningAgents_one": "{{count}} agent running",
-    "runningAgents_other": "{{count}} agents running"
+    "runningAgents_other": "{{count}} agents running",
+    "stack": "Pull request {{position}} of {{size}} in its stack"
   },
   "pinned": {
     "title": "Pinned",
@@ -197,7 +198,8 @@
     "services": "Services",
     "labels": "Labels",
     "diffStats": "Diff stats",
-    "pullRequestReview": "PR review"
+    "pullRequestReview": "PR review",
+    "pullRequestStack": "PR stack"
   },
   "filter": {
     "host": "Host",

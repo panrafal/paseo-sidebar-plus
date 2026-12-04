@@ -124,7 +124,8 @@
     "runningAgents_one": "Выполняется {{count}} агент",
     "runningAgents_few": "Выполняются {{count}} агента",
     "runningAgents_many": "Выполняются {{count}} агентов",
-    "runningAgents_other": "Выполняются {{count}} агента"
+    "runningAgents_other": "Выполняются {{count}} агента",
+    "stack": "Пул-реквест {{position}} из {{size}} в стеке"
   },
   "pinned": {
     "title": "Закреплённые",
@@ -203,7 +204,8 @@
     "services": "Сервисы",
     "labels": "Метки",
     "diffStats": "Изменения",
-    "pullRequestReview": "Ревью PR"
+    "pullRequestReview": "Ревью PR",
+    "pullRequestStack": "Стек PR"
   },
   "filter": {
     "host": "Хост",

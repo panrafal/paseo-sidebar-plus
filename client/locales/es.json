@@ -118,7 +118,8 @@
     "collapseAll": "Contraer todas las secciones",
     "expandAll": "Expandir todas las secciones",
     "runningAgents_one": "{{count}} agente en ejecución",
-    "runningAgents_other": "{{count}} agentes en ejecución"
+    "runningAgents_other": "{{count}} agentes en ejecución",
+    "stack": "Pull request {{position}} de {{size}} en su pila"
   },
   "pinned": {
     "title": "Fijados",
@@ -197,7 +198,8 @@
     "services": "Servicios",
     "labels": "Etiquetas",
     "diffStats": "Cambios",
-    "pullRequestReview": "Revisión del PR"
+    "pullRequestReview": "Revisión del PR",
+    "pullRequestStack": "Pila de PR"
   },
   "filter": {
     "host": "Host",

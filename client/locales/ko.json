@@ -118,7 +118,8 @@
     "collapseAll": "모든 섹션 접기",
     "expandAll": "모든 섹션 펼치기",
     "runningAgents_one": "에이전트 {{count}}개 실행 중",
-    "runningAgents_other": "에이전트 {{count}}개 실행 중"
+    "runningAgents_other": "에이전트 {{count}}개 실행 중",
+    "stack": "스택의 풀 리퀘스트 {{position}}/{{size}}"
   },
   "pinned": {
     "title": "고정됨",
@@ -197,7 +198,8 @@
     "services": "서비스",
     "labels": "레이블",
     "diffStats": "변경 통계",
-    "pullRequestReview": "PR 리뷰"
+    "pullRequestReview": "PR 리뷰",
+    "pullRequestStack": "PR 스택"
   },
   "filter": {
     "host": "호스트",

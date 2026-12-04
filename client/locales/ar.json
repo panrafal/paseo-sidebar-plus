@@ -130,7 +130,8 @@
     "runningAgents_two": "{{count}} وكيلان قيد التشغيل",
     "runningAgents_few": "{{count}} وكلاء قيد التشغيل",
     "runningAgents_many": "{{count}} وكيلًا قيد التشغيل",
-    "runningAgents_other": "{{count}} وكيل قيد التشغيل"
+    "runningAgents_other": "{{count}} وكيل قيد التشغيل",
+    "stack": "طلب السحب {{position}} من {{size}} في حزمته"
   },
   "pinned": {
     "title": "المثبّتة",
@@ -209,7 +210,8 @@
     "services": "الخدمات",
     "labels": "التسميات",
     "diffStats": "إحصاءات التغييرات",
-    "pullRequestReview": "مراجعة طلب الدمج"
+    "pullRequestReview": "مراجعة طلب الدمج",
+    "pullRequestStack": "حزمة طلبات الدمج"
   },
   "filter": {
     "host": "المضيف",

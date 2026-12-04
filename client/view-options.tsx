@@ -34,6 +34,7 @@ const FIELD_LABELS: Record<RowField, MessageKey> = {
   services: "fields.services",
   labels: "fields.labels",
   diffStats: "fields.diffStats",
+  pullRequestStack: "fields.pullRequestStack",
 };
 
 interface Option<Value extends string> {

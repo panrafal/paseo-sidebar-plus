@@ -118,7 +118,8 @@
     "collapseAll": "折叠所有分区",
     "expandAll": "展开所有分区",
     "runningAgents_one": "{{count}} 个代理正在运行",
-    "runningAgents_other": "{{count}} 个代理正在运行"
+    "runningAgents_other": "{{count}} 个代理正在运行",
+    "stack": "堆栈中的拉取请求 {{position}}/{{size}}"
   },
   "pinned": {
     "title": "置顶",
@@ -197,7 +198,8 @@
     "services": "服务",
     "labels": "标签",
     "diffStats": "差异统计",
-    "pullRequestReview": "PR 审查"
+    "pullRequestReview": "PR 审查",
+    "pullRequestStack": "PR 堆栈"
   },
   "filter": {
     "host": "主机",

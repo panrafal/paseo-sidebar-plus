@@ -7,9 +7,10 @@ import { Pressable, Text, View } from "react-native";
 import { useRowRevealPart } from "./hover-reveal";
 import type { ChecksDisplay } from "../shared/display-settings";
 import { type ReviewSummary, readPullRequestReviews, selectReviewSummary } from "../shared/pull-request-review";
+import { readReportedStack } from "../shared/pull-request-stack";
 import type { FieldSpec, RowFieldValues } from "./field-line";
 import { type Translate, useT } from "./i18n";
-import { type WorkspaceDescriptor, useWorkspaceDescriptor } from "./workspace-descriptors";
+import { type WorkspaceDescriptor, useDerivedStackPosition, useWorkspaceDescriptor } from "./workspace-descriptors";
 
 export type PullRequestState = "open" | "draft" | "merged" | "closed";
 export type ChecksState = "success" | "pending" | "failure";
@@ -206,6 +207,28 @@ function reviewBadge(theme: PluginTheme, review: ReviewSummary | null, font: Fie
 }
 
 /**
+ * The PR's place in its stack, as GitHub shows stacks: a layers icon and `position/size` (1 is closest to the
+ * base), muted. Fixed width.
+ */
+function stackBadge(theme: PluginTheme, stack: string | null, font: FieldFont, t: Translate): FieldSpec | null {
+  if (stack === null) return null;
+  const [position, size] = stack.split("/");
+  return {
+    content: (
+      <View accessible accessibilityLabel={t("a11y.stack", { position: position ?? "", size: size ?? "" })}>
+        <IconLabel
+          icon={<Icon name="Layers" color={theme.colors.foregroundMuted} size={font.fontSize} />}
+          label={stack}
+          color={theme.colors.foregroundMuted}
+          font={font}
+        />
+      </View>
+    ),
+    shrink: "none",
+  };
+}
+
+/**
  * The PR badge: state icon and number, pressable to open the PR in the browser. Hovering it (pointer) turns
  * the text to the foreground color and swaps the state icon for an external-link icon of the same size, as
  * in Paseo's sidebar, so it reads as a link out of the app.
@@ -271,10 +294,15 @@ export function usePullRequestFieldValues(
   /** Secondary line font; icons are sized to its font size. */
   font: FieldFont,
   checksDisplay: ChecksDisplay,
-): Pick<RowFieldValues, "pullRequest" | "checks" | "pullRequestReview"> | null {
+): Pick<RowFieldValues, "pullRequest" | "checks" | "pullRequestReview" | "pullRequestStack"> | null {
   const t = useT();
   const descriptor = useWorkspaceDescriptor(reference);
   const data = selectPullRequestFields(descriptor);
+  // The host's own stack position when it reports one; otherwise derived from branch chains.
+  const derivedStack = useDerivedStackPosition(reference);
+  const pr = descriptor?.githubRuntime?.pullRequest;
+  const reported = pr ? readReportedStack(pr) : null;
+  const stack = reported ? `${reported.position}/${reported.size}` : derivedStack;
   const number = data?.number ?? null;
   const url = data?.url ?? null;
   const state = data?.state ?? null;
@@ -301,6 +329,7 @@ export function usePullRequestFieldValues(
       },
       checks: badge,
       pullRequestReview: reviewBadge(theme, review, font, t),
+      pullRequestStack: stackBadge(theme, stack, font, t),
     };
-  }, [theme, font, number, url, state, checks, failedChecks, approvedBy, changesRequestedBy, approved, changesRequested, checksDisplay, t]);
+  }, [theme, font, number, url, state, checks, failedChecks, approvedBy, changesRequestedBy, approved, changesRequested, stack, checksDisplay, t]);
 }

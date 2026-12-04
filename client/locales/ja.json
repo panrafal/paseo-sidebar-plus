@@ -118,7 +118,8 @@
     "collapseAll": "すべてのセクションを折りたたむ",
     "expandAll": "すべてのセクションを展開",
     "runningAgents_one": "{{count}}件のエージェントが実行中",
-    "runningAgents_other": "{{count}}件のエージェントが実行中"
+    "runningAgents_other": "{{count}}件のエージェントが実行中",
+    "stack": "スタック内のプルリクエスト {{position}}/{{size}}"
   },
   "pinned": {
     "title": "ピン留め",
@@ -197,7 +198,8 @@
     "services": "サービス",
     "labels": "ラベル",
     "diffStats": "差分統計",
-    "pullRequestReview": "PR レビュー"
+    "pullRequestReview": "PR レビュー",
+    "pullRequestStack": "PR スタック"
   },
   "filter": {
     "host": "ホスト",

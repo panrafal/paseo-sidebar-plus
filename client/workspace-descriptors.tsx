@@ -1,6 +1,7 @@
 import type { PluginHostSummary, WorkspaceRef } from "@getpaseo/plugin/client";
 import { getPaseoClient } from "@getpaseo/plugin/client";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
+import { type PullRequestStack, type StackInput, derivePullRequestStacks } from "../shared/pull-request-stack";
 
 // Derived from the SDK so the plugin builds without @getpaseo/client installed.
 type PaseoApi = ReturnType<typeof getPaseoClient>;
@@ -70,10 +71,50 @@ class DescriptorStore {
     for (const key of this.hostKeys.get(hostId) ?? []) this.entries.delete(key);
   }
 
+  private stacks: { version: number; value: Map<string, PullRequestStack> } | null = null;
+
+  /**
+   * PR stacks derived from branch chains across every descriptor (see `derivePullRequestStacks`), keyed by
+   * `descriptorKey`. Computed once per store version, on first read, however many rows ask.
+   */
+  getStacks(): Map<string, PullRequestStack> {
+    if (this.stacks?.version === this.version) return this.stacks.value;
+    const inputs: StackInput[] = [];
+    for (const [hostId, keys] of this.hostKeys) {
+      for (const key of keys) {
+        const descriptor = this.entries.get(key);
+        const input = descriptor ? stackInput(hostId, key, descriptor) : null;
+        if (input) inputs.push(input);
+      }
+    }
+    const value = derivePullRequestStacks(inputs);
+    this.stacks = { version: this.version, value };
+    return value;
+  }
+
   private emit(): void {
     this.version += 1;
     for (const listener of this.listeners) listener();
   }
+}
+
+function stackInput(hostId: string, key: string, descriptor: WorkspaceDescriptor): StackInput | null {
+  const pr = descriptor.githubRuntime?.pullRequest;
+  if (!pr) return null;
+  const state = pr.state.toLowerCase();
+  // Same repository when the host names it; otherwise the same project on the same host.
+  const repo =
+    pr.repoOwner && pr.repoName
+      ? `${pr.repoOwner}/${pr.repoName}`.toLowerCase()
+      : `project:${hostId}\u0000${descriptor.projectId}`;
+  return {
+    key,
+    repo,
+    number: pr.number ?? null,
+    baseRefName: pr.baseRefName,
+    headRefName: pr.headRefName,
+    open: !pr.isMerged && state !== "merged" && state !== "closed",
+  };
 }
 
 /** Subscribes to one online host's workspace directory and mirrors it into the store. Returns cleanup. */
@@ -153,4 +194,32 @@ export function useDescriptorLookup(): (key: string) => WorkspaceDescriptor | nu
   );
   // eslint-disable-next-line react-hooks/exhaustive-deps
   return useCallback((key: string) => store?.get(key) ?? null, [store, version]);
+}
+
+const NO_STACK = () => null;
+
+/**
+ * A workspace's place in its PR stack as derived from branch chains (`"position/size"`, a string so the row
+ * re-renders only when it changes), or null when its PR is not in a stack.
+ */
+export function useDerivedStackPosition(reference: WorkspaceRef): string | null {
+  const store = useContext(DescriptorContext);
+  const key = descriptorKey(reference.hostId, reference.id);
+  const read = useCallback(() => {
+    const stack = store?.getStacks().get(key);
+    return stack ? `${stack.position}/${stack.size}` : null;
+  }, [store, key]);
+  return useSyncExternalStore(store?.subscribe ?? NO_STORE_SUBSCRIBE, store ? read : NO_STACK, store ? read : NO_STACK);
+}
+
+const EMPTY_STACKS: ReadonlyMap<string, PullRequestStack> = new Map();
+
+/**
+ * Every derived PR stack, keyed by `descriptorKey` (stable id, ordered members, position): for grouping
+ * workspaces by stack. The map changes identity when any descriptor changes.
+ */
+export function usePullRequestStacks(): ReadonlyMap<string, PullRequestStack> {
+  const store = useContext(DescriptorContext);
+  const read = useCallback(() => store?.getStacks() ?? EMPTY_STACKS, [store]);
+  return useSyncExternalStore(store?.subscribe ?? NO_STORE_SUBSCRIBE, read, read);
 }
