@@ -8,8 +8,8 @@ const CHIP_SIZE = 16;
 /** Width of a heading's count column: a view header button, so the count centers under the new group button. */
 const COLUMN_WIDTH = 28;
 
-/** Space between a `lead` mark and the chip. */
-const LEAD_GAP = 4;
+/** Space between a `lead` mark and the chip: wide enough that the dot reads as its own mark, not part of the count. */
+const LEAD_GAP = 8;
 /** Room a `lead` mark (a 6px status dot) takes left of the chip; callers keep it free. */
 export const LEAD_SPACE = 6 + LEAD_GAP;
 
