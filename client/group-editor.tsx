@@ -107,7 +107,7 @@ const LUCIDE_CHOICES = [
 ] as const;
 
 /**
- * The marks the sidebar uses for workspace states, offered as their own picker row so a group like "Needs review"
+ * The marks the sidebar uses for workspace states, listed first in the icon grid so a group like "Needs review"
  * can carry the matching mark. Paseo draws some states as shapes; these are the closest Lucide glyphs: needs input
  * (alert), failed, unread/attention (filled dot), running (ring), pending checks, done/passed checks, idle (faint dot).
  */
@@ -283,13 +283,7 @@ export function AppearanceFields({
       <View>
         <FieldLabel title={t("editor.icon")} theme={theme} />
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
-          {[null, ...LUCIDE_CHOICES].map((iconName) => renderIconCell(iconName))}
-        </View>
-        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, lineHeight: 16, marginTop: 8, marginBottom: 4 }}>
-          {t("editor.statusIcons")}
-        </Text>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
-          {STATUS_ICON_CHOICES.map((iconName) => renderIconCell(iconName))}
+          {[null, ...STATUS_ICON_CHOICES, ...LUCIDE_CHOICES].map((iconName) => renderIconCell(iconName))}
         </View>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 10 }}>
           <Text style={{ color: theme.colors.foregroundMuted, fontSize: 13 }}>{t("editor.orEmoji")}</Text>
