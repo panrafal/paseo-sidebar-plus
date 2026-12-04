@@ -150,7 +150,8 @@
     "labelSearch": "Buscar ou criar rótulo",
     "noLabels": "Ainda não há rótulos. Digite um nome para criar.",
     "createLabel": "Criar \"{{name}}\"",
-    "archiveConfirm": "Arquivar {{name}}? Seus agentes e terminais param, e alterações não commitadas no worktree são perdidas."
+    "archiveConfirm": "Arquivar {{name}}? Seus agentes e terminais param, e alterações não commitadas no worktree são perdidas.",
+    "backToProject": "Voltar ao projeto"
   },
   "groupMenu": {
     "fallbackTitle": "Grupo",

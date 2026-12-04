@@ -132,6 +132,74 @@ export function MoveProjectChoices({
 }
 
 /**
+ * "Move to group" page of a workspace's menu (project groupings): the groups and subgroups, and "Back to its
+ * project" while the workspace sits in a group. Picking an option saves and closes the menu (`onDone`).
+ */
+export function MoveWorkspaceChoices({
+  current,
+  onChoose,
+  onDone,
+  theme,
+}: {
+  /** The group the workspace sits in directly; null while it is in its project. */
+  current: string | null;
+  onChoose(groupId: string | null): Promise<boolean>;
+  onDone(): void;
+  theme: PluginTheme;
+}) {
+  const t = useT();
+  const { state, groups } = useGroups();
+  const [busy, setBusy] = useState(false);
+  const disabled = state.status !== "ready" || busy;
+  const choose = async (groupId: string | null) => {
+    if (groupId === current) return onDone();
+    setBusy(true);
+    const ok = await onChoose(groupId);
+    setBusy(false);
+    if (ok) onDone();
+  };
+  return (
+    <>
+      {topLevelGroups(groups).map((group) => (
+        <View key={group.id}>
+          <GroupChoice
+            group={group}
+            selected={current === group.id}
+            disabled={disabled}
+            onPress={() => void choose(group.id)}
+            theme={theme}
+          />
+          {subgroupsOf(groups, group.id).map((subgroup) => (
+            <GroupChoice
+              key={subgroup.id}
+              group={subgroup}
+              selected={current === subgroup.id}
+              disabled={disabled}
+              indent={SUBGROUP_INDENT}
+              onPress={() => void choose(subgroup.id)}
+              theme={theme}
+            />
+          ))}
+        </View>
+      ))}
+      {current !== null ? (
+        <>
+          <MenuSeparator theme={theme} />
+          <MenuItem
+            label={t("workspaceMenu.backToProject")}
+            icon="FolderOutput"
+            disabled={disabled}
+            onPress={() => void choose(null)}
+            theme={theme}
+          />
+        </>
+      ) : null}
+      <MenuError message={state.saveError} theme={theme} />
+    </>
+  );
+}
+
+/**
  * "Move to group" page of a subgroup's menu: the other top-level groups, and Make top-level. Picking an option
  * saves and closes the menu (`onDone`).
  */

@@ -150,7 +150,8 @@
     "labelSearch": "레이블 검색 또는 만들기",
     "noLabels": "아직 레이블이 없습니다. 이름을 입력해 만드세요.",
     "createLabel": "\"{{name}}\" 만들기",
-    "archiveConfirm": "{{name}}을(를) 보관할까요? 에이전트와 터미널이 중지되고 워크트리의 커밋되지 않은 변경 사항은 사라집니다."
+    "archiveConfirm": "{{name}}을(를) 보관할까요? 에이전트와 터미널이 중지되고 워크트리의 커밋되지 않은 변경 사항은 사라집니다.",
+    "backToProject": "프로젝트로 되돌리기"
   },
   "groupMenu": {
     "fallbackTitle": "그룹",

@@ -150,7 +150,8 @@
     "labelSearch": "Search or create label",
     "noLabels": "No labels yet. Type a name to create one.",
     "createLabel": "Create \"{{name}}\"",
-    "archiveConfirm": "Archive {{name}}? Its agents and terminals stop, and uncommitted changes in a worktree are lost."
+    "archiveConfirm": "Archive {{name}}? Its agents and terminals stop, and uncommitted changes in a worktree are lost.",
+    "backToProject": "Back to its project"
   },
   "groupMenu": {
     "fallbackTitle": "Group",

@@ -19,8 +19,9 @@ import { type WorkspaceActivity, capSectionItems } from "./section-cap";
  * feeds it; the view only renders the tree it returns and wires interactions.
  *
  * Conventions:
- * - A **container** holds workspace rows: the Pinned section, a project, or a status/label section. Its id
- *   (`ContainerId`) is `pinned`, `project:<project node key>` or `section:<section key>`. A project node key is
+ * - A **container** holds workspace rows: the Pinned section, a project, a group's (or subgroup's) own rows, or a
+ *   status/label section. Its id (`ContainerId`) is `pinned`, `project:<project node key>`, `group:<group id>` or
+ *   `section:<section key>`. A project node key is
  *   the `ProjectRef.key` in project grouping and `name:<name>` in project-name grouping (see
  *   `shared/project-identity.ts`). Each container has
  *   its own cap ("Show more", revealed by container id), manual order key (`orderKey`, a key of the
@@ -57,6 +58,8 @@ export type ContainerId = string;
 export const PINNED_CONTAINER: ContainerId = "pinned";
 export const projectContainerId = (projectKey: string): ContainerId => `project:${projectKey}`;
 export const sectionContainerId = (sectionKey: string): ContainerId => `section:${sectionKey}`;
+/** A group's own rows (workspaces placed in it directly). Also their workspace-order key. */
+export const groupContainerId = (groupId: string): ContainerId => `group:${groupId}`;
 export const rowIdOf = (containerId: ContainerId, workspaceKey: string): string => `${containerId}|${workspaceKey}`;
 
 /** One workspace row in a container. */
@@ -122,7 +125,9 @@ export interface GroupNode {
   readonly projects: readonly ProjectNode[];
   /** Projects of the group, its subgroups' included. */
   readonly allProjectKeys: readonly string[];
-  /** The heading count: projects in the group, subgroups included. */
+  /** Workspaces placed in the group directly (shown above its subgroups and projects). */
+  readonly rows: RowContainer;
+  /** The heading count: projects and workspaces placed directly in the group, subgroups' included. */
   readonly count: number;
   readonly urgent: WorkspaceIndicator | null;
 }
@@ -175,6 +180,10 @@ export interface ListModel {
   readonly containers: ReadonlyMap<ContainerId, RowContainer>;
   /** Live status per workspace key. */
   readonly indicators: ReadonlyMap<string, WorkspaceIndicator>;
+  /** Project groupings: the project node a workspace belongs to (where "back to its project" sends it). */
+  homeProjectOf(key: string): string | null;
+  /** Project groupings: the group a workspace was placed in directly (moved out of its project); null when none. */
+  workspaceGroupOf(key: string): string | null;
   /** The most recently prompted workspace on display. */
   readonly latestKey: string | null;
   /** The first row instance of a workspace, in display order; null when it is not listed. */
@@ -412,6 +421,9 @@ export function buildListModel(input: ListModelInput): ListModel {
 
   const projects = new Map<string, ProjectNode>();
   const groupNodes = new Map<string, GroupNode>();
+  /** Project groupings: each workspace's project node, and the group it was placed in directly. */
+  const homes = new Map<string, string>();
+  const placedIn = new Map<string, string>();
   let topGroups: GroupNode[] = [];
   let ungrouped: ProjectNode[] = [];
   let sections: SectionNode[] = [];
@@ -449,6 +461,35 @@ export function buildListModel(input: ListModelInput): ListModel {
       const stored = manual ? resolveWorkspaceOrder(input.workspaceOrders, key, fallbacksOf(key)) : undefined;
       return stored ? applyStoredOrder(keys, stored, (entry) => entry) : keys;
     };
+    const groupIds = new Set(doc.groups.map((group) => group.id));
+    for (const record of listed) {
+      homes.set(record.key, nodeKeyOf(record));
+      const groupId = doc.workspaceMembership[record.key];
+      // Stale entries (a deleted group) read as "in its project".
+      if (groupId && groupIds.has(groupId)) placedIn.set(record.key, groupId);
+    }
+    /** Pinned and group-placed workspaces leave their project. */
+    const inProject = (key: string, pinned: ReadonlySet<string>) => !pinned.has(key) && !placedIn.has(key);
+    /** A group's own rows: placed workspaces in sort order, then the stored manual order. */
+    const groupRows = (records: readonly WorkspaceRecord[], pinned: ReadonlySet<string>) => {
+      const rows = new Map<string, string[]>();
+      for (const record of records) {
+        const groupId = placedIn.get(record.key);
+        if (!groupId || pinned.has(record.key)) continue;
+        const list = rows.get(groupId);
+        if (list) list.push(record.key);
+        else rows.set(groupId, [record.key]);
+      }
+      const stored = (groupId: string) => (manual ? input.workspaceOrders[groupContainerId(groupId)] : undefined);
+      for (const [groupId, keys] of rows) {
+        const order = stored(groupId);
+        if (order) rows.set(groupId, [...applyStoredOrder(keys, order, (key) => key)]);
+      }
+      return rows;
+    };
+    for (const [groupId, keys] of groupRows(sorted(listed, comparator), allPinnedSet))
+      fullOrders.set(groupContainerId(groupId), keys);
+    const shownGroupRows = groupRows(sorted(shown, comparator), pinnedSet);
     const orderIndex = new Map(doc.projectOrder.map((key, index) => [key, index]));
     /** Node keys in the stored project order (own entry, else fallbacks); unlisted ones last, stable. */
     const byProjectOrder = (keys: readonly string[]) => {
@@ -460,7 +501,7 @@ export function buildListModel(input: ListModelInput): ListModel {
     for (const [key, records] of allBuckets) {
       fullOrders.set(
         projectContainerId(key),
-        ordered(key, records.map((record) => record.key)).filter((entry) => !allPinnedSet.has(entry)),
+        ordered(key, records.map((record) => record.key)).filter((entry) => inProject(entry, allPinnedSet)),
       );
     }
     // The stored keys (offline projects' included; project-name mode: its own `name:` keys only), then the rest
@@ -473,8 +514,9 @@ export function buildListModel(input: ListModelInput): ListModel {
     const shownProjects: ProjectNode[] = [];
     for (const key of byProjectOrder([...buckets.keys()])) {
       const records = buckets.get(key) ?? [];
-      // As in Paseo's sidebar, pinned workspaces leave their project; the project stays even when all are pinned.
-      const keys = ordered(key, records.map((record) => record.key)).filter((entry) => !pinnedSet.has(entry));
+      // As in Paseo's sidebar, pinned workspaces leave their project, and so do workspaces placed in a group; the
+      // project stays even when all have left.
+      const keys = ordered(key, records.map((record) => record.key)).filter((entry) => inProject(entry, pinnedSet));
       // While searching, projects whose matches are all pinned hide.
       if (searching && keys.length === 0) continue;
       const projectMembers = membersOf(key);
@@ -500,7 +542,13 @@ export function buildListModel(input: ListModelInput): ListModel {
 
     const groupNode = (group: Group, parentId: string | null, subgroups: GroupNode[]): GroupNode => {
       const members = shownProjects.filter((project) => project.groupId === group.id);
-      const all = [...subgroups.flatMap((subgroup) => subgroup.projects), ...members];
+      const id = groupContainerId(group.id);
+      const rows = container(id, shownGroupRows.get(group.id) ?? [], id, manual, true);
+      const keys = [
+        ...rows.keys,
+        ...subgroups.flatMap((subgroup) => [...subgroup.rows.keys, ...subgroup.projects.flatMap((project) => project.rows.keys)]),
+        ...members.flatMap((project) => project.rows.keys),
+      ];
       const node: GroupNode = {
         kind: "group",
         group,
@@ -509,8 +557,9 @@ export function buildListModel(input: ListModelInput): ListModel {
         subgroups,
         projects: members,
         allProjectKeys: [...subgroups.flatMap((subgroup) => subgroup.allProjectKeys), ...members.map((project) => project.key)],
-        count: all.length,
-        urgent: mostUrgent(all.flatMap((project) => project.rows.keys), indicators),
+        rows,
+        count: members.length + rows.keys.length + subgroups.reduce((sum, subgroup) => sum + subgroup.count, 0),
+        urgent: mostUrgent(keys, indicators),
       };
       groupNodes.set(group.id, node);
       return node;
@@ -519,7 +568,7 @@ export function buildListModel(input: ListModelInput): ListModel {
     topGroups = topLevelGroups(doc).flatMap((group) => {
       const subgroups = subgroupsOf(doc, group.id)
         .map((subgroup) => groupNode(subgroup, group.id, []))
-        .filter((subgroup) => !filtered || subgroup.projects.length > 0);
+        .filter((subgroup) => !filtered || subgroup.count > 0);
       const node = groupNode(group, null, subgroups);
       return !filtered || node.count > 0 ? [node] : [];
     });
@@ -602,8 +651,11 @@ export function buildListModel(input: ListModelInput): ListModel {
   const placeProject = (project: ProjectNode, groupIds: string[]) =>
     place(project.rows, { groups: groupIds, projects: [project.key] });
   for (const group of topGroups) {
-    for (const subgroup of group.subgroups)
+    place(group.rows, { groups: [group.group.id] });
+    for (const subgroup of group.subgroups) {
+      place(subgroup.rows, { groups: [subgroup.group.id, group.group.id] });
       for (const project of subgroup.projects) placeProject(project, [subgroup.group.id, group.group.id]);
+    }
     for (const project of group.projects) placeProject(project, [group.group.id]);
   }
   for (const project of ungrouped) placeProject(project, []);
@@ -651,6 +703,8 @@ export function buildListModel(input: ListModelInput): ListModel {
     groupNodes,
     containers,
     indicators,
+    homeProjectOf: (key) => homes.get(key) ?? null,
+    workspaceGroupOf: (key) => placedIn.get(key) ?? null,
     latestKey: latest?.key ?? null,
     placementOf: (key) => (key ? (placements.get(key) ?? null) : null),
     fullOrderOf: (id) => fullOrders.get(id) ?? [],

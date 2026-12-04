@@ -27,7 +27,8 @@ const isDomNode = (value: unknown): value is DomNode =>
 /**
  * What is being dragged: a group (reorder), a subgroup (reorder among its parent's subgroups), a project
  * (reorder within its group, subgroup, or ungrouped, or move to another group or subgroup), or a workspace
- * row (reorder among its siblings when its container keeps a manual order).
+ * row (reorder among its siblings when its container keeps a manual order; in project groupings, move into a
+ * group or subgroup, or back to its project).
  * A project's `groupId` is the group or subgroup the project sits in directly.
  */
 export type DragItem =
@@ -45,15 +46,27 @@ export interface RowDragItem {
   readonly containerId: string;
   /** Element whose registered rows are this row's siblings (its container's rows block). */
   readonly scope: string;
+  /** Element of the row's container (a project block, a group's rows block, the Pinned rows). */
+  readonly container: string;
   /** The row can be reordered among its siblings. */
   readonly reorder: boolean;
+  /** The row can move into groups (project groupings, rows outside Pinned). */
+  readonly movable: boolean;
+  /** The group whose own rows hold the row; null when it sits elsewhere (its project, Pinned). */
+  readonly groupId: string | null;
+  /** Element of its project's block while the row is placed in a group: dropping there sends it back. */
+  readonly home: string | null;
 }
 
 /**
  * Where a drop lands: a new index for a group, subgroup, project within its group (or ungrouped), or row
- * among its siblings; or a destination group or subgroup (null: ungrouped) for a project.
+ * among its siblings; a destination group or subgroup (null: ungrouped) for a project or row; or, for a row
+ * placed in a group, its own project ("home").
  */
-export type DropTarget = { kind: "position"; index: number } | { kind: "group"; groupId: string | null };
+export type DropTarget =
+  | { kind: "position"; index: number }
+  | { kind: "group"; groupId: string | null }
+  | { kind: "home" };
 
 interface Span {
   y: number;
@@ -99,7 +112,9 @@ export const element = {
   pinnedSection: "pinnedSection",
   /** The Pinned rows block, inside `pinnedSection`. */
   pinnedList: "pinnedList",
-  /** A row block, inside its container's rows block (a project block, `pinnedList`). */
+  /** A group's (or subgroup's) own rows, inside its `groupBody` or `subgroupBody`. */
+  groupRows: (groupId: string) => `rows:${groupId}`,
+  /** A row block, inside its container's rows block (a project block, `groupRows`, `pinnedList`). */
   row: (rowId: string) => `row:${rowId}`,
 };
 
@@ -117,7 +132,11 @@ const sameTarget = (a: DropTarget | null, b: DropTarget | null) =>
   (a !== null &&
     b !== null &&
     a.kind === b.kind &&
-    (a.kind === "position" ? a.index === (b as typeof a).index : a.groupId === (b as typeof a).groupId));
+    (a.kind === "position"
+      ? a.index === (b as typeof a).index
+      : a.kind === "group"
+        ? a.groupId === (b as typeof a).groupId
+        : true));
 
 /**
  * Drag state for the sidebar list. Positions come from `onLayout` (offsets inside each element's parent,
@@ -253,11 +272,32 @@ export function useDragController({
       return index === ids.indexOf(self) ? null : { kind: "position", index };
     };
 
-    const computeTarget = (item: DragItem, pointer: number): DropTarget | null => {
-      if (item.kind === "row") {
-        if (!item.reorder) return null;
+    const inside = (id: string, pointer: number): boolean => {
+      const bounds = boundsOf(id);
+      return bounds !== null && pointer >= bounds.y && pointer < bounds.y + bounds.height;
+    };
+
+    /**
+     * A row: reorder among its siblings while over them (manual order); otherwise, for a movable row, back to
+     * its project over the project block, or into the group or subgroup under the pointer.
+     */
+    const rowTarget = (item: RowDragItem, pointer: number): DropTarget | null => {
+      if (item.reorder && (!item.movable || inside(item.scope, pointer)))
         return position(live.current.rowIds(item.scope).map(element.row), element.row(item.rowId), pointer);
+      if (!item.movable || inside(item.container, pointer)) return null;
+      if (item.home && inside(item.home, pointer)) return { kind: "home" };
+      let destination: string | null = null;
+      for (const id of live.current.groupIds) {
+        if (!inside(element.group(id), pointer)) continue;
+        destination = id;
+        for (const subgroupId of live.current.subgroupIds(id))
+          if (inside(element.subgroup(subgroupId), pointer)) destination = subgroupId;
       }
+      return destination === null || destination === item.groupId ? null : { kind: "group", groupId: destination };
+    };
+
+    const computeTarget = (item: DragItem, pointer: number): DropTarget | null => {
+      if (item.kind === "row") return rowTarget(item, pointer);
       if (item.kind === "subgroup") {
         // Only among the parent's subgroups: moving to another group stays in the menu.
         return position(live.current.subgroupIds(item.parentId).map(element.subgroup), element.subgroup(item.id), pointer);
@@ -445,7 +485,9 @@ export function useDragController({
         const others = live.current.groupIds.filter((id) => id !== item.id);
         return y !== null && index < others.length ? y + 6 : y;
       },
-      /** Bounds to highlight for a project drop, in content coordinates. */
+      /** Bounds of a layout element, in content coordinates. */
+      boundsOf,
+      /** Bounds to highlight for a project or row drop into a group, in content coordinates. */
       dropBounds(groupId: string | null): Span | null {
         if (groupId === null) return ungroupedBounds();
         return boundsOf(live.current.parentOf(groupId) ? element.subgroup(groupId) : element.group(groupId));
@@ -562,7 +604,10 @@ export function DragBlock({
   );
 }
 
-/** Drop indicator inside the ScrollView content: insertion line for reorders, highlight for a project moving to another group. */
+/**
+ * Drop indicator inside the ScrollView content: insertion line for reorders, highlight for a project or row
+ * moving to another group, or a row going back to its project.
+ */
 export function DropIndicator({ drag, theme }: { drag: DragController; theme: PluginTheme }) {
   const { dragging, target } = drag;
   if (!dragging || !target) return null;
@@ -584,7 +629,12 @@ export function DropIndicator({ drag, theme }: { drag: DragController; theme: Pl
       />
     );
   }
-  const bounds = drag.dropBounds(target.groupId);
+  const bounds =
+    target.kind === "home"
+      ? dragging.kind === "row" && dragging.home
+        ? drag.boundsOf(dragging.home)
+        : null
+      : drag.dropBounds(target.groupId);
   if (!bounds) return null;
   return (
     <View

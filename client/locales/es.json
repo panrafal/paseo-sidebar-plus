@@ -150,7 +150,8 @@
     "labelSearch": "Buscar o crear etiqueta",
     "noLabels": "Aún no hay etiquetas. Escribe un nombre para crear una.",
     "createLabel": "Crear «{{name}}»",
-    "archiveConfirm": "¿Archivar {{name}}? Sus agentes y terminales se detienen, y se pierden los cambios sin confirmar del worktree."
+    "archiveConfirm": "¿Archivar {{name}}? Sus agentes y terminales se detienen, y se pierden los cambios sin confirmar del worktree.",
+    "backToProject": "Volver a su proyecto"
   },
   "groupMenu": {
     "fallbackTitle": "Grupo",

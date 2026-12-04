@@ -150,7 +150,8 @@
     "labelSearch": "Rechercher ou créer un libellé",
     "noLabels": "Aucun libellé. Saisissez un nom pour en créer un.",
     "createLabel": "Créer « {{name}} »",
-    "archiveConfirm": "Archiver {{name}} ? Ses agents et terminaux s’arrêtent, et les modifications non validées du worktree sont perdues."
+    "archiveConfirm": "Archiver {{name}} ? Ses agents et terminaux s’arrêtent, et les modifications non validées du worktree sont perdues.",
+    "backToProject": "Revenir à son projet"
   },
   "groupMenu": {
     "fallbackTitle": "Groupe",

@@ -13,6 +13,7 @@ import {
   PINNED_CONTAINER,
   type ProjectNode,
   type RowContainer,
+  groupContainerId,
   projectContainerId,
   sectionContainerId,
 } from "../shared/list-model";
@@ -22,7 +23,17 @@ import { CountColumn } from "./count-chip";
 import { useDoublePress } from "./double-press";
 import { HEADING_BUTTON, HeadingTrailing } from "./heading-actions";
 import { HoverFill, useHoverReveal } from "./hover-reveal";
-import { DragBlock, DragHandle, type DragItem, type DropTarget, DropIndicator, dragPressProps, element, useDragController } from "./drag";
+import {
+  DragBlock,
+  DragHandle,
+  type DragItem,
+  type DropTarget,
+  DropIndicator,
+  type RowDragItem,
+  dragPressProps,
+  element,
+  useDragController,
+} from "./drag";
 import { useDisplaySettings } from "./display-settings";
 import type { Appearance } from "../shared/appearance";
 import { useAppearance } from "./appearance";
@@ -42,7 +53,7 @@ import { GroupMenu } from "./group-menu";
 import type { ProjectTarget } from "./move-project";
 import { ActionMenu, type MenuAnchor, MenuItem } from "./popover-menu";
 import { ProjectMenu, type ProjectMenuTarget } from "./project-menu";
-import { nextProjectOrder } from "../shared/project-identity";
+import { isProjectGrouping, nextProjectOrder } from "../shared/project-identity";
 import { RowMenuContext, RowMenuStore } from "./row-menu";
 import { BulkArchiveModal } from "./bulk-archive";
 import { moveKey } from "../shared/pinned-order";
@@ -584,11 +595,14 @@ function FilterEmptyState({ onClear, theme }: { onClear(): void; theme: PluginSi
 }
 
 /** The reveal ("Show more") key of what a collapse toggle folds; collapsing drops its reveal. */
-function revealKeyOf(kind: "groups" | "projects" | "sections", id: string): ContainerId | null {
+function revealKeyOf(kind: "groups" | "projects" | "sections", id: string): ContainerId {
   if (kind === "projects") return projectContainerId(id);
   if (kind === "sections") return sectionContainerId(id);
-  return null;
+  return groupContainerId(id);
 }
+
+/** How a container's rows drag: their rows block, and whether they can move into groups. */
+type RowDrag = Pick<RowDragItem, "scope" | "container" | "movable" | "groupId">;
 
 export function SidebarPlusView({ active, navigation, theme, layout }: PluginSidebarViewProps) {
   const t = useT();
@@ -599,7 +613,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
   const touch = Platform.OS !== "web" || layout.compact;
   const { state, filters: storedFilters, clearFilters } = useDisplaySettings();
   const settings = state.status === "ready" ? state.values : DEFAULT_SETTINGS;
-  const { groups: groupsDoc, moveProject, reorderGroup, setProjectOrder: setProjectsOrder } = useGroups();
+  const { groups: groupsDoc, moveProject, moveWorkspace, reorderGroup, setProjectOrder: setProjectsOrder } = useGroups();
   const collapse = useCollapse();
   /** Search query, kept in memory only (not saved). */
   const [query, setQuery] = useState("");
@@ -670,16 +684,11 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
     () => ({
       ...viewCollapse,
       toggle: (kind, id) => {
-        const revealKey = revealKeyOf(kind, id);
-        if (revealKey && !viewCollapse.isCollapsed(kind, id)) reveal.conceal(revealKey);
+        if (!viewCollapse.isCollapsed(kind, id)) reveal.conceal(revealKeyOf(kind, id));
         return viewCollapse.toggle(kind, id);
       },
       setCollapsed: (kind, ids, value) => {
-        if (value)
-          for (const id of ids) {
-            const revealKey = revealKeyOf(kind, id);
-            if (revealKey) reveal.conceal(revealKey);
-          }
+        if (value) for (const id of ids) reveal.conceal(revealKeyOf(kind, id));
         return viewCollapse.setCollapsed(kind, ids, value);
       },
     }),
@@ -702,14 +711,33 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
     cutoff: cutoffOf(settings.sectionAgeLimitDays, now),
   });
   const { refs } = source;
+  const projectGrouping = isProjectGrouping(grouping);
   /** Rows of each draggable rows block (`RowDragItem.scope`), as rendered. */
   const rowScopes = useMemo(() => {
     const scopes = new Map<string, string[]>();
     if (model.pinned) scopes.set(element.pinnedList, model.pinned.rows.rows.map((row) => row.rowId));
     for (const project of model.projects.values())
       scopes.set(element.project(project.key), project.rows.rows.map((row) => row.rowId));
+    for (const group of model.groupNodes.values())
+      scopes.set(element.groupRows(group.group.id), group.rows.rows.map((row) => row.rowId));
     return scopes;
   }, [model]);
+  /**
+   * An archived workspace: on a host whose workspaces are loaded, but not among them. Its stale placement is
+   * dropped on the next write (a host that is away keeps its placements).
+   */
+  const isGone = (workspaceKey: string): boolean => {
+    if (refs.has(workspaceKey)) return false;
+    try {
+      const [hostId] = JSON.parse(workspaceKey) as [string];
+      return source.records.some((record) => record.hostId === hostId);
+    } catch {
+      return false;
+    }
+  };
+  /** Places a workspace in a group, or back in its project (null). */
+  const placeWorkspace = (workspaceKey: string, groupId: string | null) =>
+    moveWorkspace(workspaceKey, groupId, null, isGone);
   const drag = useDragController({
     groupIds: model.groups.map((group) => group.group.id),
     subgroupIds: (groupId) => {
@@ -732,6 +760,8 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
         if (rows.id === PINNED_CONTAINER) void setPinnedOrder(next);
         else if (rows.orderKey) void setProjectOrder(rows.orderKey, next);
       }
+      if (item.kind === "row" && target.kind === "group" && target.groupId) void placeWorkspace(item.key, target.groupId);
+      if (item.kind === "row" && target.kind === "home") void placeWorkspace(item.key, null);
       if ((item.kind === "group" || item.kind === "subgroup") && target.kind === "position") {
         // The index is among the visible siblings; place the group among all groups, hidden ones keeping their places.
         const visibleIds =
@@ -823,13 +853,18 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
    */
   const nestIndent = Math.round((metrics.primaryFontSize + HEADING_GAP) * metrics.indentScale);
   /**
-   * The rows of a container. `scope`: the layout element the rows sit in, when they can be dragged (a
-   * reorder, "Manual order"; Pinned always); null leaves them still.
+   * The rows of a container. `rowDrag`: how they drag (reorder with "Manual order", Pinned always; in project
+   * groupings, into groups and back); null leaves them still.
    */
-  const renderRows = (rows: RowContainer, scope: string | null, options: { pinned?: boolean; indent?: number } = {}) =>
+  const renderRows = (
+    rows: RowContainer,
+    rowDrag: RowDrag | null,
+    options: { outsideProject?: boolean; indent?: number } = {},
+  ) =>
     rows.rows.map((row) => {
       const reference = refs.get(row.key);
       if (!reference) return null;
+      const draggable = rowDrag !== null && (rows.reorderable || rowDrag.movable);
       const content = trackRow(
         <WorkspaceRow
           reference={reference}
@@ -837,22 +872,24 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
           navigation={navigation}
           theme={theme}
           settings={settings}
-          pinned={options.pinned}
+          outsideProject={options.outsideProject}
           indent={options.indent}
-          pressProps={scope ? pressProps : undefined}
+          pressProps={draggable ? pressProps : undefined}
           touch={touch}
           onMenu={openWorkspaceMenu}
         />,
         row.rowId,
       );
-      if (!scope) return <Fragment key={row.rowId}>{content}</Fragment>;
+      if (!rowDrag || !draggable) return <Fragment key={row.rowId}>{content}</Fragment>;
+      const home = rowDrag.groupId !== null ? model.homeProjectOf(row.key) : null;
       const item: DragItem = {
         kind: "row",
         rowId: row.rowId,
         key: row.key,
         containerId: rows.id,
-        scope,
         reorder: rows.reorderable,
+        ...rowDrag,
+        home: home && model.projects.has(home) ? element.project(home) : null,
       };
       return (
         <DragBlock
@@ -860,7 +897,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
           drag={drag}
           lifted={drag.isDragging(item)}
           raised={drag.raised(element.row(row.rowId))}
-          onLayout={drag.onLayout(element.row(row.rowId), scope)}
+          onLayout={drag.onLayout(element.row(row.rowId), rowDrag.scope)}
           theme={theme}
         >
           <DragHandle drag={drag} item={item}>
@@ -869,6 +906,25 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
         </DragBlock>
       );
     });
+  /** A group's own rows (workspaces placed in it), above its subgroups and projects. */
+  const renderGroupRows = (node: GroupNode, parent: string) => {
+    const rows = node.rows;
+    if (rows.keys.length === 0) return null;
+    const scope = element.groupRows(node.group.id);
+    return (
+      <View onLayout={drag.onLayout(scope, parent)}>
+        {renderRows(
+          rows,
+          { scope, container: scope, movable: true, groupId: node.group.id },
+          // The status dot lines up with the chevrons of the group's projects.
+          { outsideProject: true, indent: HEADING_INSET },
+        )}
+        {rows.hidden > 0 ? (
+          <ShowMoreRow count={rows.hidden} onPress={() => reveal.revealSection(rows.id)} theme={theme} metrics={metrics} />
+        ) : null}
+      </View>
+    );
+  };
   const renderProject = (project: ProjectNode, index: number, groupId: string | null) => {
     const key = project.key;
     const title = project.title;
@@ -931,7 +987,12 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
       onNewWorkspace ? <NewWorkspaceRow onPress={() => onNewWorkspace(null)} theme={theme} metrics={metrics} /> : null
     ) : (
       <>
-        {renderRows(rows, rows.reorderable ? element.project(key) : null)}
+        {renderRows(rows, {
+          scope: element.project(key),
+          container: element.project(key),
+          movable: projectGrouping,
+          groupId: null,
+        })}
         {rows.hidden > 0 ? (
           <ShowMoreRow count={rows.hidden} onPress={() => reveal.revealSection(rows.id)} theme={theme} metrics={metrics} />
         ) : null}
@@ -1020,12 +1081,15 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
             lineHeight={metrics.primaryLineHeight}
           />
         </DragHandle>
-        {collapsed ? null : node.projects.length > 0 ? (
+        {collapsed ? null : node.projects.length > 0 || node.rows.keys.length > 0 ? (
           <View
             onLayout={drag.onLayout(element.subgroupBody(subgroup.id), element.subgroup(subgroup.id))}
             style={{ paddingLeft: nestIndent }}
           >
-            {node.projects.map((project, memberIndex) => renderProject(project, memberIndex, subgroup.id))}
+            {renderGroupRows(node, element.subgroupBody(subgroup.id))}
+            {node.projects.map((project, memberIndex) =>
+              renderProject(project, memberIndex + (node.rows.keys.length > 0 ? 1 : 0), subgroup.id),
+            )}
           </View>
         ) : (
           emptyGroup
@@ -1072,11 +1136,14 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
             lineHeight={metrics.primaryLineHeight}
           />
         </DragHandle>
-        {collapsed ? null : node.projects.length > 0 || node.subgroups.length > 0 ? (
-          // Shift nested subgroups and projects so their chevron lines up with the group icon.
+        {collapsed ? null : node.projects.length > 0 || node.subgroups.length > 0 || node.rows.keys.length > 0 ? (
+          // Shift nested rows, subgroups and projects so their chevron lines up with the group icon.
           <View onLayout={drag.onLayout(element.groupBody(group.id), element.group(group.id))} style={{ paddingLeft: nestIndent }}>
-            {node.subgroups.map((subgroup, index) => renderSubgroup(subgroup, group.id, index))}
-            {node.projects.map((project, index) => renderProject(project, node.subgroups.length + index, group.id))}
+            {renderGroupRows(node, element.groupBody(group.id))}
+            {node.subgroups.map((subgroup, index) => renderSubgroup(subgroup, group.id, index + (node.rows.keys.length > 0 ? 1 : 0)))}
+            {node.projects.map((project, index) =>
+              renderProject(project, node.subgroups.length + index + (node.rows.keys.length > 0 ? 1 : 0), group.id),
+            )}
           </View>
         ) : (
           emptyGroup
@@ -1188,11 +1255,15 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
                   </View>
                   {pinnedCollapsed ? null : (
                     <View onLayout={drag.onLayout(element.pinnedList, element.pinnedSection)}>
-                      {renderRows(pinned.rows, element.pinnedList, {
-                        pinned: true,
+                      {renderRows(
+                        pinned.rows,
+                        { scope: element.pinnedList, container: element.pinnedList, movable: false, groupId: null },
+                        {
+                        outsideProject: true,
                         // Lines up with the chevrons of projects nested under a group.
                         indent: HEADING_INSET + nestIndent,
-                      })}
+                        },
+                      )}
                     </View>
                   )}
                 </View>
@@ -1414,6 +1485,10 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
                 }
               : null
           }
+          placement={
+            menuFor && projectGrouping ? { groupId: model.workspaceGroupOf(menuFor.reference.key) } : null
+          }
+          onPlace={(groupId) => (menuFor ? placeWorkspace(menuFor.reference.key, groupId) : Promise.resolve(false))}
           onClose={closeWorkspaceMenu}
           theme={theme}
         />

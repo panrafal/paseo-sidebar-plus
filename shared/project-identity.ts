@@ -122,3 +122,27 @@ export function nextProjectOrder(grouping: Grouping, stored: readonly string[], 
   if (grouping !== "projectName") return [...merged];
   return [...stored.filter((key) => !isProjectNameKey(key)), ...merged.filter(isProjectNameKey)];
 }
+
+/**
+ * The workspace membership after placing a workspace in a group, or back in its project (`groupId` null). Back
+ * in its project drops the entry, or stores "" when `inherited` (the group it would follow its parent into) is
+ * set. Entries naming a deleted group, or a workspace `isGone` (archived), are dropped on the way.
+ */
+export function withWorkspaceMembership(
+  doc: GroupsDocument,
+  workspaceKey: string,
+  groupId: string | null,
+  inherited: string | null,
+  isGone: (workspaceKey: string) => boolean,
+): Record<string, string> {
+  const groupIds = new Set(doc.groups.map((group) => group.id));
+  const next: Record<string, string> = {};
+  for (const [key, value] of Object.entries(doc.workspaceMembership)) {
+    if (key === workspaceKey || isGone(key)) continue;
+    if (value !== EXPLICITLY_UNGROUPED && !groupIds.has(value)) continue;
+    next[key] = value;
+  }
+  if (groupId) next[workspaceKey] = groupId;
+  else if (inherited) next[workspaceKey] = EXPLICITLY_UNGROUPED;
+  return next;
+}

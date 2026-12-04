@@ -29,9 +29,13 @@ export type Group = z.output<typeof group>;
 /**
  * Host-scoped (shared across devices) groups document.
  * `groups` array order is the display order (top-level groups, and each group's subgroups among themselves). `membership` maps a project key
- * (`ProjectRef.key`, host-qualified) to a group id; unmapped projects are ungrouped.
+ * (`ProjectRef.key`, host-qualified, or `name:<name>` for project-name grouping, see `project-identity.ts`) to a group id ("": ungrouped
+ * on purpose); unmapped projects are ungrouped.
  * `projectOrder` is the Sidebar+ project display order (project keys) inside every group and ungrouped;
  * unlisted projects follow, in their natural order.
+ * `workspaceMembership` maps a workspace key to the group it was placed in directly (project groupings only; it then leaves its
+ * project). "" keeps it in its project on purpose (a child workspace that would otherwise follow its parent). Entries naming a
+ * deleted group or an archived workspace are ignored, and dropped on the next write.
  */
 export const groupsSettings = defineSettings({
   id: "groups",
@@ -42,6 +46,7 @@ export const groupsSettings = defineSettings({
       groups: z.array(group).default([]),
       membership: z.record(z.string(), z.string()).default({}),
       projectOrder: z.array(z.string()).default([]),
+      workspaceMembership: z.record(z.string(), z.string()).default({}),
     })
     .refine((doc) => new Set(doc.groups.map((entry) => entry.id)).size === doc.groups.length, {
       message: "Group ids must be unique",

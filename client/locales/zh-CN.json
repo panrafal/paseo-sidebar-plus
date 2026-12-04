@@ -150,7 +150,8 @@
     "labelSearch": "搜索或创建标签",
     "noLabels": "还没有标签。输入名称即可创建。",
     "createLabel": "创建“{{name}}”",
-    "archiveConfirm": "归档 {{name}}？其代理和终端将停止，工作树中未提交的更改将丢失。"
+    "archiveConfirm": "归档 {{name}}？其代理和终端将停止，工作树中未提交的更改将丢失。",
+    "backToProject": "移回所属项目"
   },
   "groupMenu": {
     "fallbackTitle": "分组",

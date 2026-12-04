@@ -64,8 +64,8 @@ function DiffStats({
   );
 }
 
-/** Line 2 of a pinned row: the project joins it when the project field is hidden. */
-function pinnedLine2(settings: DisplaySettings): RowField[] {
+/** Line 2 of a row outside its project (Pinned, placed in a group): the project joins it when the project field is hidden. */
+function outsideProjectLine2(settings: DisplaySettings): RowField[] {
   if (settings.fields.project !== "hidden") return fieldsOnLine(settings, "line2");
   return ROW_FIELDS.filter((field) => field === "project" || settings.fields[field] === "line2");
 }
@@ -199,7 +199,7 @@ export const WorkspaceRow = memo(function WorkspaceRow({
   theme,
   settings,
   fieldValues = EMPTY_VALUES,
-  pinned = false,
+  outsideProject = false,
   indent,
   pressProps,
   touch,
@@ -212,9 +212,9 @@ export const WorkspaceRow = memo(function WorkspaceRow({
   settings: DisplaySettings;
   /** Extra field content (for example from richer data feeds); overrides snapshot fields. */
   fieldValues?: RowFieldValues;
-  /** In the Pinned section: no project heading above, so the row sits flush and names its project. */
-  pinned?: boolean;
-  /** Left padding; defaults to the indentation setting, or the row padding when pinned. */
+  /** Outside its project (Pinned, or placed in a group): no project heading above, so the row names its project. */
+  outsideProject?: boolean;
+  /** Left padding; defaults to the indentation setting, or the row padding outside a project. */
   indent?: number;
   /** Long-press handling for the row (drag arming on touch). */
   pressProps?: { onLongPress?(): void; onPressOut?(): void; delayLongPress?: number };
@@ -328,7 +328,7 @@ export const WorkspaceRow = memo(function WorkspaceRow({
         minHeight: metrics.rowMinHeight,
         paddingVertical: metrics.rowPaddingVertical,
         paddingRight: PADDING,
-        paddingLeft: indent ?? (pinned ? LIST_INSET + 4 : metrics.rowIndent),
+        paddingLeft: indent ?? (outsideProject ? LIST_INSET + 4 : metrics.rowIndent),
         justifyContent: "center",
         gap: metrics.lineGap,
         backgroundColor: active ? theme.colors.surface2 : "transparent",
@@ -432,7 +432,7 @@ export const WorkspaceRow = memo(function WorkspaceRow({
       {/* Pressable fields (the PR badge) report their hover to the row, so hovering them keeps it highlighted. */}
       <RowRevealContext.Provider value={touch ? null : reveal}>
         <FieldLine
-          fields={pinned ? pinnedLine2(settings) : fieldsOnLine(settings, "line2")}
+          fields={outsideProject ? outsideProjectLine2(settings) : fieldsOnLine(settings, "line2")}
           values={values}
           paddingLeft={STATUS_SLOT_SIZE + DOT_GAP}
           theme={theme}

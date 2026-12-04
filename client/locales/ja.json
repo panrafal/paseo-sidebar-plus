@@ -150,7 +150,8 @@
     "labelSearch": "ラベルを検索または作成",
     "noLabels": "ラベルはまだありません。名前を入力して作成します。",
     "createLabel": "「{{name}}」を作成",
-    "archiveConfirm": "{{name}} をアーカイブしますか？エージェントとターミナルは停止し、ワークツリーの未コミットの変更は失われます。"
+    "archiveConfirm": "{{name}} をアーカイブしますか？エージェントとターミナルは停止し、ワークツリーの未コミットの変更は失われます。",
+    "backToProject": "プロジェクトに戻す"
   },
   "groupMenu": {
     "fallbackTitle": "グループ",

@@ -1,7 +1,7 @@
 import { useSettings } from "@getpaseo/plugin/client";
 import { useCallback } from "react";
 import { EMPTY_GROUPS, type Group, type GroupsDocument, groupsSettings, parentOf } from "../shared/groups";
-import { withProjectMembership } from "../shared/project-identity";
+import { withProjectMembership, withWorkspaceMembership } from "../shared/project-identity";
 
 /** Editable group fields; the id is assigned on create and never changes, the parent changes by moving. */
 export type GroupDraft = Omit<Group, "id" | "parentId">;
@@ -44,17 +44,21 @@ export function useGroups() {
       update((doc) => {
         const target = doc.groups.find((entry) => entry.id === id);
         const parentId = target ? (parentOf(doc, target)?.id ?? null) : null;
-        const membership: Record<string, string> = {};
-        for (const [projectKey, groupId] of Object.entries(doc.membership)) {
-          if (groupId !== id) membership[projectKey] = groupId;
-          else if (parentId) membership[projectKey] = parentId;
-        }
+        const reassign = (entries: Record<string, string>) => {
+          const next: Record<string, string> = {};
+          for (const [key, groupId] of Object.entries(entries)) {
+            if (groupId !== id) next[key] = groupId;
+            else if (parentId) next[key] = parentId;
+          }
+          return next;
+        };
         return {
           ...doc,
           groups: doc.groups
             .filter((entry) => entry.id !== id)
             .map((entry) => (entry.parentId === id ? { ...entry, parentId: null } : entry)),
-          membership,
+          membership: reassign(doc.membership),
+          workspaceMembership: reassign(doc.workspaceMembership),
         };
       }),
     [update],
@@ -88,6 +92,24 @@ export function useGroups() {
       update((doc) => ({ ...doc, membership: withProjectMembership(doc, projectKey, groupId, fallbackKeys) })),
     [update],
   );
+  /**
+   * Places a workspace directly in a group, or back in its project when `groupId` is null (stored as "" when
+   * `inherited`, the group it would otherwise follow its parent into, is set). Stale entries (deleted groups,
+   * workspaces `isGone`) are dropped in the same save.
+   */
+  const moveWorkspace = useCallback(
+    (
+      workspaceKey: string,
+      groupId: string | null,
+      inherited: string | null,
+      isGone: (workspaceKey: string) => boolean,
+    ): Promise<boolean> =>
+      update((doc) => ({
+        ...doc,
+        workspaceMembership: withWorkspaceMembership(doc, workspaceKey, groupId, inherited, isGone),
+      })),
+    [update],
+  );
   /** Moves a group to `index` in the display order (an index among the other groups). */
   const reorderGroup = useCallback(
     (id: string, index: number): Promise<boolean> =>
@@ -113,6 +135,7 @@ export function useGroups() {
     deleteGroup,
     moveGroup,
     moveProject,
+    moveWorkspace,
     reorderGroup,
     setProjectOrder,
   };

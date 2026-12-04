@@ -5,6 +5,7 @@ import { Icon, copyText, useToast } from "@getpaseo/plugin/client/ui";
 import { useEffect, useMemo, useState } from "react";
 import { Text, View } from "react-native";
 import { Button } from "./group-editor";
+import { MoveWorkspaceChoices } from "./move-project";
 import { useT } from "./i18n";
 import {
   ActionMenu,
@@ -19,7 +20,7 @@ import {
   useMenuPresentation,
 } from "./popover-menu";
 
-type Page = "menu" | "rename" | "labels" | "archive";
+type Page = "menu" | "rename" | "labels" | "archive" | "move";
 /** Pages the menu can open on: the menu, or straight on the archive confirmation (a row's archive button). */
 export type WorkspaceActionsPage = Extract<Page, "menu" | "archive">;
 
@@ -87,6 +88,8 @@ export function WorkspaceActionsMenu({
   anchor,
   touch,
   onRenameInline,
+  placement,
+  onPlace,
   onClose,
   theme,
 }: {
@@ -94,6 +97,13 @@ export function WorkspaceActionsMenu({
   initialPage?: WorkspaceActionsPage;
   anchor: MenuAnchor | null;
   touch: boolean;
+  /**
+   * Project groupings: the group the workspace sits in directly (null: its project), for "Move to group…";
+   * null hides the item (other groupings).
+   */
+  placement: { groupId: string | null } | null;
+  /** Places the workspace in a group, or back in its project (null). */
+  onPlace(groupId: string | null): Promise<boolean>;
   /** Starts the row's inline title editor; null keeps rename as a page of the menu. */
   onRenameInline: (() => void) | null;
   onClose(): void;
@@ -245,6 +255,16 @@ export function WorkspaceActionsMenu({
             trailing={<Icon name="ChevronRight" color={theme.colors.foregroundMuted} size={14} />}
             theme={theme}
           />
+          {/* Pins stay in Pinned, so a pinned workspace has nowhere to move. */}
+          {placement && !target.pinned ? (
+            <MenuItem
+              label={t("common.moveToGroup")}
+              icon="FolderInput"
+              disabled={busy}
+              onPress={() => goTo("move")}
+              theme={theme}
+            />
+          ) : null}
           <MenuSeparator theme={theme} />
           <MenuItem label={t("workspaceMenu.archiveEllipsis")} icon="Archive" danger disabled={busy} onPress={() => goTo("archive")} theme={theme} />
         </>
@@ -300,6 +320,10 @@ export function WorkspaceActionsMenu({
             />
           ) : null}
         </>
+      ) : null}
+
+      {target && page === "move" && placement ? (
+        <MoveWorkspaceChoices current={placement.groupId} onChoose={onPlace} onDone={onClose} theme={theme} />
       ) : null}
 
       {target && page === "archive" ? (
