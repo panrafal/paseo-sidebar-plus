@@ -12,6 +12,29 @@ export const groupIcon = z.discriminatedUnion("kind", [
 ]);
 export type GroupIcon = z.output<typeof groupIcon>;
 
+/** How a group sub-groups the workspaces it includes automatically (see `shared/auto-include.ts`). */
+export const AUTO_GROUP_BY = ["none", "pullRequest", "pullRequestStack", "name"] as const;
+export type AutoGroupBy = (typeof AUTO_GROUP_BY)[number];
+
+/**
+ * Automatic inclusion: with `enabled`, the group also lists every workspace matching all set constraints
+ * (empty lists and patterns are no constraint). `hosts` are server ids, `projects` project-name keys
+ * (`name:<name>`, so one choice covers the project on every host), `labels` label keys ("" for unlabelled);
+ * `title` and `branch` are case-insensitive regular expression sources. `groupBy` clusters the matches.
+ */
+const groupInclude = z.object({
+  enabled: z.boolean().default(false),
+  hosts: z.array(z.string()).default([]),
+  projects: z.array(z.string()).default([]),
+  labels: z.array(z.string()).default([]),
+  title: z.string().default(""),
+  branch: z.string().default(""),
+  // An unknown mode (a newer version's) reads as none rather than dropping the document.
+  groupBy: z.enum(AUTO_GROUP_BY).catch("none").default("none"),
+});
+export type GroupInclude = z.output<typeof groupInclude>;
+export const DEFAULT_INCLUDE: GroupInclude = groupInclude.parse({});
+
 const group = z.object({
   /** Stable id, never reused; membership references it. */
   id: z.string().min(1),
@@ -23,6 +46,7 @@ const group = z.object({
    * otherwise (missing, itself a subgroup, or this group) the group shows as top-level.
    */
   parentId: z.string().min(1).nullable().default(null),
+  include: groupInclude.default(DEFAULT_INCLUDE),
 });
 export type Group = z.output<typeof group>;
 
@@ -36,6 +60,8 @@ export type Group = z.output<typeof group>;
  * `workspaceMembership` maps a workspace key to the group it was placed in directly (project groupings only; it then leaves its
  * project). "" keeps it in its project on purpose (a child workspace that would otherwise follow its parent). Entries naming a
  * deleted group or an archived workspace are ignored, and dropped on the next write.
+ * A group's `include` (default: off) makes it also list workspaces by rule (see `GroupInclude`); that is a view, not a
+ * placement: they stay where they are too.
  */
 export const groupsSettings = defineSettings({
   id: "groups",

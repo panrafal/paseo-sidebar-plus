@@ -1,4 +1,5 @@
 import type { WorkspaceIndicator } from "@getpaseo/plugin";
+import { type CompiledInclude, compileInclude, matchesInclude } from "./auto-include";
 import type { CollapseKind, CollapseTargets } from "./collapse";
 import type { Grouping, SortOrder } from "./display-settings";
 import { type Filters, hasActiveFilters, labelKey, matchesFilters, matchesSearch } from "./filters";
@@ -21,13 +22,14 @@ import { type WorkspaceActivity, capSectionItems } from "./section-cap";
  *
  * Conventions:
  * - A **container** holds workspace rows: the Pinned section, a project, a group's (or subgroup's) own rows, or a
- *   status/label section. Its id (`ContainerId`) is `pinned`, `project:<project node key>`, `group:<group id>` or
- *   `section:<section key>`. A project node key is
+ *   status/label section, or the workspaces a group includes automatically. Its id (`ContainerId`) is `pinned`,
+ *   `project:<project node key>`, `group:<group id>`, `group:<group id>:auto` or `section:<section key>`. A project
+ *   node key is
  *   the `ProjectRef.key` in project grouping and `name:<name>` in project-name grouping (see
  *   `shared/project-identity.ts`). Each container has
  *   its own cap ("Show more", revealed by container id), manual order key (`orderKey`, a key of the
  *   workspace-order document; null when the container has no manual order) and collapse key.
- * - A workspace may show in several containers (label sections today), so every row has a `rowId`
+ * - A workspace may show in several containers (label sections, groups including it automatically), so every row has a `rowId`
  *   (`<container id>|<workspace key>`) distinct from the workspace key. Jump tracking, drag layout and the
  *   row menu owner key on row ids.
  */
@@ -61,6 +63,8 @@ export const projectContainerId = (projectKey: string): ContainerId => `project:
 export const sectionContainerId = (sectionKey: string): ContainerId => `section:${sectionKey}`;
 /** A group's own rows (workspaces placed in it directly). Also their workspace-order key. */
 export const groupContainerId = (groupId: string): ContainerId => `group:${groupId}`;
+/** The workspaces a group includes automatically (`Group.include`). Also their workspace-order key. */
+export const autoContainerId = (groupId: string): ContainerId => `group:${groupId}:auto`;
 export const rowIdOf = (containerId: ContainerId, workspaceKey: string): string => `${containerId}|${workspaceKey}`;
 
 /**
@@ -151,9 +155,24 @@ export interface GroupNode {
    * workspaces", children without a placement of their own follow their parent's.
    */
   readonly rows: RowContainer;
-  /** The heading count: projects and workspaces placed directly in the group, subgroups' included. */
+  /**
+   * Workspaces the group includes automatically (`Group.include`), shown after its own rows; null when inclusion
+   * is off. They also stay where they are (their project, Pinned, other groups); the group's own rows are left out.
+   */
+  readonly auto: AutoNode | null;
+  /**
+   * The heading count: projects and workspaces placed directly in the group, subgroups' included; with automatic
+   * inclusion on, the distinct workspaces shown in it.
+   */
   readonly count: number;
   readonly urgent: WorkspaceIndicator | null;
+}
+
+export interface AutoNode {
+  /** Container `group:<group id>:auto`. */
+  readonly rows: RowContainer;
+  /** Every workspace it lists (filters applied, before caps). */
+  readonly keys: readonly string[];
 }
 
 export interface SectionNode {
@@ -380,6 +399,31 @@ export function filterOptionsOf(
     projects: [...projects.values()]
       .filter((project) => activeHosts.length === 0 || activeHosts.includes(project.hostId))
       .sort((a, b) => a.title.localeCompare(b.title)),
+    labels: [...labels].map(([key, name]) => ({ key, name })).sort((a, b) => a.name.localeCompare(b.name)),
+  };
+}
+
+/** Choices of a group's automatic inclusion rule: projects by name (merged across hosts) and labels in use. */
+export interface IncludeChoices {
+  /** Project-name keys and the name as first written. */
+  readonly projects: readonly { key: string; title: string }[];
+  readonly labels: readonly { key: string; name: string }[];
+}
+
+/** Include choices from every workspace, background ones too (a rule applies whatever the view shows). */
+export function includeChoicesOf(records: readonly WorkspaceRecord[]): IncludeChoices {
+  const projects = new Map<string, string>();
+  const labels = new Map<string, string>();
+  for (const record of records) {
+    const key = projectNameKey(record.projectName);
+    if (!projects.has(key)) projects.set(key, record.projectName.trim());
+    for (const name of record.labels) {
+      const label = labelKey(name);
+      if (label && !labels.has(label)) labels.set(label, name.trim());
+    }
+  }
+  return {
+    projects: [...projects].map(([key, title]) => ({ key, title })).sort((a, b) => a.title.localeCompare(b.title)),
     labels: [...labels].map(([key, name]) => ({ key, name })).sort((a, b) => a.name.localeCompare(b.name)),
   };
 }
@@ -629,9 +673,48 @@ export function buildListModel(input: ListModelInput): ListModel {
       }
       return rows;
     };
-    for (const [groupId, keys] of groupRows(sorted(listed, comparator), allPinnedSet))
-      fullOrders.set(groupContainerId(groupId), keys);
-    const shownGroupRows = groupRows(sorted(shown, comparator), pinnedSet);
+    const sortedListed = sorted(listed, comparator);
+    const sortedShown = sorted(shown, comparator);
+    const fullGroupRows = groupRows(sortedListed, allPinnedSet);
+    for (const [groupId, keys] of fullGroupRows) fullOrders.set(groupContainerId(groupId), keys);
+    const shownGroupRows = groupRows(sortedShown, pinnedSet);
+
+    // Automatic inclusion: each enabled rule compiled once.
+    const rules = new Map<string, CompiledInclude>();
+    for (const group of doc.groups) {
+      const rule = compileInclude(group.include);
+      if (rule) rules.set(group.id, rule);
+    }
+    const childKeys = new Map<string, string[]>();
+    if (input.showChildren)
+      for (const [child, parent] of parentKeys) {
+        const list = childKeys.get(parent);
+        if (list) list.push(child);
+        else childKeys.set(parent, [child]);
+      }
+    /**
+     * The keys a rule includes from `records` (sorted), its group's own rows (`own`) left out: the matches and,
+     * with "Show child workspaces", every descendant of a match (matching or not), in `records` order, then the
+     * stored manual order.
+     */
+    const includedKeys = (groupId: string, rule: CompiledInclude, records: readonly WorkspaceRecord[], own: ReadonlySet<string>) => {
+      const available = new Set(records.map((record) => record.key));
+      const included = new Set<string>();
+      for (const record of records) if (!own.has(record.key) && matchesInclude(record, rule)) included.add(record.key);
+      const queue = [...included];
+      while (queue.length > 0) {
+        for (const child of childKeys.get(queue.pop() ?? "") ?? []) {
+          if (included.has(child) || own.has(child) || !available.has(child)) continue;
+          included.add(child);
+          queue.push(child);
+        }
+      }
+      const keys = records.filter((record) => included.has(record.key)).map((record) => record.key);
+      const stored = manual ? input.workspaceOrders[autoContainerId(groupId)] : undefined;
+      return stored ? [...applyStoredOrder(keys, stored, (key) => key)] : keys;
+    };
+    for (const [groupId, rule] of rules)
+      fullOrders.set(autoContainerId(groupId), includedKeys(groupId, rule, sortedListed, new Set(fullGroupRows.get(groupId))));
     const orderIndex = new Map(doc.projectOrder.map((key, index) => [key, index]));
     /** Node keys in the stored project order (own entry, else fallbacks); unlisted ones last, stable. */
     const byProjectOrder = (keys: readonly string[]) => {
@@ -652,7 +735,7 @@ export function buildListModel(input: ListModelInput): ListModel {
     const storedSet = new Set(ownStored);
     fullProjectOrder = [...ownStored, ...byProjectOrder([...allBuckets.keys()]).filter((key) => !storedSet.has(key))];
 
-    const buckets = bucketize(sorted(shown, comparator), nodeKeyOf);
+    const buckets = bucketize(sortedShown, nodeKeyOf);
     const shownProjects: ProjectNode[] = [];
     for (const key of byProjectOrder([...buckets.keys()])) {
       const records = buckets.get(key) ?? [];
@@ -686,9 +769,21 @@ export function buildListModel(input: ListModelInput): ListModel {
       const members = shownProjects.filter((project) => project.groupId === group.id);
       const id = groupContainerId(group.id);
       const rows = container(id, shownGroupRows.get(group.id) ?? [], id, manual, true);
+      const rule = rules.get(group.id);
+      let auto: AutoNode | null = null;
+      if (rule) {
+        const autoId = autoContainerId(group.id);
+        const autoRows = container(autoId, includedKeys(group.id, rule, sortedShown, new Set(rows.keys)), autoId, manual, true);
+        auto = { rows: autoRows, keys: autoRows.keys };
+      }
       const keys = [
         ...rows.keys,
-        ...subgroups.flatMap((subgroup) => [...subgroup.rows.keys, ...subgroup.projects.flatMap((project) => project.rows.keys)]),
+        ...(auto?.keys ?? []),
+        ...subgroups.flatMap((subgroup) => [
+          ...subgroup.rows.keys,
+          ...(subgroup.auto?.keys ?? []),
+          ...subgroup.projects.flatMap((project) => project.rows.keys),
+        ]),
         ...members.flatMap((project) => project.rows.keys),
       ];
       const node: GroupNode = {
@@ -700,7 +795,10 @@ export function buildListModel(input: ListModelInput): ListModel {
         projects: members,
         allProjectKeys: [...subgroups.flatMap((subgroup) => subgroup.allProjectKeys), ...members.map((project) => project.key)],
         rows,
-        count: members.length + rows.keys.length + subgroups.reduce((sum, subgroup) => sum + subgroup.count, 0),
+        auto,
+        count: auto
+          ? new Set(keys).size
+          : members.length + rows.keys.length + subgroups.reduce((sum, subgroup) => sum + subgroup.count, 0),
         urgent: mostUrgent(keys, indicators),
       };
       groupNodes.set(group.id, node);
@@ -795,10 +893,15 @@ export function buildListModel(input: ListModelInput): ListModel {
   if (pinned) place(pinned.rows, { pinned: true });
   const placeProject = (project: ProjectNode, groupIds: string[]) =>
     place(project.rows, { groups: groupIds, projects: [project.key] });
+  const placeAuto = (node: GroupNode, groupIds: string[]) => {
+    if (node.auto) place(node.auto.rows, { groups: groupIds });
+  };
   for (const group of topGroups) {
     place(group.rows, { groups: [group.group.id] });
+    placeAuto(group, [group.group.id]);
     for (const subgroup of group.subgroups) {
       place(subgroup.rows, { groups: [subgroup.group.id, group.group.id] });
+      placeAuto(subgroup, [subgroup.group.id, group.group.id]);
       for (const project of subgroup.projects) placeProject(project, [subgroup.group.id, group.group.id]);
     }
     for (const project of group.projects) placeProject(project, [group.group.id]);

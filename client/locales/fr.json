@@ -133,7 +133,8 @@
     "title": "Aucun espace ne correspond",
     "hint": "Modifiez ou effacez les filtres de la barre latérale pour voir les espaces.",
     "clear": "Effacer les filtres",
-    "group": "Aucun projet pour l’instant"
+    "group": "Aucun projet pour l’instant",
+    "noMatches": "Aucun espace correspondant"
   },
   "workspaceMenu": {
     "fallbackTitle": "Espace de travail",
@@ -323,5 +324,19 @@
     "approvedBy": "Approuvé par {{names}}",
     "changesRequested": "Modifications demandées",
     "changesRequestedBy": "Modifications demandées par {{names}}"
+  },
+  "include": {
+    "title": "Inclure des espaces automatiquement",
+    "hint": "Le groupe affiche aussi chaque espace qui remplit toutes ces conditions. Ils restent aussi dans leurs projets.",
+    "everything": "Aucune condition : tous les espaces correspondent.",
+    "hosts": "Hôtes",
+    "projects": "Projets",
+    "labels": "Libellés",
+    "all": "Tous",
+    "selectedCount": "{{count}} sélectionnés",
+    "titlePattern": "Le titre correspond à",
+    "branchPattern": "La branche correspond à",
+    "patternHint": "Expressions régulières, insensibles à la casse. Laissez vide pour tout accepter.",
+    "invalidPattern": "Expression régulière non valide : {{message}}"
   }
 }

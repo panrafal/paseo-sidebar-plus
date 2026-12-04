@@ -133,7 +133,8 @@
     "title": "一致するワークスペースはありません",
     "hint": "サイドバーのフィルターを変更またはクリアすると表示されます。",
     "clear": "フィルターをクリア",
-    "group": "プロジェクトはまだありません"
+    "group": "プロジェクトはまだありません",
+    "noMatches": "一致するワークスペースはありません"
   },
   "workspaceMenu": {
     "fallbackTitle": "ワークスペース",
@@ -323,5 +324,19 @@
     "approvedBy": "{{names}} が承認",
     "changesRequested": "変更をリクエスト",
     "changesRequestedBy": "{{names}} が変更をリクエスト"
+  },
+  "include": {
+    "title": "ワークスペースを自動で含める",
+    "hint": "これらすべてに一致するワークスペースもグループに表示されます。元のプロジェクトにも残ります。",
+    "everything": "条件が未設定です。すべてのワークスペースが一致します。",
+    "hosts": "ホスト",
+    "projects": "プロジェクト",
+    "labels": "ラベル",
+    "all": "すべて",
+    "selectedCount": "{{count}}件を選択",
+    "titlePattern": "タイトルが一致",
+    "branchPattern": "ブランチが一致",
+    "patternHint": "正規表現（大文字と小文字を区別しない）。空欄ならすべてに一致します。",
+    "invalidPattern": "正規表現が正しくありません：{{message}}"
   }
 }

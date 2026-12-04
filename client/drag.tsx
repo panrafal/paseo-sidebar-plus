@@ -114,9 +114,11 @@ export const element = {
   pinnedList: "pinnedList",
   /** A group's (or subgroup's) own rows, inside its `groupBody` or `subgroupBody`. */
   groupRows: (groupId: string) => `rows:${groupId}`,
+  /** The rows a group includes automatically, inside its `groupBody` or `subgroupBody` (after `groupRows`). */
+  autoRows: (groupId: string) => `auto:${groupId}`,
   /**
    * A row block (the row, and its children's block when they show), inside its container's rows block (a
-   * project block, `groupRows`, `pinnedList`) or its parent's `children` block.
+   * project block, `groupRows`, `autoRows`, `pinnedList`) or its parent's `children` block.
    */
   row: (rowId: string) => `row:${rowId}`,
   /** A parent row's children block, inside its `row` block. */

@@ -133,7 +133,8 @@
     "title": "Ningún espacio coincide",
     "hint": "Cambia o borra los filtros de la barra lateral para ver espacios.",
     "clear": "Borrar filtros",
-    "group": "Aún no hay proyectos"
+    "group": "Aún no hay proyectos",
+    "noMatches": "Ningún espacio coincide"
   },
   "workspaceMenu": {
     "fallbackTitle": "Espacio de trabajo",
@@ -323,5 +324,19 @@
     "approvedBy": "Aprobado por {{names}}",
     "changesRequested": "Cambios solicitados",
     "changesRequestedBy": "Cambios solicitados por {{names}}"
+  },
+  "include": {
+    "title": "Incluir espacios automáticamente",
+    "hint": "El grupo también muestra cada espacio que cumpla todo esto. También siguen en sus proyectos.",
+    "everything": "Sin condiciones: coinciden todos los espacios.",
+    "hosts": "Hosts",
+    "projects": "Proyectos",
+    "labels": "Etiquetas",
+    "all": "Todos",
+    "selectedCount": "{{count}} seleccionados",
+    "titlePattern": "El título coincide con",
+    "branchPattern": "La rama coincide con",
+    "patternHint": "Expresiones regulares, sin distinguir mayúsculas. Déjalas vacías para aceptar cualquier valor.",
+    "invalidPattern": "No es una expresión regular válida: {{message}}"
   }
 }

@@ -4,11 +4,13 @@ import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import type { HostColor } from "../shared/display-settings";
 import type { Appearance } from "../shared/appearance";
-import { GROUP_COLORS, type Group, type GroupColor, type GroupIcon } from "../shared/groups";
+import { DEFAULT_INCLUDE, GROUP_COLORS, type Group, type GroupColor, type GroupIcon } from "../shared/groups";
+import type { IncludeChoices } from "../shared/list-model";
 import { type GroupDraft, useGroups } from "./groups";
 import { useDoublePress } from "./double-press";
 import { HeadingTrailing } from "./heading-actions";
 import { HoverFill, useHoverReveal } from "./hover-reveal";
+import { IncludeFields, includeErrors } from "./include-editor";
 import { LIST_INSET } from "../shared/display-settings";
 import { UrgentDot } from "./urgent-status";
 import { useT } from "./i18n";
@@ -111,7 +113,7 @@ export function GroupIconView({ icon, color, size }: { icon: GroupIcon | null; c
   return <Text style={{ fontSize: size, lineHeight: size + 4 }}>{icon.value}</Text>;
 }
 
-const EMPTY_DRAFT: GroupDraft = { name: "", color: null, icon: null };
+const EMPTY_DRAFT: GroupDraft = { name: "", color: null, icon: null, include: DEFAULT_INCLUDE };
 const SWATCH = 24;
 const ICON_CELL = 32;
 
@@ -307,13 +309,14 @@ export function AppearanceFields({
 }
 
 /**
- * Create or edit a group: name, color, and a Lucide icon or emoji. Delete lives in the group ⋮ menu.
- * `group` null with `open` true creates a new group.
+ * Create or edit a group: name, color, a Lucide icon or emoji, and automatic inclusion of workspaces (see
+ * `IncludeFields`). Delete lives in the group ⋮ menu. `group` null with `open` true creates a new group.
  */
 export function GroupEditorModal({
   open,
   group,
   parentId = null,
+  includeChoices,
   onClose,
   theme,
 }: {
@@ -321,6 +324,8 @@ export function GroupEditorModal({
   group: Group | null;
   /** When creating: the top-level group the new group goes under as a subgroup; null creates a top-level group. */
   parentId?: string | null;
+  /** Project and label choices for automatic inclusion. */
+  includeChoices: IncludeChoices;
   onClose(): void;
   theme: PluginTheme;
 }) {
@@ -332,7 +337,7 @@ export function GroupEditorModal({
 
   useEffect(() => {
     if (!open) return;
-    const initial = group ? { name: group.name, color: group.color, icon: group.icon } : EMPTY_DRAFT;
+    const initial = group ? { name: group.name, color: group.color, icon: group.icon, include: group.include } : EMPTY_DRAFT;
     setDraft(initial);
     setEmoji(initial.icon?.kind === "emoji" ? initial.icon.value : "");
     setBusy(false);
@@ -340,7 +345,8 @@ export function GroupEditorModal({
 
   const ready = state.status === "ready";
   const name = draft.name.trim();
-  const canSave = ready && !busy && name.length > 0;
+  const patternErrors = includeErrors(draft.include);
+  const canSave = ready && !busy && name.length > 0 && !patternErrors.title && !patternErrors.branch;
 
   const run = async (action: () => Promise<boolean>) => {
     setBusy(true);
@@ -402,6 +408,15 @@ export function GroupEditorModal({
           onEmojiChange={setEmoji}
           theme={theme}
         />
+
+        <View style={{ borderTopWidth: 1, borderTopColor: theme.colors.border, paddingTop: 8 }}>
+          <IncludeFields
+            value={draft.include}
+            onChange={(include) => setDraft((current) => ({ ...current, include }))}
+            choices={includeChoices}
+            theme={theme}
+          />
+        </View>
 
         {state.saveError ? (
           <Text style={{ color: theme.colors.statusDanger, fontSize: 12 }}>{state.saveError}</Text>

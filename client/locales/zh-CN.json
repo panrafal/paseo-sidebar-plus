@@ -133,7 +133,8 @@
     "title": "没有匹配的工作区",
     "hint": "更改或清除侧边栏筛选以查看工作区。",
     "clear": "清除筛选",
-    "group": "暂无项目"
+    "group": "暂无项目",
+    "noMatches": "没有匹配的工作区"
   },
   "workspaceMenu": {
     "fallbackTitle": "工作区",
@@ -323,5 +324,19 @@
     "approvedBy": "{{names}} 已批准",
     "changesRequested": "已请求更改",
     "changesRequestedBy": "{{names}} 请求了更改"
+  },
+  "include": {
+    "title": "自动包含工作区",
+    "hint": "该组还会列出满足以下全部条件的每个工作区，它们也仍留在各自的项目中。",
+    "everything": "未设置条件：所有工作区都匹配。",
+    "hosts": "主机",
+    "projects": "项目",
+    "labels": "标签",
+    "all": "全部",
+    "selectedCount": "已选 {{count}} 项",
+    "titlePattern": "标题匹配",
+    "branchPattern": "分支匹配",
+    "patternHint": "正则表达式，不区分大小写。留空则匹配任何内容。",
+    "invalidPattern": "不是有效的正则表达式：{{message}}"
   }
 }

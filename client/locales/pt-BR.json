@@ -133,7 +133,8 @@
     "title": "Nenhum espaço corresponde",
     "hint": "Altere ou limpe os filtros da barra lateral para ver os espaços.",
     "clear": "Limpar filtros",
-    "group": "Nenhum projeto ainda"
+    "group": "Nenhum projeto ainda",
+    "noMatches": "Nenhum espaço correspondente"
   },
   "workspaceMenu": {
     "fallbackTitle": "Espaço de trabalho",
@@ -323,5 +324,19 @@
     "approvedBy": "Aprovado por {{names}}",
     "changesRequested": "Alterações solicitadas",
     "changesRequestedBy": "Alterações solicitadas por {{names}}"
+  },
+  "include": {
+    "title": "Incluir espaços automaticamente",
+    "hint": "O grupo também mostra cada espaço que atende a tudo isto. Eles continuam nos seus projetos também.",
+    "everything": "Nenhuma condição: todos os espaços correspondem.",
+    "hosts": "Hosts",
+    "projects": "Projetos",
+    "labels": "Rótulos",
+    "all": "Todos",
+    "selectedCount": "{{count}} selecionados",
+    "titlePattern": "O título corresponde a",
+    "branchPattern": "O branch corresponde a",
+    "patternHint": "Expressões regulares, sem diferenciar maiúsculas. Deixe vazio para aceitar qualquer valor.",
+    "invalidPattern": "Expressão regular inválida: {{message}}"
   }
 }

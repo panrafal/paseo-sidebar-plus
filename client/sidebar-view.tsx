@@ -14,7 +14,9 @@ import {
   type ProjectNode,
   type RowContainer,
   type RowNode,
+  autoContainerId,
   groupContainerId,
+  includeChoicesOf,
   projectContainerId,
   sectionContainerId,
 } from "../shared/list-model";
@@ -595,13 +597,13 @@ function FilterEmptyState({ onClear, theme }: { onClear(): void; theme: PluginSi
   );
 }
 
-/** The reveal ("Show more") key of what a collapse toggle folds; collapsing drops its reveal. */
-function revealKeyOf(kind: CollapseKind, id: string): ContainerId | null {
-  if (kind === "projects") return projectContainerId(id);
-  if (kind === "sections") return sectionContainerId(id);
-  if (kind === "groups") return groupContainerId(id);
+/** The reveal ("Show more") keys of what a collapse toggle folds; collapsing drops their reveal. */
+function revealKeysOf(kind: CollapseKind, id: string): ContainerId[] {
+  if (kind === "projects") return [projectContainerId(id)];
+  if (kind === "sections") return [sectionContainerId(id)];
+  if (kind === "groups") return [groupContainerId(id), autoContainerId(id)];
   // Folding a parent workspace's children leaves its container's cap alone.
-  return null;
+  return [];
 }
 
 /** How a container's rows drag: their rows block, and whether they can move into groups. */
@@ -687,16 +689,11 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
     () => ({
       ...viewCollapse,
       toggle: (kind, id) => {
-        const revealKey = revealKeyOf(kind, id);
-        if (revealKey && !viewCollapse.isCollapsed(kind, id)) reveal.conceal(revealKey);
+        if (!viewCollapse.isCollapsed(kind, id)) for (const revealKey of revealKeysOf(kind, id)) reveal.conceal(revealKey);
         return viewCollapse.toggle(kind, id);
       },
       setCollapsed: (kind, ids, value) => {
-        if (value)
-          for (const id of ids) {
-            const revealKey = revealKeyOf(kind, id);
-            if (revealKey) reveal.conceal(revealKey);
-          }
+        if (value) for (const id of ids) for (const revealKey of revealKeysOf(kind, id)) reveal.conceal(revealKey);
         return viewCollapse.setCollapsed(kind, ids, value);
       },
     }),
@@ -719,6 +716,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
     cutoff: cutoffOf(settings.sectionAgeLimitDays, now),
   });
   const { refs } = source;
+  const includeChoices = useMemo(() => includeChoicesOf(source.records), [source.records]);
   const projectGrouping = isProjectGrouping(grouping);
   /** Rows of each draggable rows block (`RowDragItem.scope`), as rendered; children blocks included. */
   const rowScopes = useMemo(() => {
@@ -729,7 +727,10 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
     };
     if (model.pinned) add(element.pinnedList, model.pinned.rows.rows);
     for (const project of model.projects.values()) add(element.project(project.key), project.rows.rows);
-    for (const group of model.groupNodes.values()) add(element.groupRows(group.group.id), group.rows.rows);
+    for (const group of model.groupNodes.values()) {
+      add(element.groupRows(group.group.id), group.rows.rows);
+      if (group.auto) add(element.autoRows(group.group.id), group.auto.rows.rows);
+    }
     return scopes;
   }, [model]);
   /**
@@ -976,6 +977,29 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
       </View>
     );
   };
+  /**
+   * The workspaces a group includes automatically, after its own rows. They reorder among themselves with
+   * "Manual order" but cannot be dragged to another group: their membership follows the group's rule.
+   */
+  const renderGroupAuto = (node: GroupNode, parent: string) => {
+    const auto = node.auto;
+    if (!auto || auto.keys.length === 0) return null;
+    const scope = element.autoRows(node.group.id);
+    return (
+      <View onLayout={drag.onLayout(scope, parent)}>
+        {renderRows(
+          auto.rows,
+          { scope, container: scope, movable: false, groupId: node.group.id },
+          { outsideProject: true, indent: HEADING_INSET },
+        )}
+        {auto.rows.hidden > 0 ? (
+          <ShowMoreRow count={auto.rows.hidden} onPress={() => reveal.revealSection(auto.rows.id)} theme={theme} metrics={metrics} />
+        ) : null}
+      </View>
+    );
+  };
+  /** Rows shown above a group's subgroups and projects: its own, then those it includes automatically. */
+  const leadingRows = (node: GroupNode) => (node.rows.keys.length > 0 || (node.auto?.keys.length ?? 0) > 0 ? 1 : 0);
   const renderProject = (project: ProjectNode, index: number, groupId: string | null) => {
     const key = project.key;
     const title = project.title;
@@ -1069,7 +1093,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
     );
   };
   /** Dashed placeholder for a group or subgroup with nothing to show. */
-  const emptyGroup = (
+  const emptyGroup = (node: GroupNode) => (
     <View
       style={{
         minHeight: metrics.rowMinHeight,
@@ -1092,7 +1116,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
           lineHeight: metrics.secondaryLineHeight,
         }}
       >
-        {t("empty.group")}
+        {node.auto ? t("empty.noMatches") : t("empty.group")}
       </Text>
     </View>
   );
@@ -1132,18 +1156,17 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
             lineHeight={metrics.primaryLineHeight}
           />
         </DragHandle>
-        {collapsed ? null : node.projects.length > 0 || node.rows.keys.length > 0 ? (
+        {collapsed ? null : node.projects.length > 0 || leadingRows(node) > 0 ? (
           <View
             onLayout={drag.onLayout(element.subgroupBody(subgroup.id), element.subgroup(subgroup.id))}
             style={{ paddingLeft: nestIndent }}
           >
             {renderGroupRows(node, element.subgroupBody(subgroup.id))}
-            {node.projects.map((project, memberIndex) =>
-              renderProject(project, memberIndex + (node.rows.keys.length > 0 ? 1 : 0), subgroup.id),
-            )}
+            {renderGroupAuto(node, element.subgroupBody(subgroup.id))}
+            {node.projects.map((project, memberIndex) => renderProject(project, memberIndex + leadingRows(node), subgroup.id))}
           </View>
         ) : (
-          emptyGroup
+          emptyGroup(node)
         )}
       </DragBlock>
     );
@@ -1187,17 +1210,18 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
             lineHeight={metrics.primaryLineHeight}
           />
         </DragHandle>
-        {collapsed ? null : node.projects.length > 0 || node.subgroups.length > 0 || node.rows.keys.length > 0 ? (
+        {collapsed ? null : node.projects.length > 0 || node.subgroups.length > 0 || leadingRows(node) > 0 ? (
           // Shift nested rows, subgroups and projects so their chevron lines up with the group icon.
           <View onLayout={drag.onLayout(element.groupBody(group.id), element.group(group.id))} style={{ paddingLeft: nestIndent }}>
             {renderGroupRows(node, element.groupBody(group.id))}
-            {node.subgroups.map((subgroup, index) => renderSubgroup(subgroup, group.id, index + (node.rows.keys.length > 0 ? 1 : 0)))}
+            {renderGroupAuto(node, element.groupBody(group.id))}
+            {node.subgroups.map((subgroup, index) => renderSubgroup(subgroup, group.id, index + leadingRows(node)))}
             {node.projects.map((project, index) =>
-              renderProject(project, node.subgroups.length + index + (node.rows.keys.length > 0 ? 1 : 0), group.id),
+              renderProject(project, node.subgroups.length + index + leadingRows(node), group.id),
             )}
           </View>
         ) : (
-          emptyGroup
+          emptyGroup(node)
         )}
       </DragBlock>
     );
@@ -1425,6 +1449,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
           open={editing !== undefined}
           group={editing ?? null}
           parentId={newGroupParentId}
+          includeChoices={includeChoices}
           onClose={() => setEditing(undefined)}
           theme={theme}
         />

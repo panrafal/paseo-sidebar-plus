@@ -133,7 +133,8 @@
     "title": "No workspaces match",
     "hint": "Change or clear the sidebar filters to see workspaces.",
     "clear": "Clear filters",
-    "group": "No projects yet"
+    "group": "No projects yet",
+    "noMatches": "No matching workspaces"
   },
   "workspaceMenu": {
     "fallbackTitle": "Workspace",
@@ -323,5 +324,19 @@
     "approvedBy": "Approved by {{names}}",
     "changesRequested": "Changes requested",
     "changesRequestedBy": "Changes requested by {{names}}"
+  },
+  "include": {
+    "title": "Include workspaces automatically",
+    "hint": "The group also lists every workspace that matches all of these. They stay in their projects too.",
+    "everything": "No conditions set: every workspace matches.",
+    "hosts": "Hosts",
+    "projects": "Projects",
+    "labels": "Labels",
+    "all": "All",
+    "selectedCount": "{{count}} selected",
+    "titlePattern": "Title matches",
+    "branchPattern": "Branch matches",
+    "patternHint": "Regular expressions, case-insensitive. Leave empty to match anything.",
+    "invalidPattern": "Not a valid regular expression: {{message}}"
   }
 }
