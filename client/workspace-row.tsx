@@ -601,7 +601,7 @@ export const WorkspaceRow = memo(function WorkspaceRow({
           <CountChip
             count={runningAgents}
             theme={theme}
-            color={theme.colors.accent}
+            color={indicatorColor(theme, "running")}
             accessibilityLabel={t("a11y.runningAgents", { count: runningAgents })}
           />
         ) : null}

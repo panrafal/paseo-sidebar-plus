@@ -2,7 +2,7 @@ import type { PluginTheme } from "@getpaseo/plugin";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { type ReactNode, useEffect, useRef } from "react";
 import { Animated, Easing, Platform, Pressable, Text, View } from "react-native";
-import { sidebarColors } from "./fork-sdk";
+import { themeScheme } from "./fork-sdk";
 import { type MessageKey, useT } from "./i18n";
 
 /**
@@ -30,14 +30,9 @@ function withAlpha(color: string, alpha: number): string {
     .padStart(2, "0")}`;
 }
 
-/** True when the theme is dark: the app's color scheme when it says, else judged by the base surface's luminance. */
+/** True when the theme is dark (see `themeScheme`). */
 function isDarkTheme(theme: PluginTheme): boolean {
-  const scheme = sidebarColors(theme).colorScheme;
-  if (scheme) return scheme === "dark";
-  const match = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(theme.colors.surface0);
-  if (!match) return true;
-  const [r, g, b] = match.slice(1).map((part) => Number.parseInt(part, 16));
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 128;
+  return themeScheme(theme) === "dark";
 }
 
 /** iOS look: a raised surface is a light gray in dark mode and white with a soft shadow in light mode. */

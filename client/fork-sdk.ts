@@ -122,7 +122,7 @@ export interface SidebarColors {
   readonly selected: string;
   /** Timestamps, counts and separators. */
   readonly tertiary: string;
-  /** Status dots per indicator: running, needs input, failed, ready to review (attention). */
+  /** Status dots per indicator: running (blue), needs input, failed, ready to review (attention). */
   readonly statusDot: {
     readonly running: string;
     readonly needsInput: string;
@@ -133,6 +133,22 @@ export interface SidebarColors {
   readonly colorScheme: "light" | "dark" | null;
 }
 
+/** Paseo's working dot (`statusDotRunning`) per scheme, for apps without the token. */
+const RUNNING_DOT = { light: "#268ae0", dark: "#5caaf6" } as const;
+
+/**
+ * The theme's light or dark scheme: the app's own when it says, else judged by the base surface's luminance
+ * (dark when it cannot be read).
+ */
+export function themeScheme(theme: PluginTheme): "light" | "dark" {
+  const scheme = (theme as { colorScheme?: unknown }).colorScheme;
+  if (scheme === "light" || scheme === "dark") return scheme;
+  const match = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(theme.colors.surface0);
+  if (!match) return "dark";
+  const [r, g, b] = match.slice(1).map((part) => Number.parseInt(part, 16));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 128 ? "dark" : "light";
+}
+
 /** Opacity of the foreground hover fill used without the hover token. */
 const HOVER_OVERLAY_OPACITY = 0.06;
 
@@ -141,7 +157,7 @@ const cache = new WeakMap<PluginTheme, SidebarColors>();
 /**
  * The one place that reads the forked theme tokens, with the fallbacks Paseo documents: surfaceSidebar →
  * surface0, surfaceSidebarSelected → surface2, foregroundExtraMuted → foregroundMuted, statusDotRunning →
- * accent, other dots → status*. Without surfaceSidebarHover the hover stays the 6% foreground overlay, which
+ * Paseo's blue for the scheme (never the accent: working is blue in Paseo's sidebar), other dots → status*. Without surfaceSidebarHover the hover stays the 6% foreground overlay, which
  * reads on every sidebar surface (a solid surface1 can vanish).
  */
 export function sidebarColors(theme: PluginTheme): SidebarColors {
@@ -157,7 +173,7 @@ export function sidebarColors(theme: PluginTheme): SidebarColors {
     selected: colors.surfaceSidebarSelected ?? colors.surface2,
     tertiary: colors.foregroundExtraMuted ?? colors.foregroundMuted,
     statusDot: {
-      running: colors.statusDotRunning ?? colors.accent,
+      running: colors.statusDotRunning ?? RUNNING_DOT[themeScheme(theme)],
       needsInput: colors.statusDotWarning ?? colors.statusWarning,
       failed: colors.statusDotDanger ?? colors.statusDanger,
       attention: colors.statusDotSuccess ?? colors.statusSuccess,

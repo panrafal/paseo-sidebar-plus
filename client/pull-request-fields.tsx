@@ -8,7 +8,7 @@ import { useRowRevealPart } from "./hover-reveal";
 import type { ChecksDisplay } from "../shared/display-settings";
 import { type ReviewSummary, readPullRequestReviews, selectReviewSummary } from "../shared/pull-request-review";
 import { readReportedStack } from "../shared/pull-request-stack";
-import { sidebarColors } from "./fork-sdk";
+import { themeScheme } from "./fork-sdk";
 import type { FieldSpec, RowFieldValues } from "./field-line";
 import { type Translate, useT } from "./i18n";
 import { type WorkspaceDescriptor, useDerivedStackPosition, useWorkspaceDescriptor } from "./workspace-descriptors";
@@ -63,19 +63,9 @@ export function selectPullRequestFields(descriptor: WorkspaceDescriptor | null):
   };
 }
 
-/**
- * Paseo's sidebar merged purple; the plugin theme has no merged color, so pick by the app's color scheme, else
- * by surface brightness.
- */
+/** Paseo's sidebar merged purple; the plugin theme has no merged color, so pick by the color scheme. */
 function mergedColor(theme: PluginTheme): string {
-  const scheme = sidebarColors(theme).colorScheme;
-  if (scheme) return scheme === "light" ? "#7347af" : "#a890d5";
-  const hex = theme.colors.surface0.replace("#", "");
-  const full = hex.length === 3 ? hex.split("").map((c) => c + c).join("") : hex.slice(0, 6);
-  const value = Number.parseInt(full, 16);
-  if (Number.isNaN(value)) return "#a890d5";
-  const luminance = 0.299 * (value >> 16) + 0.587 * ((value >> 8) & 255) + 0.114 * (value & 255);
-  return luminance > 128 ? "#7347af" : "#a890d5";
+  return themeScheme(theme) === "light" ? "#7347af" : "#a890d5";
 }
 
 function stateColor(theme: PluginTheme, state: PullRequestState): string {
