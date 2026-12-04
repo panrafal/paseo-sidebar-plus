@@ -14,6 +14,7 @@
     "delete": "删除",
     "copyPath": "复制路径",
     "copiedPath": "已复制路径",
+    "dropFailed": "无法保存新的排列，已撤销。",
     "moveToGroup": "移到分组…",
     "newGroup": "新建分组",
     "newGroupEllipsis": "新建分组…",

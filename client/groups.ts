@@ -1,7 +1,7 @@
-import { useSettings } from "@getpaseo/plugin/client";
 import { useCallback } from "react";
 import { EMPTY_GROUPS, type Group, type GroupsDocument, groupsSettings, parentOf } from "../shared/groups";
 import { withProjectMembership, withWorkspaceMembership } from "../shared/project-identity";
+import { useOptimisticSettings } from "./optimistic-settings";
 
 /** Editable group fields; the id is assigned on create and never changes, the parent changes by moving. */
 export type GroupDraft = Omit<Group, "id" | "parentId">;
@@ -10,16 +10,17 @@ function newGroupId(): string {
   return `g${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 }
 
-/** Host-scoped groups document (shared across devices) plus an atomic updater and group actions. */
+/**
+ * Host-scoped groups document (shared across devices) plus an atomic updater and group actions. Changes show
+ * at once (`useOptimisticSettings`); `state` is the stored document's state (status, save error).
+ */
 export function useGroups() {
-  const state = useSettings(groupsSettings);
-  const groups = state.status === "ready" ? state.values : EMPTY_GROUPS;
+  const { stored: state, values, save } = useOptimisticSettings(groupsSettings);
+  const groups = values ?? EMPTY_GROUPS;
   const update = useCallback(
-    (patch: (doc: GroupsDocument) => GroupsDocument): Promise<boolean> => {
-      if (state.status !== "ready") return Promise.resolve(false);
-      return state.save(patch(state.values), state.revision);
-    },
-    [state],
+    (patch: (doc: GroupsDocument) => GroupsDocument): Promise<boolean> =>
+      values === null ? Promise.resolve(false) : save(patch(values)),
+    [values, save],
   );
   /** Appends a group at the end of the display order; with `parentId`, as the last subgroup of that top-level group. */
   const createGroup = useCallback(

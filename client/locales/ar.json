@@ -14,6 +14,7 @@
     "delete": "حذف",
     "copyPath": "نسخ المسار",
     "copiedPath": "تم نسخ المسار",
+    "dropFailed": "تعذّر حفظ الترتيب الجديد، لذا تم التراجع عنه.",
     "moveToGroup": "نقل إلى مجموعة…",
     "newGroup": "مجموعة جديدة",
     "newGroupEllipsis": "مجموعة جديدة…",

@@ -14,6 +14,7 @@
     "delete": "Excluir",
     "copyPath": "Copiar caminho",
     "copiedPath": "Caminho copiado",
+    "dropFailed": "Não foi possível salvar a nova disposição, então ela foi desfeita.",
     "moveToGroup": "Mover para grupo…",
     "newGroup": "Novo grupo",
     "newGroupEllipsis": "Novo grupo…",

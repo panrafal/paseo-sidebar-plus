@@ -1,22 +1,21 @@
 import { useSettings } from "@getpaseo/plugin/client";
 import { useCallback } from "react";
+import { useOptimisticSettings } from "./optimistic-settings";
 import { EMPTY_WORKSPACE_ORDER, deviceWorkspaceOrderSettings, workspaceOrderSettings } from "../shared/workspace-order";
 import { useCopyDeviceToHost } from "./copy-to-host";
 
-/** Host-scoped manual workspace order per project (shared across devices), with a setter for one project's full order. */
+/**
+ * Host-scoped manual workspace order per project (shared across devices), with a setter for one project's full
+ * order. A new order shows at once (`useOptimisticSettings`).
+ */
 export function useWorkspaceOrder() {
-  const state = useSettings(workspaceOrderSettings);
-  useCopyDeviceToHost(workspaceOrderSettings, state, useSettings(deviceWorkspaceOrderSettings));
-  const orders = state.status === "ready" ? state.values.projects : EMPTY_WORKSPACE_ORDER.projects;
+  const { stored, values, save } = useOptimisticSettings(workspaceOrderSettings);
+  useCopyDeviceToHost(workspaceOrderSettings, stored, useSettings(deviceWorkspaceOrderSettings));
+  const orders = values?.projects ?? EMPTY_WORKSPACE_ORDER.projects;
   const setProjectOrder = useCallback(
-    (projectKey: string, next: string[]): Promise<boolean> => {
-      if (state.status !== "ready") return Promise.resolve(false);
-      return state.save(
-        { ...state.values, projects: { ...state.values.projects, [projectKey]: next } },
-        state.revision,
-      );
-    },
-    [state],
+    (projectKey: string, next: string[]): Promise<boolean> =>
+      values === null ? Promise.resolve(false) : save({ ...values, projects: { ...values.projects, [projectKey]: next } }),
+    [values, save],
   );
   return { orders, setProjectOrder };
 }

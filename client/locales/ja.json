@@ -14,6 +14,7 @@
     "delete": "削除",
     "copyPath": "パスをコピー",
     "copiedPath": "パスをコピーしました",
+    "dropFailed": "新しい並びを保存できなかったため、元に戻しました。",
     "moveToGroup": "グループへ移動…",
     "newGroup": "新規グループ",
     "newGroupEllipsis": "新規グループ…",

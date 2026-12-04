@@ -14,6 +14,7 @@
     "delete": "Supprimer",
     "copyPath": "Copier le chemin",
     "copiedPath": "Chemin copié",
+    "dropFailed": "Impossible d’enregistrer la nouvelle disposition, elle a donc été annulée.",
     "moveToGroup": "Déplacer vers un groupe…",
     "newGroup": "Nouveau groupe",
     "newGroupEllipsis": "Nouveau groupe…",

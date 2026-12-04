@@ -2,7 +2,7 @@ import type { WorkspaceIndicator } from "@getpaseo/plugin";
 import type { PluginSidebarViewProps } from "@getpaseo/plugin/client";
 import { useHosts, useProjects } from "@getpaseo/plugin/client";
 import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Icon } from "@getpaseo/plugin/client/ui";
+import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { type DisplaySettings, LIST_INSET, type ProjectClickAction, densityMetrics, displaySettings } from "../shared/display-settings";
 import { mergeVisibleOrder, normalizeQuery } from "../shared/filters";
@@ -804,6 +804,12 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
   /** Places a workspace in a group, or back in its project (null; kept there on purpose when its parent's group would take it). */
   const placeWorkspace = (workspaceKey: string, groupId: string | null) =>
     moveWorkspace(workspaceKey, groupId, model.inheritedGroupOf(workspaceKey), isGone);
+  const toast = useToast();
+  /** A drop shows at once; when its save fails the list goes back to the stored arrangement, and says so. */
+  const reportDrop = (saved: Promise<boolean>) =>
+    void saved.then((ok) => {
+      if (!ok) toast.show(t("common.dropFailed"), { variant: "error" });
+    });
   const drag = useDragController({
     groupIds: model.groups.map((group) => group.group.id),
     subgroupIds: (groupId) => {
@@ -823,11 +829,11 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
         // Saves the displayed order into the full one, which also drops archived workspaces.
         const keys = model.visibleOrderOf(rows.id);
         const next = mergeVisibleOrder(model.fullOrderOf(rows.id), moveKey(keys, item.key, target.index));
-        if (rows.id === PINNED_CONTAINER) void setPinnedOrder(next);
-        else if (rows.orderKey) void setProjectOrder(rows.orderKey, next);
+        if (rows.id === PINNED_CONTAINER) reportDrop(setPinnedOrder(next));
+        else if (rows.orderKey) reportDrop(setProjectOrder(rows.orderKey, next));
       }
-      if (item.kind === "row" && target.kind === "group" && target.groupId) void placeWorkspace(item.key, target.groupId);
-      if (item.kind === "row" && target.kind === "home") void placeWorkspace(item.key, null);
+      if (item.kind === "row" && target.kind === "group" && target.groupId) reportDrop(placeWorkspace(item.key, target.groupId));
+      if (item.kind === "row" && target.kind === "home") reportDrop(placeWorkspace(item.key, null));
       if ((item.kind === "group" || item.kind === "subgroup") && target.kind === "position") {
         // The index is among the visible siblings; place the group among all groups, hidden ones keeping their places.
         const visibleIds =
@@ -838,16 +844,16 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
           groupsDoc.groups.map((group) => group.id),
           moveKey(visibleIds, item.id, target.index),
         );
-        void reorderGroup(item.id, merged.indexOf(item.id));
+        reportDrop(reorderGroup(item.id, merged.indexOf(item.id)));
       }
       if (item.kind === "project" && target.kind === "position") {
         // The index is among the displayed siblings; their slots in the full order take the new order.
         const keys = model.projectKeysOf(item.groupId);
         const merged = mergeVisibleOrder(model.fullProjectOrder, moveKey(keys, item.key, target.index));
-        void setProjectsOrder(nextProjectOrder(grouping, groupsDoc.projectOrder, merged));
+        reportDrop(setProjectsOrder(nextProjectOrder(grouping, groupsDoc.projectOrder, merged)));
       }
       if (item.kind === "project" && target.kind === "group")
-        void moveProject(item.key, target.groupId, model.projects.get(item.key)?.fallbackKeys ?? []);
+        reportDrop(moveProject(item.key, target.groupId, model.projects.get(item.key)?.fallbackKeys ?? []));
     },
   });
   const pressProps = dragPressProps(drag);
