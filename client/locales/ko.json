@@ -124,7 +124,9 @@
     "host": "호스트 {{name}}",
     "project": "프로젝트 {{name}}",
     "expandChildren": "{{name}}의 하위 워크스페이스 표시",
-    "collapseChildren": "{{name}}의 하위 워크스페이스 숨기기"
+    "collapseChildren": "{{name}}의 하위 워크스페이스 숨기기",
+    "childWorkspaces_one": "하위 워크스페이스 {{count}}개",
+    "childWorkspaces_other": "하위 워크스페이스 {{count}}개"
   },
   "pinned": {
     "title": "고정됨",

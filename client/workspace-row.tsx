@@ -89,8 +89,10 @@ export interface RowTree {
   readonly baseIndent: number;
   /** Indentation per level; 0 with indentation "None" (lines then share one column). */
   readonly step: number;
-  /** The row's children, when it has some: the chevron that folds them. */
+  /** The row's children, when it has some: the chevron that folds them, and their count on line 1. */
   readonly children: {
+    /** Its descendants at every level, as the container shows them (folded or not). */
+    readonly count: number;
     readonly collapsed: boolean;
     /** Most urgent status among the children, shown on the chevron while they are folded. */
     readonly urgent: WorkspaceIndicator | null;
@@ -664,6 +666,14 @@ export const WorkspaceRow = memo(function WorkspaceRow({
             {workspace.label}
           </Text>
         )}
+        {/* A parent's descendant count: neutral, like a heading's count, before the running agents and the time. */}
+        {!archiving && tree?.children ? (
+          <CountChip
+            count={tree.children.count}
+            theme={theme}
+            accessibilityLabel={t("a11y.childWorkspaces", { count: tree.children.count })}
+          />
+        ) : null}
         {!archiving && runningAgents > 0 ? (
           <CountChip
             count={runningAgents}

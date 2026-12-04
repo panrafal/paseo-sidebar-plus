@@ -124,7 +124,9 @@
     "host": "Host {{name}}",
     "project": "Project {{name}}",
     "expandChildren": "Show child workspaces of {{name}}",
-    "collapseChildren": "Hide child workspaces of {{name}}"
+    "collapseChildren": "Hide child workspaces of {{name}}",
+    "childWorkspaces_one": "{{count}} child workspace",
+    "childWorkspaces_other": "{{count}} child workspaces"
   },
   "pinned": {
     "title": "Pinned",

@@ -130,7 +130,11 @@
     "host": "Хост {{name}}",
     "project": "Проект {{name}}",
     "expandChildren": "Показать дочерние области {{name}}",
-    "collapseChildren": "Скрыть дочерние области {{name}}"
+    "collapseChildren": "Скрыть дочерние области {{name}}",
+    "childWorkspaces_one": "{{count}} дочерняя область",
+    "childWorkspaces_few": "{{count}} дочерние области",
+    "childWorkspaces_many": "{{count}} дочерних областей",
+    "childWorkspaces_other": "{{count}} дочерней области"
   },
   "pinned": {
     "title": "Закреплённые",

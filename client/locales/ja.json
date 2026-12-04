@@ -124,7 +124,9 @@
     "host": "ホスト {{name}}",
     "project": "プロジェクト {{name}}",
     "expandChildren": "{{name}} の子ワークスペースを表示",
-    "collapseChildren": "{{name}} の子ワークスペースを非表示"
+    "collapseChildren": "{{name}} の子ワークスペースを非表示",
+    "childWorkspaces_one": "子ワークスペース {{count}} 件",
+    "childWorkspaces_other": "子ワークスペース {{count}} 件"
   },
   "pinned": {
     "title": "ピン留め",

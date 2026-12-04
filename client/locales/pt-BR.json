@@ -124,7 +124,9 @@
     "host": "Host {{name}}",
     "project": "Projeto {{name}}",
     "expandChildren": "Mostrar os espaços filhos de {{name}}",
-    "collapseChildren": "Ocultar os espaços filhos de {{name}}"
+    "collapseChildren": "Ocultar os espaços filhos de {{name}}",
+    "childWorkspaces_one": "{{count}} espaço filho",
+    "childWorkspaces_other": "{{count}} espaços filhos"
   },
   "pinned": {
     "title": "Fixados",

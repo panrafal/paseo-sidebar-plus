@@ -136,7 +136,13 @@
     "host": "المضيف {{name}}",
     "project": "المشروع {{name}}",
     "expandChildren": "إظهار مساحات العمل الفرعية لـ {{name}}",
-    "collapseChildren": "إخفاء مساحات العمل الفرعية لـ {{name}}"
+    "collapseChildren": "إخفاء مساحات العمل الفرعية لـ {{name}}",
+    "childWorkspaces_zero": "{{count}} مساحة عمل فرعية",
+    "childWorkspaces_one": "{{count}} مساحة عمل فرعية",
+    "childWorkspaces_two": "{{count}} مساحتا عمل فرعيتان",
+    "childWorkspaces_few": "{{count}} مساحات عمل فرعية",
+    "childWorkspaces_many": "{{count}} مساحة عمل فرعية",
+    "childWorkspaces_other": "{{count}} مساحة عمل فرعية"
   },
   "pinned": {
     "title": "المثبّتة",

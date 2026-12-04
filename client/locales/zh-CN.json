@@ -124,7 +124,9 @@
     "host": "主机 {{name}}",
     "project": "项目 {{name}}",
     "expandChildren": "显示 {{name}} 的子工作区",
-    "collapseChildren": "隐藏 {{name}} 的子工作区"
+    "collapseChildren": "隐藏 {{name}} 的子工作区",
+    "childWorkspaces_one": "{{count}} 个子工作区",
+    "childWorkspaces_other": "{{count}} 个子工作区"
   },
   "pinned": {
     "title": "置顶",

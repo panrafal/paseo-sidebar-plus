@@ -124,7 +124,9 @@
     "host": "Hôte {{name}}",
     "project": "Projet {{name}}",
     "expandChildren": "Afficher les espaces enfants de {{name}}",
-    "collapseChildren": "Masquer les espaces enfants de {{name}}"
+    "collapseChildren": "Masquer les espaces enfants de {{name}}",
+    "childWorkspaces_one": "{{count}} espace enfant",
+    "childWorkspaces_other": "{{count}} espaces enfants"
   },
   "pinned": {
     "title": "Épinglés",

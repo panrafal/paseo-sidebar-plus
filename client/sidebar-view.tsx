@@ -717,6 +717,11 @@ function AutoDivider({ inset, theme }: { inset: number; theme: PluginSidebarView
   );
 }
 
+/** A row's descendants at every level, as its container lists them. */
+function descendantCount(row: RowNode): number {
+  return row.children.reduce((count, child) => count + 1 + descendantCount(child), 0);
+}
+
 /** How a container's rows drag: their rows block, and whether they can move into groups. */
 type RowDrag = Pick<RowDragItem, "scope" | "container" | "movable" | "groupId"> & {
   /** A group's own rows: the group whose arranged entries their top-level rows move among. */
@@ -1105,7 +1110,12 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
             step: childStep,
             children:
               row.children.length > 0
-                ? { collapsed: row.collapsed, urgent: row.childUrgent, onToggle: () => void toggle("workspaces", row.key) }
+                ? {
+                    count: descendantCount(row),
+                    collapsed: row.collapsed,
+                    urgent: row.childUrgent,
+                    onToggle: () => void toggle("workspaces", row.key),
+                  }
                 : null,
           }
         : undefined;
