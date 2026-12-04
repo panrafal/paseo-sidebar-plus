@@ -108,23 +108,29 @@ export function FieldLine({
   };
   return (
     <View
-      onLayout={measure ? onLineLayout : undefined}
+      // Always attached: react-native-web decides at mount whether a view reports layout, so a line whose
+      // compact field arrives later (descriptor feed, host list) would never learn its width.
+      onLayout={onLineLayout}
       style={{ flexDirection: "row", alignItems: "center", overflow: "hidden", paddingLeft }}
     >
-      {specs.map(({ field, spec }, index) => (
-        <Fragment key={field}>
-          {index > 0 ? separator : null}
-          <View
-            style={
-              spec.shrink === "ellipsis"
-                ? { flexDirection: "row", alignItems: "center", flexShrink: 1, minWidth: spec.minWidth ?? 0 }
-                : { flexDirection: "row", alignItems: "center", flexShrink: 0 }
-            }
-          >
-            {compact && spec.compact !== undefined ? spec.compact : spec.content}
-          </View>
-        </Fragment>
-      ))}
+      {specs.map(({ field, spec }, index) => {
+        // A compact variant is fixed width (an icon): it neither shrinks nor keeps the ellipsis minimum.
+        const showCompact = compact && spec.compact !== undefined;
+        return (
+          <Fragment key={field}>
+            {index > 0 ? separator : null}
+            <View
+              style={
+                spec.shrink === "ellipsis" && !showCompact
+                  ? { flexDirection: "row", alignItems: "center", flexShrink: 1, minWidth: spec.minWidth ?? 0 }
+                  : { flexDirection: "row", alignItems: "center", flexShrink: 0 }
+              }
+            >
+              {showCompact ? spec.compact : spec.content}
+            </View>
+          </Fragment>
+        );
+      })}
       {measure ? (
         // Natural width probe: wider than any line, so nothing in it shrinks; transparent, inert, and hidden
         // from assistive tech. Its pressables must not report hover to the row.
