@@ -20,7 +20,7 @@ export type AutoGroupBy = (typeof AUTO_GROUP_BY)[number];
  * Automatic inclusion: with `enabled`, the group also lists every workspace matching all set constraints
  * (empty lists and patterns are no constraint). `hosts` are server ids, `projects` project-name keys
  * (`name:<name>`, so one choice covers the project on every host), `labels` label keys ("" for unlabelled),
- * `statuses` workspace indicators (`WorkspaceIndicator`; an unknown one matches no workspace); `title` and `branch` are case-insensitive regular expression sources. `groupBy` clusters the matches.
+ * `statuses` workspace indicators (`WorkspaceIndicator`; an unknown one matches no workspace); `title` and `branch` are case-insensitive regular expression sources. `groupBy` narrows the matches to those it can place (see `qualifiesForGroupBy`) and clusters them.
  */
 const groupInclude = z.object({
   enabled: z.boolean().default(false),

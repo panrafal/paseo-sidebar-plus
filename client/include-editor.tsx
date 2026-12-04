@@ -365,7 +365,11 @@ export function IncludeFields({
             </View>
             {value.groupBy !== "none" ? (
               <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
-                {value.groupBy === "name" ? t("include.groupByNameHint") : t("include.groupByHint")}
+                {value.groupBy === "name"
+                  ? t("include.groupByNameHint")
+                  : value.groupBy === "pullRequestStack"
+                    ? t("include.groupByStackHint")
+                    : t("include.groupByPullRequestHint")}
               </Text>
             ) : null}
           </View>

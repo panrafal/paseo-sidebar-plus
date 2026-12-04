@@ -342,7 +342,8 @@
     "branchPattern": "Branch matches",
     "patternHint": "Regular expressions, case-insensitive. Leave empty to match anything.",
     "invalidPattern": "Not a valid regular expression: {{message}}",
-    "groupByHint": "Sub-groups of two or more workspaces get a heading; a lone workspace shows the sub-group name before its title. Workspaces without a pull request, or outside a stack, stay plain rows.",
-    "groupByNameHint": "Named by the title pattern's first capture group, else the branch pattern's, else the exact title."
+    "groupByPullRequestHint": "Only workspaces with a pull request are included; their child workspaces follow them. Sub-groups of two or more workspaces get a heading; a lone workspace shows the sub-group name before its title.",
+    "groupByStackHint": "Only workspaces whose pull request is in a stack are included; their child workspaces follow them. Sub-groups of two or more workspaces get a heading; a lone workspace shows the sub-group name before its title.",
+    "groupByNameHint": "Named by the title pattern's first capture group, else the branch pattern's, else the exact title. When a pattern has a capture group, only workspaces it captured something from are included; their child workspaces follow them."
   }
 }

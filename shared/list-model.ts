@@ -7,6 +7,7 @@ import {
   bucketPrefix,
   compileInclude,
   matchesInclude,
+  qualifiesForGroupBy,
 } from "./auto-include";
 import type { CollapseKind, CollapseTargets } from "./collapse";
 import type { Grouping, SortOrder } from "./display-settings";
@@ -757,14 +758,22 @@ export function buildListModel(input: ListModelInput): ListModel {
         else childKeys.set(parent, [child]);
       }
     /**
-     * The keys a rule includes from `records` (sorted), its group's own rows (`own`) left out: the matches and,
-     * with "Show child workspaces", every descendant of a match (matching or not), in `records` order, then the
-     * stored manual order.
+     * The keys a rule includes from `records` (sorted), its group's own rows (`own`) left out: the matches that
+     * meet its "Group by" (`qualifiesForGroupBy`) and, with "Show child workspaces", every descendant of one
+     * (qualifying or not), in `records` order, then the stored manual order.
      */
-    const includedKeys = (groupId: string, rule: CompiledInclude, records: readonly WorkspaceRecord[], own: ReadonlySet<string>) => {
+    const includedKeys = (group: Group, rule: CompiledInclude, records: readonly WorkspaceRecord[], own: ReadonlySet<string>) => {
+      const groupId = group.id;
+      const groupBy = group.include.groupBy;
       const available = new Set(records.map((record) => record.key));
       const included = new Set<string>();
-      for (const record of records) if (!own.has(record.key) && matchesInclude(record, rule)) included.add(record.key);
+      for (const record of records)
+        if (
+          !own.has(record.key) &&
+          matchesInclude(record, rule) &&
+          qualifiesForGroupBy(record, rule, groupBy, input.pullRequests.get(record.key))
+        )
+          included.add(record.key);
       const queue = [...included];
       while (queue.length > 0) {
         for (const child of childKeys.get(queue.pop() ?? "") ?? []) {
@@ -854,7 +863,7 @@ export function buildListModel(input: ListModelInput): ListModel {
     for (const group of doc.groups) {
       const rule = rules.get(group.id);
       if (!rule) continue;
-      const layout = layoutAuto(group, rule, includedKeys(group.id, rule, sortedListed, new Set(fullGroupRows.get(group.id))));
+      const layout = layoutAuto(group, rule, includedKeys(group, rule, sortedListed, new Set(fullGroupRows.get(group.id))));
       fullOrders.set(autoContainerId(group.id), layout.tokens);
       for (const { bucket, keys } of layout.buckets) fullOrders.set(virtualGroupContainerId(group.id, bucket.key), keys);
     }
@@ -916,7 +925,7 @@ export function buildListModel(input: ListModelInput): ListModel {
       let auto: AutoNode | null = null;
       if (rule) {
         const autoId = autoContainerId(group.id);
-        const layout = layoutAuto(group, rule, includedKeys(group.id, rule, sortedShown, new Set(rows.keys)));
+        const layout = layoutAuto(group, rule, includedKeys(group, rule, sortedShown, new Set(rows.keys)));
         const plainRows = container(autoId, layout.plain, autoId, manual, true, layout.prefixes);
         const virtualGroups = layout.buckets.map(({ bucket, keys: members }): VirtualGroupNode => {
           const vgId = virtualGroupContainerId(group.id, bucket.key);

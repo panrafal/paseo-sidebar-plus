@@ -140,6 +140,12 @@ export function stackBucketName(members: readonly number[]): string {
   return shown.join(" → ");
 }
 
+/** The pattern has at least one capture group (an empty-string alternative always matches, with every group unset). */
+function hasCaptureGroup(pattern: RegExp | null): boolean {
+  if (!pattern) return false;
+  return (new RegExp(`${pattern.source}|`).exec("")?.length ?? 1) > 1;
+}
+
 /** Capture group 1 of a pattern on a text, when the pattern has one and it took part in the match. */
 function firstCapture(pattern: RegExp | null, text: string | null): string | null {
   if (!pattern || text === null) return null;
@@ -148,9 +154,11 @@ function firstCapture(pattern: RegExp | null, text: string | null): string | nul
 }
 
 /**
- * The bucket a workspace falls into under a group's `groupBy`; null when it has none (no PR, or a PR outside a
- * stack) and stays a plain row. "Name": capture group 1 of the title pattern when it has one and matched, else
- * of the branch pattern, else the exact display title.
+ * The bucket a workspace falls into under a group's `groupBy`; null when it has none, and then (any mode but
+ * "none") the group does not include it on its own (see `qualifiesForGroupBy`). Pull request: its PR; PR stack: its
+ * PR's stack. "Name": capture group 1 of the title pattern when it has one and it took part, else of the branch
+ * pattern; when neither pattern has a capture group, the exact display title (every workspace has one). When a
+ * pattern has a capture group but none captured, there is no bucket.
  */
 export function bucketOf(
   subject: IncludeSubject,
@@ -166,13 +174,28 @@ export function bucketOf(
     case "pullRequestStack":
       return identity?.stack ? { key: `stack:${identity.stack.id}`, name: stackBucketName(identity.stack.members) } : null;
     case "name": {
-      const name =
-        firstCapture(rule.title, displayTitleOf(subject)) ?? firstCapture(rule.branch, subject.branch) ?? displayTitleOf(subject);
+      const captured = firstCapture(rule.title, displayTitleOf(subject)) ?? firstCapture(rule.branch, subject.branch);
+      if (captured === null && (hasCaptureGroup(rule.title) || hasCaptureGroup(rule.branch))) return null;
+      const name = captured ?? displayTitleOf(subject);
       return { key: `name:${name.toLowerCase()}`, name };
     }
     default:
       return null;
   }
+}
+
+/**
+ * A matching workspace also meets its group's "Group by": any workspace without one ("none"); otherwise only one
+ * with a bucket (a PR; a PR in a stack; a capture, when a pattern has a capture group). Its child workspaces follow
+ * it without qualifying themselves.
+ */
+export function qualifiesForGroupBy(
+  subject: IncludeSubject,
+  rule: CompiledInclude,
+  groupBy: GroupInclude["groupBy"],
+  identity: PullRequestIdentity | undefined,
+): boolean {
+  return groupBy === "none" || bucketOf(subject, rule, groupBy, identity) !== null;
 }
 
 /** The prefix a lone workspace of a bucket shows before its title; null when the title already starts with it. */
