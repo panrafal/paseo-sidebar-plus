@@ -1,4 +1,5 @@
 import { useSettings } from "@getpaseo/plugin/client";
+import { useOptimisticSettings } from "./optimistic-settings";
 import { useCallback } from "react";
 import {
   type DisplaySettings,
@@ -8,6 +9,7 @@ import {
   type SortOrder,
   deviceDisplaySettings,
   displaySettings,
+  moveField,
 } from "../shared/display-settings";
 import { type FilterKind, type Filters, filtersSchema, toggleEntry } from "../shared/filters";
 import { useCopyDeviceToHost } from "./copy-to-host";
@@ -15,28 +17,29 @@ import { useCopyDeviceToHost } from "./copy-to-host";
 const NO_FILTERS: Filters = filtersSchema.parse(undefined);
 
 /**
- * Host-scoped display settings (shared across devices) plus setters for a field's placement and the view
- * options, and the device-scoped filters with their setters.
+ * Host-scoped display settings (shared across devices) plus setters for a field's place and the view
+ * options, and the device-scoped filters with their setters. `values` shows a change at once (see
+ * `useOptimisticSettings`), so a field dropped on the preferences board shows in its new place on the next
+ * render; `state` is the stored document's state.
  */
 export function useDisplaySettings() {
-  const state = useSettings(displaySettings);
+  const { stored: state, values, save } = useOptimisticSettings(displaySettings);
   const device = useSettings(deviceDisplaySettings);
   useCopyDeviceToHost(displaySettings, state, device);
   const filters = device.status === "ready" ? device.values.filters : NO_FILTERS;
   const update = useCallback(
-    (patch: (values: DisplaySettings) => DisplaySettings): Promise<boolean> => {
-      if (state.status !== "ready") return Promise.resolve(false);
-      return state.save(patch(state.values), state.revision);
-    },
-    [state],
+    (patch: (values: DisplaySettings) => DisplaySettings): Promise<boolean> =>
+      values === null ? Promise.resolve(false) : save(patch(values)),
+    [values, save],
   );
-  const setFieldPlacement = useCallback(
-    (field: RowField, placement: FieldPlacement): Promise<boolean> =>
-      update((values) => ({ ...values, fields: { ...values.fields, [field]: placement } })),
+  /** Moves a field to a line (or hides it), before the field now at `index` there. */
+  const moveFieldTo = useCallback(
+    (field: RowField, placement: FieldPlacement, index: number): Promise<boolean> =>
+      update((current) => ({ ...current, ...moveField(current, field, placement, index) })),
     [update],
   );
   const setOption = useCallback(
-    <Key extends Exclude<keyof DisplaySettings, "fields">>(key: Key, value: DisplaySettings[Key]): Promise<boolean> =>
+    <Key extends Exclude<keyof DisplaySettings, "fields" | "fieldOrder">>(key: Key, value: DisplaySettings[Key]): Promise<boolean> =>
       update((values) => ({ ...values, [key]: value })),
     [update],
   );
@@ -75,5 +78,5 @@ export function useDisplaySettings() {
         : update((values) => ({ ...values, manualOrder: false, sort: value })),
     [update],
   );
-  return { state, filters, setFieldPlacement, setOption, setHostColor, setOrder, toggleFilter, clearFilters };
+  return { state, values, filters, moveFieldTo, setOption, setHostColor, setOrder, toggleFilter, clearFilters };
 }

@@ -6,18 +6,15 @@ import {
   type ChecksDisplay,
   type HostDisplay,
   type DisplaySettings,
-  type FieldPlacement,
   type Grouping,
   type HostColor,
   type Indentation,
   type ProjectClickAction,
-  type RowField,
   type RowHeight,
   type SortOrder,
   type TextSize,
   type TitleSource,
   HOST_COLORS,
-  ROW_FIELDS,
 } from "../shared/display-settings";
 import { useHosts } from "@getpaseo/plugin/client";
 import { type FilterKind, type Filters, UNLABELLED_KEY, hasActiveFilters } from "../shared/filters";
@@ -34,30 +31,12 @@ import {
   WIDE_SEGMENTED_WIDTH,
   filterSummary,
 } from "./form-controls";
+import { FieldBoard } from "./field-board";
 import { hostColorValue } from "./group-editor";
 import { LabelBadge } from "./label-badge";
 import { useHostAppearanceAvailable } from "./host-field";
 import { type MessageKey, type Translate, useT } from "./i18n";
 import { useEscapeKey } from "./web";
-
-const FIELD_LABELS: Record<RowField, MessageKey> = {
-  host: "fields.host",
-  branch: "fields.branch",
-  project: "fields.project",
-  pullRequest: "fields.pullRequest",
-  checks: "fields.checks",
-  pullRequestReview: "fields.pullRequestReview",
-  pullRequestStack: "fields.pullRequestStack",
-  services: "fields.services",
-  labels: "fields.labels",
-  diffStats: "fields.diffStats",
-};
-
-const PLACEMENT_OPTIONS: readonly Option<FieldPlacement>[] = [
-  { label: "options.line2", value: "line2" },
-  { label: "options.line3", value: "line3" },
-  { label: "options.off", value: "hidden" },
-];
 
 const CHECKS_DISPLAY_OPTIONS: readonly Option<ChecksDisplay>[] = [
   { label: "options.iconAndText", value: "iconAndText" },
@@ -485,7 +464,7 @@ export function ViewOptionsHeader({
   const toggleExpanded = (kind: FilterKind) => setExpandedFilter((current) => (current === kind ? null : kind));
   const [hostColorsExpanded, setHostColorsExpanded] = useState(false);
   const [open, setOpen] = useState(false);
-  const { state, filters: storedFilters, setFieldPlacement, setOption, setHostColor, setOrder, toggleFilter, clearFilters } = useDisplaySettings();
+  const { state, values: liveSettings, filters: storedFilters, moveFieldTo, setOption, setHostColor, setOrder, toggleFilter, clearFilters } = useDisplaySettings();
   const hosts = useHosts();
   /** Hosts look as set in Paseo's host settings: the view's own host display and colors do not apply. */
   const paseoHostAppearance = useHostAppearanceAvailable();
@@ -595,19 +574,39 @@ export function ViewOptionsHeader({
         <Modal.Content contentContainerStyle={{ paddingHorizontal: 20, paddingVertical: 16, gap: 16 }}>
           <View>
             <SectionTitle title={t("options.show")} theme={theme} />
-            <View style={{ paddingLeft: SECTION_INDENT }}>
-              {ROW_FIELDS.map((field) => (
-                <OptionRow key={field} label={t(FIELD_LABELS[field])} theme={theme}>
+            <View style={{ paddingLeft: SECTION_INDENT, gap: 8 }}>
+              {/* The board reads this hook's own document, so a drop shows in its new place on the next render. */}
+              <FieldBoard
+                settings={liveSettings ?? settings}
+                onMove={(field, zone, index) => void moveFieldTo(field, zone, index)}
+                disabled={disabled}
+                theme={theme}
+              />
+              {/* Options of single fields, under the board that places them. */}
+              <View>
+                <OptionRow label={t("options.checks")} theme={theme}>
                   <Segmented
-                    label={t(FIELD_LABELS[field])}
-                    options={PLACEMENT_OPTIONS}
-                    value={settings.fields[field]}
-                    onChange={(value) => void setFieldPlacement(field, value)}
-                    disabled={disabled}
+                    label={t("options.checks")}
+                    options={CHECKS_DISPLAY_OPTIONS}
+                    value={settings.checksDisplay}
+                    onChange={(value) => void setOption("checksDisplay", value)}
+                    disabled={disabled || (liveSettings ?? settings).fields.checks === "hidden"}
                     theme={theme}
                   />
                 </OptionRow>
-              ))}
+                {paseoHostAppearance ? null : (
+                  <OptionRow label={t("options.hostDisplay")} theme={theme}>
+                    <Segmented
+                      label={t("options.hostDisplay")}
+                      options={HOST_DISPLAY_OPTIONS}
+                      value={settings.hostDisplay}
+                      onChange={(value) => void setOption("hostDisplay", value)}
+                      disabled={disabled || (liveSettings ?? settings).fields.host === "hidden"}
+                      theme={theme}
+                    />
+                  </OptionRow>
+                )}
+              </View>
             </View>
           </View>
           {showHostFilter || showProjectFilter || showLabelFilter ? (
@@ -836,28 +835,6 @@ export function ViewOptionsHeader({
                   theme={theme}
                 />
               </OptionRow>
-              <OptionRow label={t("options.checks")} theme={theme}>
-                <Segmented
-                  label={t("options.checks")}
-                  options={CHECKS_DISPLAY_OPTIONS}
-                  value={settings.checksDisplay}
-                  onChange={(value) => void setOption("checksDisplay", value)}
-                  disabled={disabled || settings.fields.checks === "hidden"}
-                  theme={theme}
-                />
-              </OptionRow>
-              {paseoHostAppearance ? null : (
-                <OptionRow label={t("options.hostDisplay")} theme={theme}>
-                  <Segmented
-                    label={t("options.hostDisplay")}
-                    options={HOST_DISPLAY_OPTIONS}
-                    value={settings.hostDisplay}
-                    onChange={(value) => void setOption("hostDisplay", value)}
-                    disabled={disabled || settings.fields.host === "hidden"}
-                    theme={theme}
-                  />
-                </OptionRow>
-              )}
               <OptionRow label={t("options.rowTitle")} theme={theme}>
                 <Segmented
                   label={t("options.rowTitle")}

@@ -684,8 +684,8 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
    * buttons then always show, as before, and right-click menus do not apply.
    */
   const touch = Platform.OS !== "web" || layout.compact;
-  const { state, filters: storedFilters, clearFilters } = useDisplaySettings();
-  const settings = state.status === "ready" ? state.values : DEFAULT_SETTINGS;
+  const { values: displayValues, filters: storedFilters, clearFilters } = useDisplaySettings();
+  const settings = displayValues ?? DEFAULT_SETTINGS;
   const { groups: groupsDoc, moveProject, moveWorkspace, reorderGroup, setProjectOrder: setProjectsOrder } = useGroups();
   const collapse = useCollapse();
   /** Search query, kept in memory only (not saved). */

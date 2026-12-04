@@ -345,5 +345,15 @@
     "groupByPullRequestHint": "Only workspaces with a pull request are included; their child workspaces follow them. Sub-groups of two or more workspaces get a heading; a lone workspace shows the sub-group name before its title.",
     "groupByStackHint": "Only workspaces whose pull request is in a stack are included; their child workspaces follow them. Sub-groups of two or more workspaces get a heading; a lone workspace shows the sub-group name before its title.",
     "groupByNameHint": "Named by the title pattern's first capture group, else the branch pattern's, else the exact title. When a pattern has a capture group, only workspaces it captured something from are included; their child workspaces follow them."
+  },
+  "board": {
+    "chipA11y": "{{field}}, in {{zone}}. Drag to move, or press for move buttons",
+    "empty": "Drop fields here",
+    "hint": "Drag fields between lines and into order. Tap a field for move buttons.",
+    "moveField": "{{field}}:",
+    "moveTo": "Move to {{zone}}",
+    "hide": "Hide",
+    "earlier": "Move earlier",
+    "later": "Move later"
   }
 }

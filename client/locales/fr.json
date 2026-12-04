@@ -345,5 +345,15 @@
     "groupByPullRequestHint": "Seuls les espaces ayant une pull request sont inclus ; leurs espaces enfants les suivent. Les sous-groupes de deux espaces ou plus ont un en-tête ; un espace seul affiche le nom du sous-groupe devant son titre.",
     "groupByStackHint": "Seuls les espaces dont la pull request fait partie d’une pile sont inclus ; leurs espaces enfants les suivent. Les sous-groupes de deux espaces ou plus ont un en-tête ; un espace seul affiche le nom du sous-groupe devant son titre.",
     "groupByNameHint": "Nommé par le premier groupe de capture du motif du titre, sinon celui de la branche, sinon le titre exact. Si un motif a un groupe de capture, seuls les espaces dont il a capturé quelque chose sont inclus ; leurs espaces enfants les suivent."
+  },
+  "board": {
+    "chipA11y": "{{field}}, dans {{zone}}. Faites glisser pour déplacer, ou appuyez pour afficher les boutons de déplacement",
+    "empty": "Déposez des champs ici",
+    "hint": "Faites glisser les champs entre les lignes et dans l’ordre voulu. Touchez un champ pour afficher les boutons de déplacement.",
+    "moveField": "{{field}} :",
+    "moveTo": "Déplacer vers {{zone}}",
+    "hide": "Masquer",
+    "earlier": "Déplacer avant",
+    "later": "Déplacer après"
   }
 }

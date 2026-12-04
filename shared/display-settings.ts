@@ -7,7 +7,7 @@ import { GROUP_COLORS } from "./groups";
 export const FIELD_PLACEMENTS = ["line2", "line3", "hidden"] as const;
 export type FieldPlacement = (typeof FIELD_PLACEMENTS)[number];
 
-/** Configurable row fields, in render order within a line. */
+/** Configurable row fields, in their default render order within a line (see `fieldOrder`). */
 export const ROW_FIELDS = [
   "host",
   "branch",
@@ -159,6 +159,13 @@ export const displaySettings = defineSettings({
         diffStats: placement.default(DEFAULT_FIELD_PLACEMENTS.diffStats),
       })
       .default({ ...DEFAULT_FIELD_PLACEMENTS }),
+    /**
+     * The order fields render in on their line, as arranged on the preferences board: every field once, the
+     * line being `fields`. Empty (documents from before the board) means `ROW_FIELDS` order. Unknown names (a
+     * field a later version dropped) are ignored and fields missing from it (added later) follow in
+     * `ROW_FIELDS` order: see `orderedFields`. Strings, so a document from a newer version still parses.
+     */
+    fieldOrder: z.array(z.string()).default([]).catch([]),
     title: z.enum(TITLE_SOURCES).default("title"),
     grouping: z.enum(GROUPINGS).default("project").catch("project"),
     checksDisplay: z.enum(CHECKS_DISPLAYS).default("iconAndText"),
@@ -217,7 +224,37 @@ export const deviceDisplaySettings = defineSettings({
 
 export type DisplaySettings = z.output<typeof displaySettings.schema>;
 
-/** Fields placed on the given line, in render order. */
-export function fieldsOnLine(settings: DisplaySettings, line: "line2" | "line3"): RowField[] {
-  return ROW_FIELDS.filter((field) => settings.fields[field] === line);
+const isRowField = (value: string): value is RowField => (ROW_FIELDS as readonly string[]).includes(value);
+
+/** Every field once, in the stored order (`fieldOrder`), fields it lacks after it in `ROW_FIELDS` order. */
+export function orderedFields(settings: Pick<DisplaySettings, "fieldOrder">): RowField[] {
+  const order = [...new Set(settings.fieldOrder.filter(isRowField))];
+  return [...order, ...ROW_FIELDS.filter((field) => !order.includes(field))];
+}
+
+/** Fields placed on the given placement, in render order. */
+export function fieldsOnLine(settings: Pick<DisplaySettings, "fields" | "fieldOrder">, line: FieldPlacement): RowField[] {
+  return orderedFields(settings).filter((field) => settings.fields[field] === line);
+}
+
+/**
+ * Moves a field to `placement`, before the field now at `index` there (the moved field left out; past the end
+ * appends). Returns the new placements and the full order, which lists line 2, then line 3, then the hidden
+ * fields.
+ */
+export function moveField(
+  settings: Pick<DisplaySettings, "fields" | "fieldOrder">,
+  field: RowField,
+  placement: FieldPlacement,
+  index: number,
+): Pick<DisplaySettings, "fields" | "fieldOrder"> {
+  const zones = Object.fromEntries(
+    FIELD_PLACEMENTS.map((zone) => [zone, fieldsOnLine(settings, zone).filter((entry) => entry !== field)]),
+  ) as Record<FieldPlacement, RowField[]>;
+  const target = zones[placement];
+  target.splice(Math.max(0, Math.min(index, target.length)), 0, field);
+  return {
+    fields: { ...settings.fields, [field]: placement },
+    fieldOrder: FIELD_PLACEMENTS.flatMap((zone) => zones[zone]),
+  };
 }
