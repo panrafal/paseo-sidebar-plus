@@ -338,7 +338,7 @@
     "branchPattern": "O branch corresponde a",
     "patternHint": "Expressões regulares, sem diferenciar maiúsculas. Deixe vazio para aceitar qualquer valor.",
     "invalidPattern": "Expressão regular inválida: {{message}}",
-    "groupByHint": "Subgrupos de dois ou mais espaços ganham um cabeçalho; um espaço sozinho mostra o nome do subgrupo antes do título. Espaços sem pull request continuam como linhas normais.",
+    "groupByHint": "Subgrupos de dois ou mais espaços ganham um cabeçalho; um espaço sozinho mostra o nome do subgrupo antes do título. Espaços sem pull request, ou fora de uma pilha, continuam como linhas normais.",
     "groupByNameHint": "Nomeado pelo primeiro grupo de captura do padrão do título; senão, pelo do branch; senão, pelo título exato."
   }
 }

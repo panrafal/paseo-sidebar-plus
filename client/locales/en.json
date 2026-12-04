@@ -338,7 +338,7 @@
     "branchPattern": "Branch matches",
     "patternHint": "Regular expressions, case-insensitive. Leave empty to match anything.",
     "invalidPattern": "Not a valid regular expression: {{message}}",
-    "groupByHint": "Sub-groups of two or more workspaces get a heading; a lone workspace shows the sub-group name before its title. Workspaces without a pull request stay plain rows.",
+    "groupByHint": "Sub-groups of two or more workspaces get a heading; a lone workspace shows the sub-group name before its title. Workspaces without a pull request, or outside a stack, stay plain rows.",
     "groupByNameHint": "Named by the title pattern's first capture group, else the branch pattern's, else the exact title."
   }
 }
