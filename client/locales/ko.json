@@ -171,7 +171,10 @@
     "fallbackTitle": "프로젝트",
     "editProject": "프로젝트 편집…",
     "editTitle": "{{name}} 편집",
-    "archiveWorkspaces": "워크스페이스 보관…"
+    "archiveWorkspaces": "워크스페이스 보관…",
+    "newWorkspaceOn": "새 워크스페이스를 만들 호스트",
+    "copyPathOf": "경로를 복사할 호스트",
+    "archiveWorkspacesOn": "워크스페이스를 보관할 호스트"
   },
   "move": {
     "title": "{{name}} 이동",
@@ -270,7 +273,8 @@
     "searchField": "검색 필드",
     "on": "켜기",
     "hostDisplay": "호스트 표시",
-    "iconAndName": "아이콘 + 이름"
+    "iconAndName": "아이콘 + 이름",
+    "projectName": "프로젝트 이름"
   },
   "bulkArchive": {
     "title": "{{name}}의 워크스페이스 보관",

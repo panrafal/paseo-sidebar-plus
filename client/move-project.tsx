@@ -1,15 +1,19 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
-import { type Group, groupOfProject, parentOf, subgroupsOf, topLevelGroups } from "../shared/groups";
+import { type Group, parentOf, subgroupsOf, topLevelGroups } from "../shared/groups";
+import { resolveProjectGroup } from "../shared/project-identity";
 import { GroupIconView, groupColorValue } from "./group-editor";
 import { useGroups } from "./groups";
 import { useT } from "./i18n";
 import { MenuError, MenuItem, MenuSeparator } from "./popover-menu";
 
 export interface ProjectTarget {
+  /** Project node key (`ProjectRef.key`, or `name:<name>` for a merged project). */
   key: string;
   title: string;
+  /** Keys whose stored entries apply when the project has none of its own (see `shared/project-identity.ts`). */
+  fallbackKeys?: readonly string[];
 }
 
 /** Left padding of a subgroup choice under its group: the leading icon column plus the gap. */
@@ -61,11 +65,13 @@ function GroupChoice({
  */
 export function MoveProjectChoices({
   projectKey,
+  fallbackKeys = [],
   onDone,
   onNewGroup,
   theme,
 }: {
   projectKey: string;
+  fallbackKeys?: readonly string[];
   onDone(): void;
   onNewGroup(): void;
   theme: PluginTheme;
@@ -75,12 +81,12 @@ export function MoveProjectChoices({
   const [busy, setBusy] = useState(false);
   useEffect(() => setBusy(false), [projectKey]);
 
-  const current = groupOfProject(groups, projectKey)?.id ?? null;
+  const current = resolveProjectGroup(groups, projectKey, fallbackKeys)?.id ?? null;
   const disabled = state.status !== "ready" || busy;
   const choose = async (groupId: string | null) => {
     if (groupId === current) return onDone();
     setBusy(true);
-    const ok = await moveProject(projectKey, groupId);
+    const ok = await moveProject(projectKey, groupId, fallbackKeys);
     setBusy(false);
     if (ok) onDone();
   };

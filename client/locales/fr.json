@@ -171,7 +171,10 @@
     "fallbackTitle": "Projet",
     "editProject": "Modifier le projet…",
     "editTitle": "Modifier {{name}}",
-    "archiveWorkspaces": "Archiver des espaces de travail…"
+    "archiveWorkspaces": "Archiver des espaces de travail…",
+    "newWorkspaceOn": "Nouvel espace sur",
+    "copyPathOf": "Copier le chemin depuis",
+    "archiveWorkspacesOn": "Archiver des espaces de travail sur"
   },
   "move": {
     "title": "Déplacer {{name}}",
@@ -270,7 +273,8 @@
     "searchField": "Champ de recherche",
     "on": "Oui",
     "hostDisplay": "Affichage de l’hôte",
-    "iconAndName": "Icône + nom"
+    "iconAndName": "Icône + nom",
+    "projectName": "Nom du projet"
   },
   "bulkArchive": {
     "title": "Archiver des espaces de travail dans {{name}}",

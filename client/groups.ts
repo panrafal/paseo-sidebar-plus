@@ -1,6 +1,7 @@
 import { useSettings } from "@getpaseo/plugin/client";
 import { useCallback } from "react";
 import { EMPTY_GROUPS, type Group, type GroupsDocument, groupsSettings, parentOf } from "../shared/groups";
+import { withProjectMembership } from "../shared/project-identity";
 
 /** Editable group fields; the id is assigned on create and never changes, the parent changes by moving. */
 export type GroupDraft = Omit<Group, "id" | "parentId">;
@@ -77,13 +78,14 @@ export function useGroups() {
       }),
     [update],
   );
-  /** Moves a project into a group, or ungroups it when `groupId` is null. */
+  /**
+   * Moves a project (a project node key, see `shared/project-identity.ts`) into a group, or ungroups it when
+   * `groupId` is null. Writes only the project's own key; `fallbackKeys` decide whether ungrouping must be
+   * stored explicitly.
+   */
   const moveProject = useCallback(
-    (projectKey: string, groupId: string | null): Promise<boolean> =>
-      update((doc) => {
-        const { [projectKey]: _previous, ...rest } = doc.membership;
-        return { ...doc, membership: groupId ? { ...rest, [projectKey]: groupId } : rest };
-      }),
+    (projectKey: string, groupId: string | null, fallbackKeys: readonly string[] = []): Promise<boolean> =>
+      update((doc) => ({ ...doc, membership: withProjectMembership(doc, projectKey, groupId, fallbackKeys) })),
     [update],
   );
   /** Moves a group to `index` in the display order (an index among the other groups). */

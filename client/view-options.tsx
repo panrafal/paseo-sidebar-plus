@@ -21,6 +21,7 @@ import {
 } from "../shared/display-settings";
 import { useHosts } from "@getpaseo/plugin/client";
 import { type FilterKind, type Filters, UNLABELLED_KEY, hasActiveFilters } from "../shared/filters";
+import { isProjectGrouping } from "../shared/project-identity";
 import { useDisplaySettings } from "./display-settings";
 import { hostColorValue } from "./group-editor";
 import { type MessageKey, type Translate, useT } from "./i18n";
@@ -69,6 +70,7 @@ const TITLE_OPTIONS: readonly Option<TitleSource>[] = [
 
 const GROUPING_OPTIONS: readonly Option<Grouping>[] = [
   { label: "options.project", value: "project" },
+  { label: "options.projectName", value: "projectName" },
   { label: "options.status", value: "status" },
   { label: "options.labels", value: "label" },
 ];
@@ -806,9 +808,9 @@ export function ViewOptionsHeader({
   const { state, filters: storedFilters, setFieldPlacement, setOption, setHostColor, setOrder, toggleFilter, clearFilters } = useDisplaySettings();
   const hosts = useHosts();
   const disabled = state.status !== "ready";
-  const manualOrder = settings.grouping === "project" && settings.manualOrder;
+  const manualOrder = isProjectGrouping(settings.grouping) && settings.manualOrder;
   /** Manual is offered only where drag order exists; labels and status keep the three sorts. */
-  const orderOptions: readonly Option<OrderValue>[] = settings.grouping === "project" ? ORDER_OPTIONS : SORT_OPTIONS;
+  const orderOptions: readonly Option<OrderValue>[] = isProjectGrouping(settings.grouping) ? ORDER_OPTIONS : SORT_OPTIONS;
   const orderValue: OrderValue = manualOrder ? "manual" : settings.sort;
   const hostName = (serverId: string) => hosts.find((host) => host.serverId === serverId)?.label?.trim() || serverId;
   const projectName = (key: string) => filterOptions.projects.find((project) => project.key === key)?.title ?? key;
@@ -856,8 +858,8 @@ export function ViewOptionsHeader({
           </Text>
         )}
         <View style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
-          {/* Groups only exist in project grouping. */}
-          {settings.grouping === "project" ? newGroup : null}
+          {/* Groups only exist in project and project-name grouping. */}
+          {isProjectGrouping(settings.grouping) ? newGroup : null}
           <HeaderButton
             label={t(allCollapsed ? "a11y.expandAll" : "a11y.collapseAll")}
             active={allCollapsed}
@@ -1139,7 +1141,7 @@ export function ViewOptionsHeader({
                   options={OPEN_TOP_OPTIONS}
                   value={settings.openTopWorkspaceOn}
                   onChange={(value) => void setOption("openTopWorkspaceOn", value)}
-                  disabled={disabled || settings.grouping !== "project"}
+                  disabled={disabled || !isProjectGrouping(settings.grouping)}
                   theme={theme}
                 />
               </OptionRow>
@@ -1180,6 +1182,7 @@ export function ViewOptionsHeader({
                   value={settings.grouping}
                   onChange={(value) => void setOption("grouping", value)}
                   disabled={disabled}
+                  width={WIDE_SEGMENTED_WIDTH}
                   theme={theme}
                 />
               </OptionRow>
@@ -1193,7 +1196,7 @@ export function ViewOptionsHeader({
                   onChange={(value) => {
                     // Outside project grouping the row offers sorts only, and picking one must leave
                     // Manual alone, or switching back finds the dragged order switched off.
-                    if (settings.grouping === "project") void setOrder(value);
+                    if (isProjectGrouping(settings.grouping)) void setOrder(value);
                     else if (value !== "manual") void setOption("sort", value);
                   }}
                   disabled={disabled || settings.grouping === "status"}

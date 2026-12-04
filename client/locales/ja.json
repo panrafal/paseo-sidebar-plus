@@ -171,7 +171,10 @@
     "fallbackTitle": "プロジェクト",
     "editProject": "プロジェクトを編集…",
     "editTitle": "{{name}} を編集",
-    "archiveWorkspaces": "ワークスペースをアーカイブ…"
+    "archiveWorkspaces": "ワークスペースをアーカイブ…",
+    "newWorkspaceOn": "新規ワークスペースの作成先",
+    "copyPathOf": "パスをコピーするホスト",
+    "archiveWorkspacesOn": "ワークスペースをアーカイブするホスト"
   },
   "move": {
     "title": "{{name}} を移動",
@@ -270,7 +273,8 @@
     "searchField": "検索フィールド",
     "on": "オン",
     "hostDisplay": "ホストの表示",
-    "iconAndName": "アイコン + 名前"
+    "iconAndName": "アイコン + 名前",
+    "projectName": "プロジェクト名"
   },
   "bulkArchive": {
     "title": "{{name}} のワークスペースをアーカイブ",

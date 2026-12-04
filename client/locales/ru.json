@@ -177,7 +177,10 @@
     "fallbackTitle": "Проект",
     "editProject": "Изменить проект…",
     "editTitle": "Изменить {{name}}",
-    "archiveWorkspaces": "Архивировать рабочие пространства…"
+    "archiveWorkspaces": "Архивировать рабочие пространства…",
+    "newWorkspaceOn": "Новая область на",
+    "copyPathOf": "Копировать путь с",
+    "archiveWorkspacesOn": "Архивировать рабочие пространства на"
   },
   "move": {
     "title": "Переместить {{name}}",
@@ -282,7 +285,8 @@
     "searchField": "Поле поиска",
     "on": "Вкл.",
     "hostDisplay": "Отображение хоста",
-    "iconAndName": "Значок + имя"
+    "iconAndName": "Значок + имя",
+    "projectName": "Имя проекта"
   },
   "bulkArchive": {
     "title": "Архивировать рабочие пространства в {{name}}",

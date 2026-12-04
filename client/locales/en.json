@@ -171,7 +171,10 @@
     "fallbackTitle": "Project",
     "editProject": "Edit project…",
     "editTitle": "Edit {{name}}",
-    "archiveWorkspaces": "Archive workspaces…"
+    "archiveWorkspaces": "Archive workspaces…",
+    "newWorkspaceOn": "New workspace on",
+    "copyPathOf": "Copy path from",
+    "archiveWorkspacesOn": "Archive workspaces on"
   },
   "move": {
     "title": "Move {{name}}",
@@ -270,7 +273,8 @@
     "searchField": "Search field",
     "on": "On",
     "hostDisplay": "Host display",
-    "iconAndName": "Icon + name"
+    "iconAndName": "Icon + name",
+    "projectName": "Project name"
   },
   "bulkArchive": {
     "title": "Archive workspaces in {{name}}",

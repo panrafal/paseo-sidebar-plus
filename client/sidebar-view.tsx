@@ -42,6 +42,7 @@ import { GroupMenu } from "./group-menu";
 import type { ProjectTarget } from "./move-project";
 import { ActionMenu, type MenuAnchor, MenuItem } from "./popover-menu";
 import { ProjectMenu, type ProjectMenuTarget } from "./project-menu";
+import { nextProjectOrder } from "../shared/project-identity";
 import { RowMenuContext, RowMenuStore } from "./row-menu";
 import { BulkArchiveModal } from "./bulk-archive";
 import { moveKey } from "../shared/pinned-order";
@@ -130,8 +131,11 @@ function ProjectHeader({
   openTopMode: ProjectClickAction;
   /** Opens the project's top workspace; null when there is nothing to open, which falls back to "off". */
   onOpenTop: (() => void) | null;
-  /** Starts Paseo's new workspace flow for the project; null hides the + button. */
-  onNewWorkspace: (() => void) | null;
+  /**
+   * Starts Paseo's new workspace flow for the project (or, for a merged project, asks for the host in a menu
+   * anchored to the + button); null hides the + button.
+   */
+  onNewWorkspace: ((anchor: MenuAnchor | null) => void) | null;
   /** Opens the project menu, anchored to the ⋮ button or the right-click position. */
   onMenu(anchor: MenuAnchor | null): void;
   /** The project's menu is open: the heading stays highlighted with its buttons showing. */
@@ -614,6 +618,8 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
     setEditing(null);
   };
   const [archivingMany, setArchivingMany] = useState<ProjectTarget | null>(null);
+  /** The project menu the bulk archive sheet opened from, for its Back. */
+  const [archiveBack, setArchiveBack] = useState<ProjectMenuTarget | null>(null);
   const [projectMenu, setProjectMenu] = useState<ProjectMenuTarget | null>(null);
   const [groupMenuId, setGroupMenuId] = useState<string | null>(null);
   const [pinnedMenuOpen, setPinnedMenuOpen] = useState(false);
@@ -741,9 +747,11 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
       if (item.kind === "project" && target.kind === "position") {
         // The index is among the displayed siblings; their slots in the full order take the new order.
         const keys = model.projectKeysOf(item.groupId);
-        void setProjectsOrder(mergeVisibleOrder(model.fullProjectOrder, moveKey(keys, item.key, target.index)));
+        const merged = mergeVisibleOrder(model.fullProjectOrder, moveKey(keys, item.key, target.index));
+        void setProjectsOrder(nextProjectOrder(grouping, groupsDoc.projectOrder, merged));
       }
-      if (item.kind === "project" && target.kind === "group") void moveProject(item.key, target.groupId);
+      if (item.kind === "project" && target.kind === "group")
+        void moveProject(item.key, target.groupId, model.projects.get(item.key)?.fallbackKeys ?? []);
     },
   });
   const pressProps = dragPressProps(drag);
@@ -798,6 +806,17 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
   const projectRefs = useMemo(() => new Map(allProjects.map((reference) => [reference.key, reference])), [allProjects]);
   const metrics = useMemo(() => densityMetrics(settings), [settings]);
   const hostLabel = (hostId: string) => hostLabels.get(hostId) ?? hostId;
+  /** A project's menu target: the node, and the host projects behind it. */
+  const menuTargetOf = (project: ProjectNode): ProjectMenuTarget => ({
+    key: project.key,
+    title: project.title,
+    fallbackKeys: project.fallbackKeys,
+    members: project.members.map((member) => ({
+      key: member.key,
+      ref: projectRefs.get(member.key) ?? null,
+      hostLabel: hostLabel(member.hostId),
+    })),
+  });
   /**
    * Nested content shift. At large indentation a child's chevron lines up with its group's icon (after the
    * group's chevron and gap); smaller indentation options shrink the step in proportion.
@@ -866,12 +885,23 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
         }
       : null;
     const item: DragItem = { kind: "project", key, groupId };
-    const projectRef = projectRefs.get(key) ?? null;
+    const menuTarget = menuTargetOf(project);
+    const memberRefs = menuTarget.members.flatMap((member) => (member.ref ? [member.ref] : []));
+    /** New workspace: straight into Paseo's flow for one project; a merged project asks for the host first. */
+    const onNewWorkspace =
+      menuTarget.members.length > 1 && memberRefs.length > 0
+        ? (anchor: MenuAnchor | null) => {
+            setMenuAnchor(anchor);
+            setProjectMenu({ ...menuTarget, initialPage: "pickNew" });
+          }
+        : memberRefs.length === 1
+          ? () => navigation.openProject(memberRefs[0])
+          : null;
     const hostColor = settings.hostColors[project.hostId] ?? "accent";
     const header = (
       <ProjectHeader
         title={title}
-        appearance={projectAppearance(key)}
+        appearance={projectAppearance(key, project.fallbackKeys)}
         hostTag={model.multiHost ? hostLabel(project.hostId) : null}
         hostColor={hostColorValue(hostColor, theme)}
         hostFill={hostColor !== "none"}
@@ -882,13 +912,13 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
         onToggle={() => void toggle("projects", key)}
         openTopMode={settings.openTopWorkspaceOn}
         onOpenTop={onOpenTop}
-        onNewWorkspace={projectRef ? () => navigation.openProject(projectRef) : null}
+        onNewWorkspace={onNewWorkspace}
         onMenu={(anchor) => {
           setMenuAnchor(anchor);
-          setProjectMenu({ key, title, ref: projectRef });
+          setProjectMenu(menuTarget);
         }}
         menuOpen={projectMenu?.key === key}
-        onEdit={() => setEditingAppearance({ kind: "project", project: { key, title } })}
+        onEdit={() => setEditingAppearance({ kind: "project", project: { key, title, fallbackKeys: project.fallbackKeys } })}
         pressProps={pressProps}
         touch={touch}
         iconFold={settings.iconInsteadOfChevron}
@@ -898,9 +928,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
       />
     );
     const body = collapsed ? null : rows.keys.length === 0 ? (
-      projectRef ? (
-        <NewWorkspaceRow onPress={() => navigation.openProject(projectRef)} theme={theme} metrics={metrics} />
-      ) : null
+      onNewWorkspace ? <NewWorkspaceRow onPress={() => onNewWorkspace(null)} theme={theme} metrics={metrics} /> : null
     ) : (
       <>
         {renderRows(rows, rows.reorderable ? element.project(key) : null)}
@@ -1311,6 +1339,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
             newGroup();
           }}
           onArchiveMany={(target) => {
+            setArchiveBack(projectMenu);
             setProjectMenu(null);
             setArchivingMany(target);
           }}
@@ -1339,9 +1368,9 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
           project={archivingMany}
           activeKey={activeKey}
           includeBackground={settings.showBackground}
-          onBack={(target) => {
+          onBack={() => {
             setArchivingMany(null);
-            setProjectMenu({ ...target, ref: projectRefs.get(target.key) ?? null });
+            if (archiveBack) setProjectMenu({ ...archiveBack, initialPage: "menu" });
           }}
           onClose={() => setArchivingMany(null)}
           theme={theme}
@@ -1354,14 +1383,16 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
               : t("pinned.edit")
           }
           value={
-            editingAppearance?.kind === "project" ? projectAppearance(editingAppearance.project.key) : pinnedAppearance
+            editingAppearance?.kind === "project"
+              ? projectAppearance(editingAppearance.project.key, editingAppearance.project.fallbackKeys)
+              : pinnedAppearance
           }
           ready={appearanceState.status === "ready"}
           saveError={appearanceState.saveError}
           note={editingAppearance?.kind === "project" ? t("editor.projectNote") : undefined}
           onSave={(next) =>
             editingAppearance?.kind === "project"
-              ? setProjectAppearance(editingAppearance.project.key, next)
+              ? setProjectAppearance(editingAppearance.project.key, next, editingAppearance.project.fallbackKeys)
               : setPinnedAppearance(next)
           }
           onClose={() => setEditingAppearance(null)}

@@ -2,8 +2,16 @@ import type { WorkspaceIndicator } from "@getpaseo/plugin";
 import type { CollapseKind, CollapseTargets } from "./collapse";
 import type { Grouping, SortOrder } from "./display-settings";
 import { type Filters, hasActiveFilters, labelKey, matchesFilters, matchesSearch } from "./filters";
-import { type Group, type GroupsDocument, groupOfProject, parentOf, sortByProjectOrder, subgroupsOf, topLevelGroups } from "./groups";
+import { type Group, type GroupsDocument, subgroupsOf, topLevelGroups } from "./groups";
 import { applyStoredOrder } from "./pinned-order";
+import {
+  isProjectGrouping,
+  isProjectNameKey,
+  projectNameKey,
+  projectRank,
+  resolveProjectGroup,
+  resolveWorkspaceOrder,
+} from "./project-identity";
 import { type WorkspaceActivity, capSectionItems } from "./section-cap";
 
 /**
@@ -12,7 +20,9 @@ import { type WorkspaceActivity, capSectionItems } from "./section-cap";
  *
  * Conventions:
  * - A **container** holds workspace rows: the Pinned section, a project, or a status/label section. Its id
- *   (`ContainerId`) is `pinned`, `project:<project node key>` or `section:<section key>`. Each container has
+ *   (`ContainerId`) is `pinned`, `project:<project node key>` or `section:<section key>`. A project node key is
+ *   the `ProjectRef.key` in project grouping and `name:<name>` in project-name grouping (see
+ *   `shared/project-identity.ts`). Each container has
  *   its own cap ("Show more", revealed by container id), manual order key (`orderKey`, a key of the
  *   workspace-order document; null when the container has no manual order) and collapse key.
  * - A workspace may show in several containers (label sections today), so every row has a `rowId`
@@ -71,13 +81,27 @@ export interface RowContainer {
   readonly reorderable: boolean;
 }
 
+/** A host project behind a project node. */
+export interface ProjectMember {
+  /** `ProjectRef.key`. */
+  readonly key: string;
+  readonly hostId: string;
+}
+
 export interface ProjectNode {
   readonly kind: "project";
-  /** Project node key: `ProjectRef.key`. Also its collapse id and its key in the project order. */
+  /**
+   * Project node key: `ProjectRef.key`, or `name:<name>` for a merged project in project-name grouping. Also its
+   * collapse id, workspace-order key, appearance key, and its key in the project order and membership.
+   */
   readonly key: string;
   readonly title: string;
-  /** Host of the project's workspaces. */
+  /** Host of the project's (first member's) workspaces. */
   readonly hostId: string;
+  /** Host projects behind the node, in host order: one in project grouping, one per host when merged. */
+  readonly members: readonly ProjectMember[];
+  /** Keys whose stored entries apply when the node has none of its own (see `shared/project-identity.ts`). */
+  readonly fallbackKeys: readonly string[];
   /** The group or subgroup the project sits in directly; null when ungrouped. */
   readonly groupId: string | null;
   readonly collapsed: boolean;
@@ -160,7 +184,10 @@ export interface ListModel {
    * drag made while filtered keeps the hidden workspaces' places.
    */
   fullOrderOf(containerId: ContainerId): readonly string[];
-  /** Full project order before filters, keeping stored keys of projects not listed now (an offline host). */
+  /**
+   * Full project order before filters, as node keys of the grouping: the mode's stored keys (offline projects'
+   * kept), then the others in their current order. Store reorders with `nextProjectOrder`.
+   */
   readonly fullProjectOrder: readonly string[];
   /** Displayed project keys directly in a group or subgroup (null: ungrouped), in display order. */
   projectKeysOf(groupId: string | null): readonly string[];
@@ -391,52 +418,85 @@ export function buildListModel(input: ListModelInput): ListModel {
   let multiHost = false;
   let fullProjectOrder: string[] = [];
 
-  if (grouping === "project") {
+  if (isProjectGrouping(grouping)) {
+    const byName = grouping === "projectName";
     const manual = input.manualOrder;
     const comparator = SORTERS[input.sort];
-    const storedOrder = (projectKey: string) => (manual ? input.workspaceOrders[projectKey] : undefined);
-    const ordered = (projectKey: string, keys: readonly string[]) => {
-      const stored = storedOrder(projectKey);
-      return stored ? applyStoredOrder(keys, stored, (key) => key) : keys;
+    const hostRank = new Map(input.hostOrder.map((hostId, index) => [hostId, index]));
+    const rankOfHost = (hostId: string) => hostRank.get(hostId) ?? Number.MAX_SAFE_INTEGER;
+    const nodeKeyOf = (record: WorkspaceRecord) => (byName ? projectNameKey(record.projectName) : record.projectKey);
+    // Host projects behind each node, in host order, and each host project's display name.
+    const members = new Map<string, ProjectMember[]>();
+    const projectNames = new Map<string, string>();
+    for (const record of listed) {
+      if (projectNames.has(record.projectKey)) continue;
+      projectNames.set(record.projectKey, record.projectName);
+      const key = nodeKeyOf(record);
+      const list = members.get(key);
+      const member = { key: record.projectKey, hostId: record.hostId };
+      if (list) list.push(member);
+      else members.set(key, [member]);
+    }
+    for (const list of members.values()) list.sort((a, b) => rankOfHost(a.hostId) - rankOfHost(b.hostId));
+    const membersOf = (key: string) => members.get(key) ?? [];
+    const fallbacksOf = (key: string): readonly string[] =>
+      byName
+        ? membersOf(key).map((member) => member.key)
+        : projectNames.has(key)
+          ? [projectNameKey(projectNames.get(key) ?? "")]
+          : [];
+    const ordered = (key: string, keys: readonly string[]) => {
+      const stored = manual ? resolveWorkspaceOrder(input.workspaceOrders, key, fallbacksOf(key)) : undefined;
+      return stored ? applyStoredOrder(keys, stored, (entry) => entry) : keys;
+    };
+    const orderIndex = new Map(doc.projectOrder.map((key, index) => [key, index]));
+    /** Node keys in the stored project order (own entry, else fallbacks); unlisted ones last, stable. */
+    const byProjectOrder = (keys: readonly string[]) => {
+      const ranks = new Map(keys.map((key) => [key, projectRank(orderIndex, key, fallbacksOf(key))]));
+      return [...keys].sort((a, b) => (ranks.get(a) ?? 0) - (ranks.get(b) ?? 0));
     };
     // Full orders, before filters: drags made while filtered keep the hidden rows' places.
-    const allBuckets = bucketize(sorted(listed, comparator), (record) => record.projectKey);
-    for (const [projectKey, records] of allBuckets) {
+    const allBuckets = bucketize(sorted(listed, comparator), nodeKeyOf);
+    for (const [key, records] of allBuckets) {
       fullOrders.set(
-        projectContainerId(projectKey),
-        ordered(projectKey, records.map((record) => record.key)).filter((key) => !allPinnedSet.has(key)),
+        projectContainerId(key),
+        ordered(key, records.map((record) => record.key)).filter((entry) => !allPinnedSet.has(entry)),
       );
     }
-    const stored = new Set(doc.projectOrder);
-    fullProjectOrder = [
-      ...doc.projectOrder,
-      ...sortByProjectOrder([...allBuckets.keys()], doc.projectOrder, (key) => key).filter((key) => !stored.has(key)),
-    ];
+    // The stored keys (offline projects' included; project-name mode: its own `name:` keys only), then the rest
+    // in their current order.
+    const ownStored = byName ? doc.projectOrder.filter(isProjectNameKey) : doc.projectOrder;
+    const storedSet = new Set(ownStored);
+    fullProjectOrder = [...ownStored, ...byProjectOrder([...allBuckets.keys()]).filter((key) => !storedSet.has(key))];
 
-    const buckets = bucketize(sorted(shown, comparator), (record) => record.projectKey);
-    const projectKeys = sortByProjectOrder([...buckets.keys()], doc.projectOrder, (key) => key);
+    const buckets = bucketize(sorted(shown, comparator), nodeKeyOf);
     const shownProjects: ProjectNode[] = [];
-    for (const projectKey of projectKeys) {
-      const records = buckets.get(projectKey) ?? [];
+    for (const key of byProjectOrder([...buckets.keys()])) {
+      const records = buckets.get(key) ?? [];
       // As in Paseo's sidebar, pinned workspaces leave their project; the project stays even when all are pinned.
-      const keys = ordered(projectKey, records.map((record) => record.key)).filter((key) => !pinnedSet.has(key));
+      const keys = ordered(key, records.map((record) => record.key)).filter((entry) => !pinnedSet.has(entry));
       // While searching, projects whose matches are all pinned hide.
       if (searching && keys.length === 0) continue;
-      const id = projectContainerId(projectKey);
+      const projectMembers = membersOf(key);
+      const first = projectMembers[0];
+      const fallbackKeys = fallbacksOf(key);
       const node: ProjectNode = {
         kind: "project",
-        key: projectKey,
-        title: records[0]?.projectName ?? projectKey,
-        hostId: records[0]?.hostId ?? "",
-        groupId: groupOfProject(doc, projectKey)?.id ?? null,
-        collapsed: isCollapsed("projects", projectKey),
-        rows: container(id, keys, projectKey, manual, true),
+        key,
+        title: (first ? projectNames.get(first.key) : undefined) ?? records[0]?.projectName ?? key,
+        hostId: first?.hostId ?? records[0]?.hostId ?? "",
+        members: projectMembers,
+        fallbackKeys,
+        groupId: resolveProjectGroup(doc, key, fallbackKeys)?.id ?? null,
+        collapsed: isCollapsed("projects", key),
+        rows: container(projectContainerId(key), keys, key, manual, true),
         urgent: mostUrgent(keys, indicators),
       };
-      projects.set(projectKey, node);
+      projects.set(key, node);
       shownProjects.push(node);
     }
-    multiHost = input.showHosts && new Set(shownProjects.map((project) => project.hostId)).size > 1;
+    // Merged projects span hosts: no host tags; rows show their host with the host field.
+    multiHost = !byName && input.showHosts && new Set(shownProjects.map((project) => project.hostId)).size > 1;
 
     const groupNode = (group: Group, parentId: string | null, subgroups: GroupNode[]): GroupNode => {
       const members = shownProjects.filter((project) => project.groupId === group.id);
@@ -555,7 +615,7 @@ export function buildListModel(input: ListModelInput): ListModel {
 
   const pinnedShowing = pinned !== null;
   const shownTargets: CollapseTargets =
-    grouping === "project"
+    isProjectGrouping(grouping)
       ? {
           // Subgroups too: expanding a group must not leave a folded subgroup inside it.
           groups: topGroups.flatMap((group) => [group.group.id, ...group.subgroups.map((subgroup) => subgroup.group.id)]),
@@ -567,7 +627,7 @@ export function buildListModel(input: ListModelInput): ListModel {
         { groups: [], projects: [], sections: sections.map((section) => section.key), pinned: pinnedShowing };
   // Folded groups hide their projects, so those do not decide whether everything on screen is folded.
   const topLevel: { kind: CollapseKind; id: string }[] =
-    grouping === "project"
+    isProjectGrouping(grouping)
       ? [
           ...topGroups.map((group) => ({ kind: "groups" as const, id: group.group.id })),
           ...ungrouped.map((project) => ({ kind: "projects" as const, id: project.key })),

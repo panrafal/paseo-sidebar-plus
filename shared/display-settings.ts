@@ -52,10 +52,11 @@ export const HOST_DISPLAYS = ["iconAndName", "icon"] as const;
 export type HostDisplay = (typeof HOST_DISPLAYS)[number];
 
 /**
- * Sidebar sections, as in Paseo's sidebar grouping: by project (with Sidebar+ groups), by status bucket,
- * or one section per label (plus Unlabelled). Pinned workspaces keep their own section in every mode.
+ * Sidebar sections, as in Paseo's sidebar grouping: by project (with Sidebar+ groups), by project name (projects
+ * with the same name on several hosts merged, with groups too), by status bucket, or one section per label
+ * (plus Unlabelled). Pinned workspaces keep their own section in every mode.
  */
-export const GROUPINGS = ["project", "status", "label"] as const;
+export const GROUPINGS = ["project", "projectName", "status", "label"] as const;
 export type Grouping = (typeof GROUPINGS)[number];
 
 /** Workspace order within a project. */

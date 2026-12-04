@@ -171,7 +171,10 @@
     "fallbackTitle": "项目",
     "editProject": "编辑项目…",
     "editTitle": "编辑 {{name}}",
-    "archiveWorkspaces": "归档工作区…"
+    "archiveWorkspaces": "归档工作区…",
+    "newWorkspaceOn": "新建工作区于",
+    "copyPathOf": "复制路径自",
+    "archiveWorkspacesOn": "归档工作区于"
   },
   "move": {
     "title": "移动 {{name}}",
@@ -270,7 +273,8 @@
     "searchField": "搜索框",
     "on": "开启",
     "hostDisplay": "主机显示",
-    "iconAndName": "图标 + 名称"
+    "iconAndName": "图标 + 名称",
+    "projectName": "项目名称"
   },
   "bulkArchive": {
     "title": "归档 {{name}} 中的工作区",

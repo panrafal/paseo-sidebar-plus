@@ -183,7 +183,10 @@
     "fallbackTitle": "المشروع",
     "editProject": "تعديل المشروع…",
     "editTitle": "تعديل {{name}}",
-    "archiveWorkspaces": "أرشفة مساحات العمل…"
+    "archiveWorkspaces": "أرشفة مساحات العمل…",
+    "newWorkspaceOn": "مساحة عمل جديدة على",
+    "copyPathOf": "نسخ المسار من",
+    "archiveWorkspacesOn": "أرشفة مساحات العمل على"
   },
   "move": {
     "title": "نقل {{name}}",
@@ -294,7 +297,8 @@
     "searchField": "حقل البحث",
     "on": "تشغيل",
     "hostDisplay": "عرض المضيف",
-    "iconAndName": "أيقونة + اسم"
+    "iconAndName": "أيقونة + اسم",
+    "projectName": "اسم المشروع"
   },
   "bulkArchive": {
     "title": "أرشفة مساحات العمل في {{name}}",

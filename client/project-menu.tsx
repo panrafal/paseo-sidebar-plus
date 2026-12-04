@@ -1,63 +1,76 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import { type ProjectRef, useProject } from "@getpaseo/plugin/client";
-import { copyText, useToast } from "@getpaseo/plugin/client/ui";
+import { Icon, copyText, useToast } from "@getpaseo/plugin/client/ui";
 import { useEffect, useState } from "react";
 import { MoveProjectChoices, type ProjectTarget } from "./move-project";
 import { useT } from "./i18n";
 import { ActionMenu, type MenuAnchor, MenuError, MenuItem, MenuSeparator } from "./popover-menu";
 
-export interface ProjectMenuTarget extends ProjectTarget {
+/** A host project behind the menu's project. */
+export interface ProjectMenuMember {
+  /** `ProjectRef.key`. */
+  key: string;
   /** Null when the project is not in Paseo's project list (no new workspace or path). */
   ref: ProjectRef | null;
+  hostLabel: string;
 }
 
-type Page = "menu" | "move";
+export interface ProjectMenuTarget extends ProjectTarget {
+  /**
+   * The host projects behind it, in host order: one, or one per host for a merged project (project-name
+   * grouping). Actions on one concrete project (new workspace, copy path, archive) then ask for the host first.
+   */
+  members: readonly ProjectMenuMember[];
+  /** Open straight on a page: the host choice of the heading's + on a merged project. */
+  initialPage?: "menu" | "pickNew";
+}
+
+type Page = "menu" | "move" | "pickNew" | "pickCopy" | "pickArchive";
+
+const PICK_TITLES = {
+  pickNew: "projectMenu.newWorkspaceOn",
+  pickCopy: "projectMenu.copyPathOf",
+  pickArchive: "projectMenu.archiveWorkspacesOn",
+} as const;
 
 function errorText(failure: unknown): string {
   return failure instanceof Error ? failure.message : String(failure);
 }
 
-/** Items that need the project snapshot; rendered only when the ref is known. */
-function ProjectItems({
+/** "Copy path" for one project: needs its snapshot, so it renders only when the ref is known. */
+function CopyPathItem({
   reference,
+  label,
+  icon,
   busy,
-  onNewWorkspace,
   onCopyPath,
   theme,
 }: {
   reference: ProjectRef;
+  label: string;
+  icon: string;
   busy: boolean;
-  onNewWorkspace(reference: ProjectRef): void;
   onCopyPath(path: string): void;
   theme: PluginTheme;
 }) {
-  const t = useT();
   const rootPath = useProject(reference, (project) => project.rootPath);
   return (
-    <>
-      <MenuItem
-        label={t("common.newWorkspace")}
-        icon="Plus"
-        disabled={busy}
-        onPress={() => onNewWorkspace(reference)}
-        theme={theme}
-      />
-      <MenuItem
-        label={t("common.copyPath")}
-        icon="Copy"
-        disabled={busy || !rootPath}
-        onPress={() => rootPath && onCopyPath(rootPath)}
-        theme={theme}
-      />
-    </>
+    <MenuItem
+      label={label}
+      icon={icon}
+      disabled={busy || !rootPath}
+      onPress={() => rootPath && onCopyPath(rootPath)}
+      theme={theme}
+    />
   );
 }
 
 /**
  * A project's ⋮ actions: new workspace, copy path, edit (Sidebar++ icon and color), move to group (a page
- * listing the groups), archive workspaces (bulk sheet). A popover on pointer layouts, a sheet on touch (see
- * `ActionMenu`). Project settings, open in new window, open in file manager, and remove project are not
- * available to plugins.
+ * listing the groups), archive workspaces (bulk sheet). A merged project with members on several hosts asks
+ * for the host on a page before new workspace, copy path and archive. A popover on pointer layouts, a sheet
+ * on touch (see `ActionMenu`). Project settings, open in new window, open in file manager, and remove project
+ * are not available to plugins.
  */
 export function ProjectMenu({
   project,
@@ -90,10 +103,10 @@ export function ProjectMenu({
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    setPage("menu");
+    setPage(project?.initialPage ?? "menu");
     setBusy(false);
     setError(null);
-  }, [project?.key]);
+  }, [project?.key, project?.initialPage]);
 
   const copyPath = async (path: string) => {
     setBusy(true);
@@ -112,7 +125,21 @@ export function ProjectMenu({
   const title =
     page === "move" && project
       ? t("move.title", { name: project.title })
-      : (project?.title ?? t("projectMenu.fallbackTitle"));
+      : page !== "menu" && page !== "move"
+        ? t(PICK_TITLES[page])
+        : (project?.title ?? t("projectMenu.fallbackTitle"));
+  const members = project?.members ?? [];
+  /** Members with a ref: the projects new workspace and copy path can act on. */
+  const known = members.filter((member) => member.ref !== null);
+  const single = members.length === 1 ? members[0] : null;
+  const pick = members.length > 1;
+  const chevron = <Icon name="ChevronRight" color={theme.colors.foregroundMuted} size={14} />;
+  const newWorkspace = (reference: ProjectRef) => {
+    onClose();
+    onNewWorkspace(reference);
+  };
+  const archive = (member: ProjectMenuMember) =>
+    project && onArchiveMany({ key: member.key, title: project.title });
 
   return (
     <ActionMenu
@@ -120,30 +147,56 @@ export function ProjectMenu({
       touch={touch}
       anchor={anchor}
       title={title}
-      onBack={page === "move" ? () => setPage("menu") : undefined}
+      onBack={page !== "menu" && !(page === "pickNew" && project?.initialPage === "pickNew") ? () => setPage("menu") : undefined}
       onClose={onClose}
       theme={theme}
     >
       {project && page === "menu" ? (
         <>
-          {project.ref ? (
-            <ProjectItems
-              reference={project.ref}
-              busy={busy}
-              onNewWorkspace={(reference) => {
-                onClose();
-                onNewWorkspace(reference);
-              }}
-              onCopyPath={(path) => void copyPath(path)}
-              theme={theme}
-            />
+          {pick && known.length > 0 ? (
+            <>
+              <MenuItem
+                label={t("common.newWorkspace")}
+                icon="Plus"
+                disabled={busy}
+                onPress={() => setPage("pickNew")}
+                trailing={chevron}
+                theme={theme}
+              />
+              <MenuItem
+                label={t("common.copyPath")}
+                icon="Copy"
+                disabled={busy}
+                onPress={() => setPage("pickCopy")}
+                trailing={chevron}
+                theme={theme}
+              />
+            </>
+          ) : single?.ref ? (
+            <>
+              <MenuItem
+                label={t("common.newWorkspace")}
+                icon="Plus"
+                disabled={busy}
+                onPress={() => single.ref && newWorkspace(single.ref)}
+                theme={theme}
+              />
+              <CopyPathItem
+                reference={single.ref}
+                label={t("common.copyPath")}
+                icon="Copy"
+                busy={busy}
+                onCopyPath={(path) => void copyPath(path)}
+                theme={theme}
+              />
+            </>
           ) : null}
-          {project.ref ? <MenuSeparator theme={theme} /> : null}
+          {known.length > 0 ? <MenuSeparator theme={theme} /> : null}
           <MenuItem
             label={t("projectMenu.editProject")}
             icon="Pencil"
             disabled={busy}
-            onPress={() => onEdit({ key: project.key, title: project.title })}
+            onPress={() => onEdit({ key: project.key, title: project.title, fallbackKeys: project.fallbackKeys })}
             theme={theme}
           />
           <MenuItem
@@ -158,15 +211,61 @@ export function ProjectMenu({
             label={t("projectMenu.archiveWorkspaces")}
             icon="Archive"
             danger
-            disabled={busy}
-            onPress={() => onArchiveMany({ key: project.key, title: project.title })}
+            disabled={busy || members.length === 0}
+            onPress={() => (pick ? setPage("pickArchive") : single && archive(single))}
+            trailing={pick ? chevron : undefined}
             theme={theme}
           />
         </>
       ) : null}
       {project && page === "move" ? (
-        <MoveProjectChoices projectKey={project.key} onDone={onClose} onNewGroup={onNewGroup} theme={theme} />
+        <MoveProjectChoices
+          projectKey={project.key}
+          fallbackKeys={project.fallbackKeys}
+          onDone={onClose}
+          onNewGroup={onNewGroup}
+          theme={theme}
+        />
       ) : null}
+      {project && page === "pickNew"
+        ? known.map((member) => (
+            <MenuItem
+              key={member.key}
+              label={member.hostLabel}
+              icon="Server"
+              disabled={busy}
+              onPress={() => member.ref && newWorkspace(member.ref)}
+              theme={theme}
+            />
+          ))
+        : null}
+      {project && page === "pickCopy"
+        ? known.map((member) =>
+            member.ref ? (
+              <CopyPathItem
+                key={member.key}
+                reference={member.ref}
+                label={member.hostLabel}
+                icon="Server"
+                busy={busy}
+                onCopyPath={(path) => void copyPath(path)}
+                theme={theme}
+              />
+            ) : null,
+          )
+        : null}
+      {project && page === "pickArchive"
+        ? members.map((member) => (
+            <MenuItem
+              key={member.key}
+              label={member.hostLabel}
+              icon="Server"
+              disabled={busy}
+              onPress={() => archive(member)}
+              theme={theme}
+            />
+          ))
+        : null}
       <MenuError message={error} theme={theme} />
     </ActionMenu>
   );
