@@ -30,6 +30,7 @@ const FIELD_LABELS: Record<RowField, MessageKey> = {
   project: "fields.project",
   pullRequest: "fields.pullRequest",
   checks: "fields.checks",
+  pullRequestReview: "fields.pullRequestReview",
   services: "fields.services",
   labels: "fields.labels",
   diffStats: "fields.diffStats",

@@ -202,7 +202,8 @@
     "checks": "Проверки",
     "services": "Сервисы",
     "labels": "Метки",
-    "diffStats": "Изменения"
+    "diffStats": "Изменения",
+    "pullRequestReview": "Ревью PR"
   },
   "filter": {
     "host": "Хост",
@@ -322,5 +323,11 @@
     "close": "Закрыть",
     "empty": "В этом проекте нет рабочих пространств для архивации.",
     "noMatches": "Нет рабочих пространств, подходящих под фильтр."
+  },
+  "review": {
+    "approved": "Одобрено",
+    "approvedBy": "Одобрили: {{names}}",
+    "changesRequested": "Запрошены изменения",
+    "changesRequestedBy": "Запросили изменения: {{names}}"
   }
 }

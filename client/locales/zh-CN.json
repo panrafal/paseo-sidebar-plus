@@ -196,7 +196,8 @@
     "checks": "检查",
     "services": "服务",
     "labels": "标签",
-    "diffStats": "差异统计"
+    "diffStats": "差异统计",
+    "pullRequestReview": "PR 审查"
   },
   "filter": {
     "host": "主机",
@@ -302,5 +303,11 @@
     "close": "关闭",
     "empty": "此项目中没有可归档的工作区。",
     "noMatches": "没有符合筛选条件的工作区。"
+  },
+  "review": {
+    "approved": "已批准",
+    "approvedBy": "{{names}} 已批准",
+    "changesRequested": "已请求更改",
+    "changesRequestedBy": "{{names}} 请求了更改"
   }
 }

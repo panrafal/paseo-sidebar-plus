@@ -208,7 +208,8 @@
     "checks": "الفحوص",
     "services": "الخدمات",
     "labels": "التسميات",
-    "diffStats": "إحصاءات التغييرات"
+    "diffStats": "إحصاءات التغييرات",
+    "pullRequestReview": "مراجعة طلب الدمج"
   },
   "filter": {
     "host": "المضيف",
@@ -342,5 +343,11 @@
     "close": "إغلاق",
     "empty": "لا توجد مساحات عمل للأرشفة في هذا المشروع.",
     "noMatches": "لا توجد مساحات عمل مطابقة للتصفية."
+  },
+  "review": {
+    "approved": "تمت الموافقة",
+    "approvedBy": "وافق عليه {{names}}",
+    "changesRequested": "طُلبت تغييرات",
+    "changesRequestedBy": "طلب {{names}} تغييرات"
   }
 }

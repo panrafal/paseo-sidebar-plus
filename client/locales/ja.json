@@ -196,7 +196,8 @@
     "checks": "チェック",
     "services": "サービス",
     "labels": "ラベル",
-    "diffStats": "差分統計"
+    "diffStats": "差分統計",
+    "pullRequestReview": "PR レビュー"
   },
   "filter": {
     "host": "ホスト",
@@ -302,5 +303,11 @@
     "close": "閉じる",
     "empty": "このプロジェクトにアーカイブできるワークスペースはありません。",
     "noMatches": "条件に一致するワークスペースはありません。"
+  },
+  "review": {
+    "approved": "承認済み",
+    "approvedBy": "{{names}} が承認",
+    "changesRequested": "変更をリクエスト",
+    "changesRequestedBy": "{{names}} が変更をリクエスト"
   }
 }

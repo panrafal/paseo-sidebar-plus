@@ -196,7 +196,8 @@
     "checks": "Verificações",
     "services": "Serviços",
     "labels": "Rótulos",
-    "diffStats": "Alterações"
+    "diffStats": "Alterações",
+    "pullRequestReview": "Revisão do PR"
   },
   "filter": {
     "host": "Host",
@@ -302,5 +303,11 @@
     "close": "Fechar",
     "empty": "Nenhum workspace para arquivar neste projeto.",
     "noMatches": "Nenhum workspace corresponde ao filtro."
+  },
+  "review": {
+    "approved": "Aprovado",
+    "approvedBy": "Aprovado por {{names}}",
+    "changesRequested": "Alterações solicitadas",
+    "changesRequestedBy": "Alterações solicitadas por {{names}}"
   }
 }

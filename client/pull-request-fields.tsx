@@ -6,6 +6,7 @@ import { Icon } from "@getpaseo/plugin/client/ui";
 import { Pressable, Text, View } from "react-native";
 import { useRowRevealPart } from "./hover-reveal";
 import type { ChecksDisplay } from "../shared/display-settings";
+import { type ReviewSummary, readPullRequestReviews, selectReviewSummary } from "../shared/pull-request-review";
 import type { FieldSpec, RowFieldValues } from "./field-line";
 import { type Translate, useT } from "./i18n";
 import { type WorkspaceDescriptor, useWorkspaceDescriptor } from "./workspace-descriptors";
@@ -20,6 +21,8 @@ export interface PullRequestFieldData {
   readonly state: PullRequestState;
   readonly checks: ChecksState | null;
   readonly failedChecks: number;
+  /** Who approved and who asked for changes; null when neither (pending, commented, no review). */
+  readonly review: ReviewSummary | null;
 }
 
 type PullRequest = NonNullable<NonNullable<WorkspaceDescriptor["githubRuntime"]>["pullRequest"]>;
@@ -54,6 +57,7 @@ export function selectPullRequestFields(descriptor: WorkspaceDescriptor | null):
     state: pullRequestState(pr),
     checks: checksState(pr),
     failedChecks: (pr.checks ?? []).filter((check) => check.status === "failure").length,
+    review: selectReviewSummary(pr.reviewDecision, readPullRequestReviews(pr)),
   };
 }
 
@@ -172,6 +176,36 @@ function checksBadge(
 }
 
 /**
+ * The review verdict, icons only, as in Paseo's sidebar: a green thumbs up when someone approved, a red thumbs
+ * down when someone asked for changes, both when reviewers disagree. Who decided is in the accessibility label.
+ */
+function reviewBadge(theme: PluginTheme, review: ReviewSummary | null, font: FieldFont, t: Translate): FieldSpec | null {
+  if (!review) return null;
+  const parts: string[] = [];
+  if (review.approved)
+    parts.push(
+      review.approvedBy.length > 0
+        ? t("review.approvedBy", { names: review.approvedBy.join(", ") })
+        : t("review.approved"),
+    );
+  if (review.changesRequested)
+    parts.push(
+      review.changesRequestedBy.length > 0
+        ? t("review.changesRequestedBy", { names: review.changesRequestedBy.join(", ") })
+        : t("review.changesRequested"),
+    );
+  return {
+    content: (
+      <View accessible accessibilityLabel={parts.join(", ")} style={{ flexDirection: "row", alignItems: "center", gap: 4, height: font.lineHeight }}>
+        {review.approved ? <Icon name="ThumbsUp" color={theme.colors.statusSuccess} size={font.fontSize} /> : null}
+        {review.changesRequested ? <Icon name="ThumbsDown" color={theme.colors.statusDanger} size={font.fontSize} /> : null}
+      </View>
+    ),
+    shrink: "none",
+  };
+}
+
+/**
  * The PR badge: state icon and number, pressable to open the PR in the browser. Hovering it (pointer) turns
  * the text to the foreground color and swaps the state icon for an external-link icon of the same size, as
  * in Paseo's sidebar, so it reads as a link out of the app.
@@ -237,7 +271,7 @@ export function usePullRequestFieldValues(
   /** Secondary line font; icons are sized to its font size. */
   font: FieldFont,
   checksDisplay: ChecksDisplay,
-): Pick<RowFieldValues, "pullRequest" | "checks"> | null {
+): Pick<RowFieldValues, "pullRequest" | "checks" | "pullRequestReview"> | null {
   const t = useT();
   const descriptor = useWorkspaceDescriptor(reference);
   const data = selectPullRequestFields(descriptor);
@@ -246,9 +280,19 @@ export function usePullRequestFieldValues(
   const state = data?.state ?? null;
   const checks = data?.checks ?? null;
   const failedChecks = data?.failedChecks ?? 0;
+  // Primitives, so a descriptor update that changes nothing here keeps the memoized content.
+  const approvedBy = data?.review?.approvedBy.join("\n") ?? null;
+  const changesRequestedBy = data?.review?.changesRequestedBy.join("\n") ?? null;
+  const approved = data?.review?.approved ?? false;
+  const changesRequested = data?.review?.changesRequested ?? false;
   return useMemo(() => {
     if (state === null) return null;
-    const summary: PullRequestFieldData = { number, url, state, checks, failedChecks };
+    const names = (joined: string | null) => (joined ? joined.split("\n") : []);
+    const review: ReviewSummary | null =
+      approved || changesRequested
+        ? { approvedBy: names(approvedBy), changesRequestedBy: names(changesRequestedBy), approved, changesRequested }
+        : null;
+    const summary: PullRequestFieldData = { number, url, state, checks, failedChecks, review };
     const badge = checksBadge(theme, summary, font, checksDisplay, t);
     return {
       pullRequest: {
@@ -256,6 +300,7 @@ export function usePullRequestFieldValues(
         shrink: "none",
       },
       checks: badge,
+      pullRequestReview: reviewBadge(theme, review, font, t),
     };
-  }, [theme, font, number, url, state, checks, failedChecks, checksDisplay, t]);
+  }, [theme, font, number, url, state, checks, failedChecks, approvedBy, changesRequestedBy, approved, changesRequested, checksDisplay, t]);
 }

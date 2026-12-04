@@ -196,7 +196,8 @@
     "checks": "Vérifications",
     "services": "Services",
     "labels": "Libellés",
-    "diffStats": "Stats de diff"
+    "diffStats": "Stats de diff",
+    "pullRequestReview": "Revue de la PR"
   },
   "filter": {
     "host": "Hôte",
@@ -302,5 +303,11 @@
     "close": "Fermer",
     "empty": "Aucun espace de travail à archiver dans ce projet.",
     "noMatches": "Aucun espace de travail ne correspond au filtre."
+  },
+  "review": {
+    "approved": "Approuvé",
+    "approvedBy": "Approuvé par {{names}}",
+    "changesRequested": "Modifications demandées",
+    "changesRequestedBy": "Modifications demandées par {{names}}"
   }
 }

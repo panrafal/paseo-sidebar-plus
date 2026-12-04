@@ -196,7 +196,8 @@
     "checks": "Comprobaciones",
     "services": "Servicios",
     "labels": "Etiquetas",
-    "diffStats": "Cambios"
+    "diffStats": "Cambios",
+    "pullRequestReview": "Revisión del PR"
   },
   "filter": {
     "host": "Host",
@@ -302,5 +303,11 @@
     "close": "Cerrar",
     "empty": "No hay espacios de trabajo para archivar en este proyecto.",
     "noMatches": "Ningún espacio de trabajo coincide con el filtro."
+  },
+  "review": {
+    "approved": "Aprobado",
+    "approvedBy": "Aprobado por {{names}}",
+    "changesRequested": "Cambios solicitados",
+    "changesRequestedBy": "Cambios solicitados por {{names}}"
   }
 }
