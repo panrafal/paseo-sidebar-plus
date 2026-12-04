@@ -1249,6 +1249,13 @@ export function ViewOptionsHeader({
                   theme={theme}
                 />
               </OptionRow>
+              <SwitchRow
+                label={t("options.iconInsteadOfChevron")}
+                value={settings.iconInsteadOfChevron}
+                onChange={(value) => void setOption("iconInsteadOfChevron", value)}
+                disabled={disabled}
+                theme={theme}
+              />
             </View>
           </View>
         </Modal.Content>

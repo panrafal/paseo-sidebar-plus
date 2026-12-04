@@ -508,20 +508,69 @@ export function AppearanceEditorModal({
   );
 }
 
-/** A heading's leading mark, as on group headings: the icon, else a color dot, else nothing. */
+/**
+ * A heading's leading mark, as on group headings: the icon, else a color dot, else nothing. Nothing either
+ * when the icon shows in the fold slot instead (`iconFold`).
+ */
 export function HeadingMark({
   appearance,
+  iconFold = false,
   theme,
   fontSize,
 }: {
   appearance: Appearance;
+  /** "Show icons instead of arrows" is on: an icon goes to `HeadingFold`, not here. */
+  iconFold?: boolean;
   theme: PluginTheme;
   fontSize: number;
 }) {
   const color = groupColorValue(appearance.color, theme);
-  if (appearance.icon) return <GroupIconView icon={appearance.icon} color={color} size={fontSize + 1} />;
+  if (appearance.icon) {
+    if (iconFold) return null;
+    return <GroupIconView icon={appearance.icon} color={color} size={fontSize + 1} />;
+  }
   if (appearance.color) return <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }} />;
   return null;
+}
+
+/**
+ * A heading's fold slot: the collapse chevron, or, with "Show icons instead of arrows" (`iconFold`) and an
+ * icon set, that icon. Pointer layouts swap the icon for the chevron while the heading is hovered or focused,
+ * so the slot still says it folds. Touch layouts have no hover: the icon stays (the least surprising choice,
+ * as a chevron next to it would undo the point of the option) and tapping the heading still folds it.
+ * Headings without an icon keep the chevron. With the option on, the slot is one icon wide either way, so
+ * hovering never moves the title.
+ */
+export function HeadingFold({
+  collapsed,
+  appearance,
+  iconFold,
+  revealed,
+  touch,
+  theme,
+  fontSize,
+}: {
+  collapsed: boolean;
+  appearance: Appearance;
+  iconFold: boolean;
+  /** The heading is hovered or keyboard-focused. */
+  revealed: boolean;
+  touch: boolean;
+  theme: PluginTheme;
+  fontSize: number;
+}) {
+  const chevron = <Icon name={collapsed ? "ChevronRight" : "ChevronDown"} color={theme.colors.foregroundMuted} size={fontSize} />;
+  if (!iconFold || !appearance.icon) return chevron;
+  const showIcon = touch || !revealed;
+  return (
+    <View style={{ width: fontSize + 1, alignItems: "center", justifyContent: "center" }}>
+      {showIcon ? (
+        <GroupIconView icon={appearance.icon} color={groupColorValue(appearance.color, theme)} size={fontSize + 1} />
+      ) : (
+        chevron
+      )}
+    </View>
+  );
 }
 
 /** A heading name's color: the set color, else `fallback`. */
@@ -546,6 +595,7 @@ export function GroupHeader({
   tight = false,
   pressProps,
   touch,
+  iconFold,
   theme,
   fontSize,
   lineHeight,
@@ -565,6 +615,8 @@ export function GroupHeader({
   pressProps?: { onLongPress?(): void; onPressOut?(): void; delayLongPress?: number };
   /** Touch layout: no hover, so the count and ⋮ always show. */
   touch: boolean;
+  /** "Show icons instead of arrows": the group icon takes the chevron's slot (see `HeadingFold`). */
+  iconFold: boolean;
   theme: PluginTheme;
   fontSize: number;
   lineHeight: number;
@@ -599,12 +651,16 @@ export function GroupHeader({
     >
       {/* Over the line and 4px around it, not the extra space above. */}
       <HoverFill visible={reveal.revealed} top={(tight ? 4 : 16) - 4} theme={theme} />
-      <Icon name={collapsed ? "ChevronRight" : "ChevronDown"} color={theme.colors.foregroundMuted} size={fontSize} />
-      {group.icon ? (
-        <GroupIconView icon={group.icon} color={color} size={fontSize + 1} />
-      ) : group.color ? (
-        <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }} />
-      ) : null}
+      <HeadingFold
+        collapsed={collapsed}
+        appearance={group}
+        iconFold={iconFold}
+        revealed={reveal.revealed}
+        touch={touch}
+        theme={theme}
+        fontSize={fontSize}
+      />
+      <HeadingMark appearance={group} iconFold={iconFold} theme={theme} fontSize={fontSize} />
       <Text
         numberOfLines={1}
         style={{

@@ -37,6 +37,7 @@ import {
   AppearanceEditorModal,
   GroupEditorModal,
   GroupHeader,
+  HeadingFold,
   HeadingMark,
   headingNameColor,
   hostColorValue,
@@ -179,6 +180,7 @@ function ProjectHeader({
   onEdit,
   pressProps,
   touch,
+  iconFold,
   theme,
   fontSize,
   lineHeight,
@@ -212,6 +214,8 @@ function ProjectHeader({
   pressProps?: { onLongPress?(): void; onPressOut?(): void; delayLongPress?: number };
   /** Touch layout: no hover, so the count and buttons always show. */
   touch: boolean;
+  /** "Show icons instead of arrows": the project icon takes the chevron's slot (see `HeadingFold`). */
+  iconFold: boolean;
   theme: PluginSidebarViewProps["theme"];
   fontSize: number;
   lineHeight: number;
@@ -232,11 +236,21 @@ function ProjectHeader({
       ? t("a11y.openTopWorkspaceIn", { name: title })
       : t(collapsed ? "a11y.expandProject" : "a11y.collapseProject", { name: title });
   const foldLabel = t(collapsed ? "a11y.expandProject" : "a11y.collapseProject", { name: title });
-  const chevron = <Icon name={collapsed ? "ChevronRight" : "ChevronDown"} color={theme.colors.foregroundMuted} size={fontSize} />;
+  const chevron = (
+    <HeadingFold
+      collapsed={collapsed}
+      appearance={appearance}
+      iconFold={iconFold}
+      revealed={reveal.revealed}
+      touch={touch}
+      theme={theme}
+      fontSize={fontSize}
+    />
+  );
   /** Everything after the chevron: mark, title, host tag, status dot, count, and the row's own buttons. */
   const heading = (
     <>
-      <HeadingMark appearance={appearance} theme={theme} fontSize={fontSize} />
+      <HeadingMark appearance={appearance} iconFold={iconFold} theme={theme} fontSize={fontSize} />
       <Text
         numberOfLines={1}
         style={{
@@ -447,6 +461,7 @@ function PinnedHeader({
   onToggle,
   onMenu,
   touch,
+  iconFold,
   theme,
   fontSize,
   lineHeight,
@@ -458,6 +473,8 @@ function PinnedHeader({
   onMenu(): void;
   /** Touch layout: no hover, so the count and ⋮ always show. */
   touch: boolean;
+  /** "Show icons instead of arrows": the Pinned icon takes the chevron's slot (see `HeadingFold`). */
+  iconFold: boolean;
   theme: PluginSidebarViewProps["theme"];
   fontSize: number;
   lineHeight: number;
@@ -485,8 +502,16 @@ function PinnedHeader({
     >
       {/* Over the line and 4px around it, not the extra space above. */}
       <HoverFill visible={reveal.revealed} top={4} theme={theme} />
-      <Icon name={collapsed ? "ChevronRight" : "ChevronDown"} color={theme.colors.foregroundMuted} size={fontSize} />
-      <HeadingMark appearance={appearance} theme={theme} fontSize={fontSize} />
+      <HeadingFold
+        collapsed={collapsed}
+        appearance={appearance}
+        iconFold={iconFold}
+        revealed={reveal.revealed}
+        touch={touch}
+        theme={theme}
+        fontSize={fontSize}
+      />
+      <HeadingMark appearance={appearance} iconFold={iconFold} theme={theme} fontSize={fontSize} />
       <Text
         numberOfLines={1}
         style={{
@@ -1145,6 +1170,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
         onEdit={() => setEditingAppearance({ kind: "project", project: { key, title } })}
         pressProps={pressProps}
         touch={touch}
+        iconFold={settings.iconInsteadOfChevron}
         theme={theme}
         fontSize={metrics.primaryFontSize}
         lineHeight={metrics.primaryLineHeight}
@@ -1273,6 +1299,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
             onEdit={() => setEditing(subgroup)}
             pressProps={pressProps}
             touch={touch}
+            iconFold={settings.iconInsteadOfChevron}
             theme={theme}
             fontSize={metrics.primaryFontSize}
             lineHeight={metrics.primaryLineHeight}
@@ -1320,6 +1347,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
             onEdit={() => setEditing(group)}
             pressProps={pressProps}
             touch={touch}
+            iconFold={settings.iconInsteadOfChevron}
             theme={theme}
             fontSize={metrics.primaryFontSize}
             lineHeight={metrics.primaryLineHeight}
@@ -1421,6 +1449,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
                     onToggle={() => void togglePinned()}
                     onMenu={() => setEditingAppearance({ kind: "pinned" })}
                     touch={touch}
+                    iconFold={settings.iconInsteadOfChevron}
                     theme={theme}
                     fontSize={metrics.primaryFontSize}
                     lineHeight={metrics.primaryLineHeight}

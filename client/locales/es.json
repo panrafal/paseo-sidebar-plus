@@ -238,6 +238,7 @@
     "textSize": "Tamaño de texto",
     "rowHeight": "Alto de fila",
     "indentation": "Sangría",
+    "iconInsteadOfChevron": "Mostrar iconos en lugar de flechas",
     "line2": "Línea 2",
     "line3": "Línea 3",
     "off": "No",

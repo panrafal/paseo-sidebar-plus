@@ -169,6 +169,11 @@ export const displaySettings = defineSettings({
     textSize: z.enum(TEXT_SIZES).default("default"),
     rowHeight: z.enum(ROW_HEIGHTS).default("default"),
     indentation: z.enum(INDENTATIONS).default("small"),
+    /**
+     * Group, project, and Pinned headings with an icon show it in the collapse chevron's place (not again
+     * by the name); pointer layouts show the chevron there while the heading is hovered.
+     */
+    iconInsteadOfChevron: z.boolean().default(false),
     /** Most workspaces a project or label section shows; the rest wait behind "Show more". Status sections and Pinned are never capped. */
     sectionRowLimit: z.number().int().min(1).max(99).default(6),
     /** Workspaces with no activity this many days hide behind "Show more"; 0 disables the age limit. */
