@@ -101,6 +101,7 @@
     "openWorkspace": "Открыть рабочую область {{name}}",
     "archivingWorkspace": "Архивация рабочей области {{name}}",
     "workspaceActions": "Действия с рабочей областью {{name}}",
+    "archiveWorkspace": "Архивировать рабочую область {{name}}",
     "expandGroup": "Развернуть группу {{name}}",
     "collapseGroup": "Свернуть группу {{name}}",
     "groupActions": "Действия с группой {{name}}",

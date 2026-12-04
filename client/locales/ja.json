@@ -97,6 +97,7 @@
     "openWorkspace": "ワークスペース {{name}} を開く",
     "archivingWorkspace": "ワークスペース {{name}} をアーカイブ中",
     "workspaceActions": "ワークスペース {{name}} の操作",
+    "archiveWorkspace": "ワークスペース {{name}} をアーカイブ",
     "expandGroup": "グループ {{name}} を展開",
     "collapseGroup": "グループ {{name}} を折りたたむ",
     "groupActions": "グループ {{name}} の操作",

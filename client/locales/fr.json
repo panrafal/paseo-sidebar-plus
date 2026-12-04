@@ -97,6 +97,7 @@
     "openWorkspace": "Ouvrir l’espace de travail {{name}}",
     "archivingWorkspace": "Archivage de l’espace de travail {{name}}",
     "workspaceActions": "Actions de l’espace de travail {{name}}",
+    "archiveWorkspace": "Archiver l’espace de travail {{name}}",
     "expandGroup": "Déplier le groupe {{name}}",
     "collapseGroup": "Replier le groupe {{name}}",
     "groupActions": "Actions du groupe {{name}}",

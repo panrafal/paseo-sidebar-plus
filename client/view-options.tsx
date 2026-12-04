@@ -779,7 +779,7 @@ export function ViewOptionsHeader({
   onNewGroup(): void;
   /** The search field, shown in place of a title, left of the header buttons; null hides it. */
   search: ReactNode;
-  /** The list's scrollbar gutter: keeps the header buttons in line with the list's + and ⋯ buttons. */
+  /** The list's scrollbar gutter: keeps the header buttons in line with the list's + and ⋮ buttons. */
   rightInset?: number;
   /** Device-scoped: groups, projects, and sections start collapsed; their expanded ones stay expanded. */
   collapseByDefault: boolean;

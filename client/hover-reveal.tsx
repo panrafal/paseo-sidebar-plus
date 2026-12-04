@@ -1,0 +1,127 @@
+import type { PluginTheme } from "@getpaseo/plugin";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { View } from "react-native";
+import { isFocusVisible } from "./web";
+
+/** Hover and focus handlers for one part of a row (the row itself, or one of its buttons). */
+export interface RevealHandlers {
+  onHoverIn(): void;
+  onHoverOut(): void;
+  onFocus(event: unknown): void;
+  onBlur(): void;
+}
+
+export interface HoverReveal {
+  /** The pointer is over the row or one of its parts, or one of them has keyboard focus. */
+  readonly revealed: boolean;
+  /** Handlers for a part, keyed by a name unique within the row. */
+  handlers(part: string): RevealHandlers;
+  /** Drops a part's state; a part calls it when it unmounts, since it gets no hover-out then. */
+  clear(part: string): void;
+}
+
+const EMPTY: ReadonlySet<string> = new Set();
+
+/**
+ * Hover state for a row or heading whose actions show on hover, as in Paseo's sidebar.
+ *
+ * react-native-web's Pressable fires the row's hover-out when the pointer moves onto a nested Pressable
+ * (and hover-in again when it comes back), so each part reports its own hover and the row counts as
+ * hovered while any part is. Keyboard focus (`:focus-visible` only, so a click does not leave the actions
+ * showing) reveals too.
+ *
+ * Turning a part off waits for the next tick: moving from the row onto a button (hover, or Tab from the row to
+ * its first button) ends one part before the next begins, and in between the buttons would unmount, flicker,
+ * or lose the focus that is moving to them.
+ */
+export function useHoverReveal(): HoverReveal {
+  const [active, setActive] = useState<ReadonlySet<string>>(EMPTY);
+  const pending = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  useEffect(() => {
+    const timers = pending.current;
+    return () => {
+      for (const timer of timers.values()) clearTimeout(timer);
+      timers.clear();
+    };
+  }, []);
+  const set = useCallback((key: string, on: boolean) => {
+    const apply = () =>
+      setActive((current) => {
+        if (current.has(key) === on) return current;
+        const next = new Set(current);
+        if (on) next.add(key);
+        else next.delete(key);
+        return next;
+      });
+    const timer = pending.current.get(key);
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      pending.current.delete(key);
+    }
+    if (on) apply();
+    else
+      pending.current.set(
+        key,
+        setTimeout(() => {
+          pending.current.delete(key);
+          apply();
+        }, 0),
+      );
+  }, []);
+  const handlers = useCallback(
+    (part: string): RevealHandlers => ({
+      onHoverIn: () => set(`hover:${part}`, true),
+      onHoverOut: () => set(`hover:${part}`, false),
+      onFocus: (event) => set(`focus:${part}`, isFocusVisible(event)),
+      onBlur: () => set(`focus:${part}`, false),
+    }),
+    [set],
+  );
+  const clear = useCallback(
+    (part: string) => {
+      set(`hover:${part}`, false);
+      set(`focus:${part}`, false);
+    },
+    [set],
+  );
+  return useMemo(() => ({ revealed: active.size > 0, handlers, clear }), [active, handlers, clear]);
+}
+
+/** Clears a part's reveal state when it unmounts (a hidden button gets no hover-out or blur). */
+export function useClearOnUnmount(reveal: HoverReveal | undefined, part: string): void {
+  const clear = reveal?.clear;
+  useEffect(() => () => clear?.(part), [clear, part]);
+}
+
+/**
+ * Hover fill for a row or heading: the foreground color at low opacity over whatever is behind, so it reads
+ * on every theme. The plugin theme has no sidebar hover token, and a solid `surface1` vanishes where the host
+ * sidebar is itself `surface1` or `surface2`; Paseo derives its hover the same way, one step toward the
+ * foreground. The active row keeps its solid `surface2` and draws no fill.
+ */
+export function HoverFill({
+  visible,
+  top = 0,
+  theme,
+}: {
+  visible: boolean;
+  /** Leaves the top of the box unfilled: a heading's extra space above, so the fill hugs its line. */
+  top?: number;
+  theme: PluginTheme;
+}) {
+  if (!visible) return null;
+  return (
+    <View
+      pointerEvents="none"
+      style={{
+        position: "absolute",
+        top,
+        right: 0,
+        bottom: 0,
+        left: 0,
+        backgroundColor: theme.colors.foreground,
+        opacity: 0.06,
+      }}
+    />
+  );
+}

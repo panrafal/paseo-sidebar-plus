@@ -105,6 +105,7 @@
     "openWorkspace": "فتح مساحة العمل {{name}}",
     "archivingWorkspace": "جارٍ أرشفة مساحة العمل {{name}}",
     "workspaceActions": "إجراءات مساحة العمل {{name}}",
+    "archiveWorkspace": "أرشفة مساحة العمل {{name}}",
     "expandGroup": "توسيع المجموعة {{name}}",
     "collapseGroup": "طي المجموعة {{name}}",
     "groupActions": "إجراءات المجموعة {{name}}",

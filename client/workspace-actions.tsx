@@ -8,6 +8,8 @@ import { Button } from "./group-editor";
 import { useT } from "./i18n";
 
 type Page = "menu" | "rename" | "labels" | "archive";
+/** Pages the modal can open on: the menu, or straight on the archive confirmation (a row's archive button). */
+export type WorkspaceActionsPage = Extract<Page, "menu" | "archive">;
 
 interface MenuTarget {
   title: string;
@@ -144,15 +146,18 @@ const inputStyle = (theme: PluginTheme) => ({
 });
 
 /**
- * A workspace's ⋯ actions: copy path, copy branch name, rename, pin, labels, archive.
+ * A workspace's ⋮ actions: copy path, copy branch name, rename, pin, labels, archive.
  * Rename, labels, and the archive confirmation open as pages inside the same modal.
+ * `initialPage` "archive" opens on the confirmation, whose Cancel then closes the modal.
  */
 export function WorkspaceActionsModal({
   reference,
+  initialPage = "menu",
   onClose,
   theme,
 }: {
   reference: WorkspaceRef | null;
+  initialPage?: WorkspaceActionsPage;
   onClose(): void;
   theme: PluginTheme;
 }) {
@@ -168,11 +173,11 @@ export function WorkspaceActionsModal({
   const [query, setQuery] = useState("");
 
   useEffect(() => {
-    setPage("menu");
+    setPage(initialPage);
     setBusy(false);
     setError(null);
     setQuery("");
-  }, [reference]);
+  }, [reference, initialPage]);
 
   // Labels already in use on this workspace's host; the SDK has no label catalog.
   const labelGroups = useWorkspaces({
@@ -392,7 +397,12 @@ export function WorkspaceActionsModal({
               {t("workspaceMenu.archiveConfirm", { name: target.title })}
             </Text>
             <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 8 }}>
-              <Button label={t("common.cancel")} onPress={() => goTo("menu")} theme={theme} />
+              <Button
+                label={t("common.cancel")}
+                // Opened straight on this page: there is no menu to go back to.
+                onPress={() => (initialPage === "archive" ? onClose() : goTo("menu"))}
+                theme={theme}
+              />
               <Button
                 label={t("workspaceMenu.archive")}
                 tone="danger"

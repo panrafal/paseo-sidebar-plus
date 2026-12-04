@@ -97,6 +97,7 @@
     "openWorkspace": "워크스페이스 {{name}} 열기",
     "archivingWorkspace": "워크스페이스 {{name}} 보관 중",
     "workspaceActions": "워크스페이스 {{name}} 작업",
+    "archiveWorkspace": "워크스페이스 {{name}} 보관",
     "expandGroup": "그룹 {{name}} 펼치기",
     "collapseGroup": "그룹 {{name}} 접기",
     "groupActions": "그룹 {{name}} 작업",

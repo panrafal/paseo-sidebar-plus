@@ -1,7 +1,7 @@
 import type { PluginWorkspaceSnapshot, WorkspaceIndicator } from "@getpaseo/plugin";
 import type { PluginSidebarViewProps } from "@getpaseo/plugin/client";
 import { type WorkspaceRef, useHosts, useProjects, useWorkspaces } from "@getpaseo/plugin/client";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { type DisplaySettings, LIST_INSET, type ProjectClickAction, type SortOrder, densityMetrics, displaySettings } from "../shared/display-settings";
@@ -25,7 +25,9 @@ import {
   topLevelGroups,
 } from "../shared/groups";
 import { type CollapseControls, useCollapse, useViewCollapse } from "./collapse";
-import { CountChip, CountColumn } from "./count-chip";
+import { CountColumn } from "./count-chip";
+import { HEADING_BUTTON, HeadingTrailing } from "./heading-actions";
+import { HoverFill, useHoverReveal } from "./hover-reveal";
 import { DragBlock, DragHandle, type DragItem, type DropTarget, DropIndicator, dragPressProps, useDragController } from "./drag";
 import { useDisplaySettings } from "./display-settings";
 import type { Appearance } from "../shared/appearance";
@@ -50,7 +52,7 @@ import { useWorkspaceOrder } from "./workspace-order";
 import { UrgentDot, mostUrgent, useWorkspaceIndicators } from "./urgent-status";
 import { indicatorColor } from "./status-indicator";
 import { type FilterOptions, ViewOptionsHeader } from "./view-options";
-import { WorkspaceActionsModal } from "./workspace-actions";
+import { WorkspaceActionsModal, type WorkspaceActionsPage } from "./workspace-actions";
 import { WorkspaceDescriptorFeed } from "./workspace-descriptors";
 import { WorkspaceRow } from "./workspace-row";
 import { SearchBox } from "./search-box";
@@ -59,7 +61,7 @@ import { useSectionReveal } from "./reveal";
 import { useWorkspaceActivity } from "./workspace-activity";
 import { useMinuteNow } from "./snapshot-fields";
 import { type CappedSection, capSectionItems, cutoffOf } from "../shared/section-cap";
-import { stickyStyle, useSurfaceBehind } from "./web";
+import { stickyStyle, useContextMenu, useSurfaceBehind } from "./web";
 
 const DEFAULT_SETTINGS: DisplaySettings = displaySettings.schema.parse({});
 
@@ -144,8 +146,6 @@ const isPinnedForeground = (workspace: Snapshot) => isPinned(workspace) && hideB
 /** Pinned section order, as in Paseo's sidebar: most recently pinned first. */
 const byPinnedAt = (a: Snapshot, b: Snapshot) => byTimeDesc(a.pinnedAt, b.pinnedAt) || SORTERS.name(a, b);
 
-/** Heading + and ⋯ buttons always show, on every platform. */
-const SHOW_ACTIONS_ALWAYS = true;
 /** Gap between a heading's chevron and the next element. */
 const HEADING_GAP = 6;
 /** Stacking of stuck headings: a group (or Pinned, or a section) heading covers a project heading sliding under it. */
@@ -155,66 +155,9 @@ const STICKY_PROJECT_Z = 2;
 const HEADING_INSET = LIST_INSET;
 
 /**
- * Size of a heading's trailing icon buttons (+ and ⋯). Matches the view header buttons, so with the
- * same right padding the ⋯ lines up under the view options button and is easy to tap on touch.
- */
-const HEADING_BUTTON = 28;
-/** Pulls the buttons into the heading's padding so the larger target keeps the heading height. */
-const HEADING_BUTTON_INSET = -3;
-
-/** A heading's trailing icon button. Reports its own hover, since hovering it fires the heading's hover-out on web. */
-function HeadingButton({
-  icon,
-  label,
-  visible,
-  onPress,
-  onHoverChange,
-  theme,
-  marginLeft,
-}: {
-  icon: string;
-  label: string;
-  visible: boolean;
-  /** Overrides the heading gap before this button. */
-  marginLeft?: number;
-  onPress(): void;
-  onHoverChange(hovered: boolean): void;
-  theme: PluginSidebarViewProps["theme"];
-}) {
-  const [hovered, setHovered] = useState(false);
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onHoverIn={() => {
-        setHovered(true);
-        onHoverChange(true);
-      }}
-      onHoverOut={() => {
-        setHovered(false);
-        onHoverChange(false);
-      }}
-      onPress={onPress}
-      style={({ pressed }) => ({
-        width: HEADING_BUTTON,
-        height: HEADING_BUTTON,
-        marginVertical: HEADING_BUTTON_INSET,
-        marginLeft,
-        borderRadius: 6,
-        alignItems: "center",
-        justifyContent: "center",
-        opacity: visible ? 1 : 0,
-        backgroundColor: pressed || hovered ? theme.colors.surface2 : "transparent",
-      })}
-    >
-      <Icon name={icon} color={hovered ? theme.colors.foreground : theme.colors.foregroundMuted} size={14} />
-    </Pressable>
-  );
-}
-
-/**
  * A project heading: collapse chevron, Sidebar+ icon, name (tinted by its color), optional host tag, workspace count, then + (new workspace)
- * and ⋯ (menu) buttons, always shown.
+ * and ⋮ (menu) buttons: on hover in place of the count on pointer layouts, always on touch (see `HeadingTrailing`).
+ * Right-click (web) opens the menu.
  */
 function ProjectHeader({
   title,
@@ -232,6 +175,7 @@ function ProjectHeader({
   onNewWorkspace,
   onMenu,
   pressProps,
+  touch,
   theme,
   fontSize,
   lineHeight,
@@ -261,14 +205,15 @@ function ProjectHeader({
   onMenu(): void;
   /** Long-press handling for the heading (drag arming on touch). */
   pressProps?: { onLongPress?(): void; onPressOut?(): void; delayLongPress?: number };
+  /** Touch layout: no hover, so the count and buttons always show. */
+  touch: boolean;
   theme: PluginSidebarViewProps["theme"];
   fontSize: number;
   lineHeight: number;
 }) {
   const t = useT();
-  const [hovered, setHovered] = useState(false);
-  const [buttonHovered, setButtonHovered] = useState(false);
-  const showActions = SHOW_ACTIONS_ALWAYS || hovered || buttonHovered;
+  const reveal = useHoverReveal();
+  const contextMenuRef = useContextMenu(onMenu);
   /** Nothing to open (empty project or all rows pinned) falls back to plain toggling, chevron included. */
   const openMode = onOpenTop ? openTopMode : "off";
   const headerLabel =
@@ -328,27 +273,17 @@ function ProjectHeader({
         </View>
       ) : null}
       {collapsed ? <UrgentDot indicator={status} theme={theme} /> : null}
-      <CountChip count={count} theme={theme} />
-      {onNewWorkspace ? (
-        <HeadingButton
-          icon="Plus"
-          label={t("a11y.newWorkspaceIn", { name: title })}
-          visible={showActions}
-          // Tight cluster: 2px after the count.
-          marginLeft={2 - HEADING_GAP}
-          onPress={onNewWorkspace}
-          onHoverChange={setButtonHovered}
-          theme={theme}
-        />
-      ) : null}
-      <HeadingButton
-        icon="Ellipsis"
-        label={t("a11y.projectActions", { name: title })}
-        visible={showActions}
-        // 2px after +, as between the view header buttons: the + sits under the new group button.
-        marginLeft={onNewWorkspace ? 2 - HEADING_GAP : undefined}
-        onPress={onMenu}
-        onHoverChange={setButtonHovered}
+      <HeadingTrailing
+        count={count}
+        actions={[
+          ...(onNewWorkspace
+            ? [{ id: "new", icon: "Plus", label: t("a11y.newWorkspaceIn", { name: title }), onPress: onNewWorkspace }]
+            : []),
+          { id: "menu", icon: "EllipsisVertical", label: t("a11y.projectActions", { name: title }), onPress: onMenu },
+        ]}
+        touch={touch}
+        reveal={reveal}
+        countColumn={false}
         theme={theme}
       />
     </>
@@ -365,15 +300,16 @@ function ProjectHeader({
   if (openMode === "off")
     return (
       <Pressable
+        ref={contextMenuRef}
         accessibilityRole="button"
         accessibilityLabel={headerLabel}
         accessibilityState={{ expanded: !collapsed }}
-        onHoverIn={() => setHovered(true)}
-        onHoverOut={() => setHovered(false)}
+        {...(touch ? null : reveal.handlers("heading"))}
         onPress={onToggle}
         {...pressProps}
         style={{ ...rowStyle, ...padY }}
       >
+        <HoverFill visible={reveal.revealed} top={padY.paddingTop - padY.paddingBottom} theme={theme} />
         {chevron}
         {heading}
       </Pressable>
@@ -381,11 +317,13 @@ function ProjectHeader({
   // One click opens the top workspace, so folding needs its own control. The chevron is a sibling of
   // the title rather than a child, or a screen reader reads the row as one element and folds nothing.
   return (
-    <View style={{ ...rowStyle, alignItems: "stretch" }}>
+    <View ref={contextMenuRef} collapsable={false} style={{ ...rowStyle, alignItems: "stretch" }}>
+      <HoverFill visible={reveal.revealed} top={padY.paddingTop - padY.paddingBottom} theme={theme} />
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={foldLabel}
         accessibilityState={{ expanded: !collapsed }}
+        {...(touch ? null : reveal.handlers("chevron"))}
         onPress={onToggle}
         onLongPress={pressProps?.onLongPress}
         onPressOut={pressProps?.onPressOut}
@@ -398,8 +336,7 @@ function ProjectHeader({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={headerLabel}
-        onHoverIn={() => setHovered(true)}
-        onHoverOut={() => setHovered(false)}
+        {...(touch ? null : reveal.handlers("heading"))}
         onPress={() => onOpenTop?.()}
         {...pressProps}
         style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: HEADING_GAP, ...padY }}
@@ -490,7 +427,7 @@ function ShowMoreRow({
 
 /**
  * The Pinned section heading: collapse chevron, Sidebar+ icon, title (tinted by its color), count, and a
- * ⋯ button that opens the Pinned icon and color editor (always shown).
+ * ⋮ button that opens the Pinned icon and color editor (see `HeadingTrailing`). Right-click (web) opens it too.
  */
 function PinnedHeader({
   appearance,
@@ -498,6 +435,7 @@ function PinnedHeader({
   count,
   onToggle,
   onMenu,
+  touch,
   theme,
   fontSize,
   lineHeight,
@@ -507,21 +445,22 @@ function PinnedHeader({
   count: number;
   onToggle(): void;
   onMenu(): void;
+  /** Touch layout: no hover, so the count and ⋮ always show. */
+  touch: boolean;
   theme: PluginSidebarViewProps["theme"];
   fontSize: number;
   lineHeight: number;
 }) {
   const t = useT();
-  const [hovered, setHovered] = useState(false);
-  const [buttonHovered, setButtonHovered] = useState(false);
-  const showActions = SHOW_ACTIONS_ALWAYS || hovered || buttonHovered;
+  const reveal = useHoverReveal();
+  const contextMenuRef = useContextMenu(onMenu);
   return (
     <Pressable
+      ref={contextMenuRef}
       accessibilityRole="button"
       accessibilityLabel={t(collapsed ? "a11y.expandPinned" : "a11y.collapsePinned")}
       accessibilityState={{ expanded: !collapsed }}
-      onHoverIn={() => setHovered(true)}
-      onHoverOut={() => setHovered(false)}
+      {...(touch ? null : reveal.handlers("heading"))}
       onPress={onToggle}
       style={{
         flexDirection: "row",
@@ -533,6 +472,8 @@ function PinnedHeader({
         paddingBottom: 4,
       }}
     >
+      {/* Over the line and 4px around it, not the extra space above. */}
+      <HoverFill visible={reveal.revealed} top={4} theme={theme} />
       <Icon name={collapsed ? "ChevronRight" : "ChevronDown"} color={theme.colors.foregroundMuted} size={fontSize} />
       <HeadingMark appearance={appearance} theme={theme} fontSize={fontSize} />
       <Text
@@ -548,14 +489,11 @@ function PinnedHeader({
       >
         {t("pinned.title")}
       </Text>
-      {/* Same column as group counts: centered under the new group button. */}
-      <CountColumn count={count} theme={theme} marginRight={2 - HEADING_GAP} />
-      <HeadingButton
-        icon="Ellipsis"
-        label={t("pinned.edit")}
-        visible={showActions}
-        onPress={onMenu}
-        onHoverChange={setButtonHovered}
+      <HeadingTrailing
+        count={count}
+        actions={[{ id: "menu", icon: "EllipsisVertical", label: t("pinned.edit"), onPress: onMenu }]}
+        touch={touch}
+        reveal={reveal}
         theme={theme}
       />
     </Pressable>
@@ -569,6 +507,7 @@ function SectionHeader({
   collapsed,
   count,
   onToggle,
+  touch,
   theme,
   fontSize,
   lineHeight,
@@ -579,28 +518,35 @@ function SectionHeader({
   collapsed: boolean;
   count: number;
   onToggle(): void;
+  /** Touch layout: no hover highlight, and counts line up with the always-shown counts of other headings. */
+  touch: boolean;
   theme: PluginSidebarViewProps["theme"];
   fontSize: number;
   lineHeight: number;
 }) {
   const t = useT();
+  const reveal = useHoverReveal();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={t(collapsed ? "a11y.expandSection" : "a11y.collapseSection", { name: title })}
       accessibilityState={{ expanded: !collapsed }}
+      {...(touch ? null : reveal.handlers("heading"))}
       onPress={onToggle}
       style={{
         flexDirection: "row",
         alignItems: "center",
         gap: HEADING_GAP,
         paddingLeft: HEADING_INSET,
-        // Leaves the ⋯ column of other headings empty, so counts line up with group and Pinned counts.
-        paddingRight: 8 + HEADING_BUTTON + 2,
+        // Counts line up with the other headings' counts: in their ⋮ column on pointer layouts (where the
+        // count shows until hover), before it on touch (where the ⋮ always shows).
+        paddingRight: touch ? 8 + HEADING_BUTTON + 2 : 8,
         paddingTop: 8,
         paddingBottom: 4,
       }}
     >
+      {/* Over the line and 4px around it, not the extra space above. */}
+      <HoverFill visible={reveal.revealed} top={4} theme={theme} />
       <Icon name={collapsed ? "ChevronRight" : "ChevronDown"} color={theme.colors.foregroundMuted} size={fontSize} />
       {indicator ? (
         <View style={{ width: fontSize, alignItems: "center" }}>
@@ -664,8 +610,13 @@ function FilterEmptyState({ onClear, theme }: { onClear(): void; theme: PluginSi
   );
 }
 
-export function SidebarPlusView({ active, navigation, theme }: PluginSidebarViewProps) {
+export function SidebarPlusView({ active, navigation, theme, layout }: PluginSidebarViewProps) {
   const t = useT();
+  /**
+   * No hover to reveal row and heading actions: native, or a compact (phone-sized) web layout. Their
+   * buttons then always show, as before, and right-click menus do not apply.
+   */
+  const touch = Platform.OS !== "web" || layout.compact;
   const { state, filters: storedFilters, clearFilters } = useDisplaySettings();
   const settings = state.status === "ready" ? state.values : DEFAULT_SETTINGS;
   const { groups: groupsDoc, moveProject, reorderGroup, setProjectOrder: setProjectsOrder } = useGroups();
@@ -691,7 +642,12 @@ export function SidebarPlusView({ active, navigation, theme }: PluginSidebarView
   const [archivingMany, setArchivingMany] = useState<ProjectTarget | null>(null);
   const [projectMenu, setProjectMenu] = useState<ProjectMenuTarget | null>(null);
   const [groupMenuId, setGroupMenuId] = useState<string | null>(null);
-  const [menuFor, setMenuFor] = useState<WorkspaceRef | null>(null);
+  /** The workspace whose ⋮ actions modal is open, and the page it opened on. */
+  const [menuFor, setMenuFor] = useState<{ reference: WorkspaceRef; page: WorkspaceActionsPage } | null>(null);
+  const openWorkspaceMenu = useCallback(
+    (reference: WorkspaceRef, page: WorkspaceActionsPage = "menu") => setMenuFor({ reference, page }),
+    [],
+  );
   /** The heading whose Sidebar+ icon and color are being edited, or null when the editor is closed. */
   const [editingAppearance, setEditingAppearance] = useState<{ kind: "project"; project: ProjectTarget } | { kind: "pinned" } | null>(null);
   const {
@@ -1176,6 +1132,7 @@ export function SidebarPlusView({ active, navigation, theme }: PluginSidebarView
         onNewWorkspace={projectRef ? () => navigation.openProject(projectRef) : null}
         onMenu={() => setProjectMenu({ key, title, ref: projectRef })}
         pressProps={pressProps}
+        touch={touch}
         theme={theme}
         fontSize={metrics.primaryFontSize}
         lineHeight={metrics.primaryLineHeight}
@@ -1197,7 +1154,8 @@ export function SidebarPlusView({ active, navigation, theme }: PluginSidebarView
               theme={theme}
               settings={settings}
               pressProps={rowDrag ? pressProps : undefined}
-              onMenu={setMenuFor}
+              touch={touch}
+              onMenu={openWorkspaceMenu}
             />
           );
           const tracked = {
@@ -1301,6 +1259,7 @@ export function SidebarPlusView({ active, navigation, theme }: PluginSidebarView
             onToggle={() => void toggle("groups", subgroup.id)}
             onMenu={() => setGroupMenuId(subgroup.id)}
             pressProps={pressProps}
+            touch={touch}
             theme={theme}
             fontSize={metrics.primaryFontSize}
             lineHeight={metrics.primaryLineHeight}
@@ -1346,6 +1305,7 @@ export function SidebarPlusView({ active, navigation, theme }: PluginSidebarView
             onToggle={() => void toggle("groups", group.id)}
             onMenu={() => setGroupMenuId(group.id)}
             pressProps={pressProps}
+            touch={touch}
             theme={theme}
             fontSize={metrics.primaryFontSize}
             lineHeight={metrics.primaryLineHeight}
@@ -1446,6 +1406,7 @@ export function SidebarPlusView({ active, navigation, theme }: PluginSidebarView
                     count={pinned.length}
                     onToggle={() => void togglePinned()}
                     onMenu={() => setEditingAppearance({ kind: "pinned" })}
+                    touch={touch}
                     theme={theme}
                     fontSize={metrics.primaryFontSize}
                     lineHeight={metrics.primaryLineHeight}
@@ -1476,7 +1437,8 @@ export function SidebarPlusView({ active, navigation, theme }: PluginSidebarView
                                   // Lines up with the chevrons of projects nested under a group.
                                   indent={HEADING_INSET + nestIndent}
                                   pressProps={pressProps}
-                                  onMenu={setMenuFor}
+                                  touch={touch}
+                                  onMenu={openWorkspaceMenu}
                                 />,
                                 reference.key,
                                 {
@@ -1506,6 +1468,7 @@ export function SidebarPlusView({ active, navigation, theme }: PluginSidebarView
                       collapsed={collapsed}
                       count={section.items.length}
                       onToggle={() => void toggle("sections", section.key)}
+                      touch={touch}
                       theme={theme}
                       fontSize={metrics.primaryFontSize}
                       lineHeight={metrics.primaryLineHeight}
@@ -1522,7 +1485,8 @@ export function SidebarPlusView({ active, navigation, theme }: PluginSidebarView
                             navigation={navigation}
                             theme={theme}
                             settings={settings}
-                            onMenu={setMenuFor}
+                            touch={touch}
+                            onMenu={openWorkspaceMenu}
                           />,
                           reference.key,
                           {
@@ -1709,7 +1673,12 @@ export function SidebarPlusView({ active, navigation, theme }: PluginSidebarView
           onClose={() => setEditingAppearance(null)}
           theme={theme}
         />
-        <WorkspaceActionsModal reference={menuFor} onClose={() => setMenuFor(null)} theme={theme} />
+        <WorkspaceActionsModal
+          reference={menuFor?.reference ?? null}
+          initialPage={menuFor?.page}
+          onClose={() => setMenuFor(null)}
+          theme={theme}
+        />
       </View>
     </WorkspaceDescriptorFeed>
   );

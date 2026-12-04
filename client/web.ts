@@ -1,10 +1,19 @@
 import type { PluginTheme } from "@getpaseo/plugin";
-import { type RefObject, useEffect, useState } from "react";
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { Linking, Platform, type View, type ViewStyle } from "react-native";
 
 // This plugin typechecks without the DOM library. Declare only what this module uses.
 interface DomElement {
   parentElement: DomElement | null;
+}
+interface ListenerTarget {
+  addEventListener(type: "contextmenu", listener: (event: DomEvent) => void): void;
+  removeEventListener(type: "contextmenu", listener: (event: DomEvent) => void): void;
+}
+const isListenerTarget = (value: unknown): value is ListenerTarget =>
+  typeof value === "object" && value !== null && typeof (value as ListenerTarget).addEventListener === "function";
+interface MatchableElement {
+  matches(selector: string): boolean;
 }
 declare const window: {
   open(url: string, target: string, features: string): unknown;
@@ -34,6 +43,47 @@ export function useEscapeKey(active: boolean, onEscape: () => void): void {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [active, onEscape]);
+}
+
+/**
+ * Web: right-clicking the element behind the returned callback ref runs `onOpen` (the item's ⋮ menu) instead
+ * of the browser's context menu. React Native has no `onContextMenu` prop, so this listens on the DOM node
+ * react-native-web renders for the ref'd view (a `View` or `Pressable`). Native: a no-op ref; touch opens
+ * menus by long-press or the ⋮ button. `onOpen` may change every render; the listener stays attached.
+ */
+export function useContextMenu(onOpen: (() => void) | null): (node: View | null) => void {
+  const latest = useRef(onOpen);
+  latest.current = onOpen;
+  const attached = useRef<ListenerTarget | null>(null);
+  const listener = useRef((event: DomEvent) => {
+    if (!latest.current) return;
+    event.preventDefault();
+    // A nested item (a row's PR badge) and its row would both open a menu.
+    event.stopPropagation();
+    latest.current();
+  });
+  return useCallback((node: View | null) => {
+    if (!IS_WEB) return;
+    attached.current?.removeEventListener("contextmenu", listener.current);
+    attached.current = isListenerTarget(node) ? node : null;
+    attached.current?.addEventListener("contextmenu", listener.current);
+  }, []);
+}
+
+/**
+ * Web: whether a focus event comes from keyboard navigation (CSS `:focus-visible`) rather than a click, so
+ * hover-only actions show for keyboard users without sticking around after a mouse click. Native: false.
+ */
+export function isFocusVisible(event: unknown): boolean {
+  if (!IS_WEB || typeof event !== "object" || event === null) return false;
+  const target = (event as { target?: unknown }).target;
+  if (typeof target !== "object" || target === null || typeof (target as MatchableElement).matches !== "function") return false;
+  try {
+    return (target as MatchableElement).matches(":focus-visible");
+  } catch {
+    // Browsers without :focus-visible: treat focus as keyboard focus.
+    return true;
+  }
 }
 
 export async function openExternal(url: string): Promise<void> {

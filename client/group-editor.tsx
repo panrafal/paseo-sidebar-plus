@@ -1,15 +1,17 @@
 import type { PluginTheme, WorkspaceIndicator } from "@getpaseo/plugin";
 import { Icon, Modal, TextInput } from "@getpaseo/plugin/client/ui";
 import { useEffect, useState } from "react";
-import { Platform, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import type { HostColor } from "../shared/display-settings";
 import type { Appearance } from "../shared/appearance";
 import { GROUP_COLORS, type Group, type GroupColor, type GroupIcon } from "../shared/groups";
 import { type GroupDraft, useGroups } from "./groups";
-import { CountColumn } from "./count-chip";
+import { HeadingTrailing } from "./heading-actions";
+import { HoverFill, useHoverReveal } from "./hover-reveal";
 import { LIST_INSET } from "../shared/display-settings";
 import { UrgentDot } from "./urgent-status";
 import { useT } from "./i18n";
+import { useContextMenu } from "./web";
 
 /**
  * Display colors for named group colors, matching the Tailwind-named palette Paseo uses for labels.
@@ -303,7 +305,7 @@ export function AppearanceFields({
 }
 
 /**
- * Create or edit a group: name, color, and a Lucide icon or emoji. Delete lives in the group ⋯ menu.
+ * Create or edit a group: name, color, and a Lucide icon or emoji. Delete lives in the group ⋮ menu.
  * `group` null with `open` true creates a new group.
  */
 export function GroupEditorModal({
@@ -526,12 +528,10 @@ export function headingNameColor(appearance: Appearance, theme: PluginTheme, fal
   return appearance.color ? groupColorValue(appearance.color, theme) : fallback;
 }
 
-/** Heading + and ⋯ buttons always show, on every platform. */
-const SHOW_ACTIONS_ALWAYS = true;
-
 /**
- * A group's section heading: collapse chevron, icon, name, project count, and a ⋯ menu button
- * (always shown). Press toggles collapse.
+ * A group's section heading: collapse chevron, icon, name, project count, and a ⋮ menu button. On pointer
+ * layouts the heading highlights on hover and the ⋮ replaces the count (see `HeadingTrailing`); on touch both
+ * always show. Press toggles collapse; right-click (web) opens the menu.
  */
 export function GroupHeader({
   group,
@@ -542,6 +542,7 @@ export function GroupHeader({
   status = null,
   tight = false,
   pressProps,
+  touch,
   theme,
   fontSize,
   lineHeight,
@@ -557,23 +558,23 @@ export function GroupHeader({
   onMenu(): void;
   /** Long-press handling for the heading (drag arming on touch). */
   pressProps?: { onLongPress?(): void; onPressOut?(): void; delayLongPress?: number };
+  /** Touch layout: no hover, so the count and ⋮ always show. */
+  touch: boolean;
   theme: PluginTheme;
   fontSize: number;
   lineHeight: number;
 }) {
   const t = useT();
-  const [hovered, setHovered] = useState(false);
-  // On web, hovering the nested button fires the heading's hover-out, so the button tracks its own hover too.
-  const [buttonHovered, setButtonHovered] = useState(false);
+  const reveal = useHoverReveal();
+  const contextMenuRef = useContextMenu(onMenu);
   const color = groupColorValue(group.color, theme);
-  const showActions = SHOW_ACTIONS_ALWAYS || hovered || buttonHovered;
   return (
     <Pressable
+      ref={contextMenuRef}
       accessibilityRole="button"
       accessibilityLabel={t(collapsed ? "a11y.expandGroup" : "a11y.collapseGroup", { name: group.name })}
       accessibilityState={{ expanded: !collapsed }}
-      onHoverIn={() => setHovered(true)}
-      onHoverOut={() => setHovered(false)}
+      {...(touch ? null : reveal.handlers("heading"))}
       onPress={onToggle}
       {...pressProps}
       style={{
@@ -586,6 +587,8 @@ export function GroupHeader({
         paddingBottom: 4,
       }}
     >
+      {/* Over the line and 4px around it, not the extra space above. */}
+      <HoverFill visible={reveal.revealed} top={(tight ? 4 : 16) - 4} theme={theme} />
       <Icon name={collapsed ? "ChevronRight" : "ChevronDown"} color={theme.colors.foregroundMuted} size={fontSize} />
       {group.icon ? (
         <GroupIconView icon={group.icon} color={color} size={fontSize + 1} />
@@ -607,28 +610,13 @@ export function GroupHeader({
         {group.name}
       </Text>
       {collapsed ? <UrgentDot indicator={status} theme={theme} /> : null}
-      {/* 2px before ⋯, as between the view header buttons: the count centers under the new group button. */}
-      <CountColumn count={count} theme={theme} marginRight={2 - 6} />
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t("a11y.groupActions", { name: group.name })}
-        onHoverIn={() => setButtonHovered(true)}
-        onHoverOut={() => setButtonHovered(false)}
-        onPress={onMenu}
-        style={({ pressed }) => ({
-          // Same size and right edge as the view header buttons, so the ⋯ lines up under them.
-          width: 28,
-          height: 28,
-          marginVertical: -3,
-          borderRadius: 6,
-          alignItems: "center",
-          justifyContent: "center",
-          opacity: showActions ? 1 : 0,
-          backgroundColor: pressed || buttonHovered ? theme.colors.surface2 : "transparent",
-        })}
-      >
-        <Icon name="Ellipsis" color={theme.colors.foregroundMuted} size={14} />
-      </Pressable>
+      <HeadingTrailing
+        count={count}
+        actions={[{ id: "menu", icon: "EllipsisVertical", label: t("a11y.groupActions", { name: group.name }), onPress: onMenu }]}
+        touch={touch}
+        reveal={reveal}
+        theme={theme}
+      />
     </Pressable>
   );
 }

@@ -97,6 +97,7 @@
     "openWorkspace": "打开工作区 {{name}}",
     "archivingWorkspace": "正在归档工作区 {{name}}",
     "workspaceActions": "工作区 {{name}} 操作",
+    "archiveWorkspace": "归档工作区 {{name}}",
     "expandGroup": "展开分组 {{name}}",
     "collapseGroup": "折叠分组 {{name}}",
     "groupActions": "分组 {{name}} 操作",

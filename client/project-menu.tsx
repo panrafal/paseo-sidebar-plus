@@ -53,7 +53,7 @@ function ProjectItems({
 }
 
 /**
- * A project's ⋯ actions: new workspace, copy path, edit (Sidebar+ icon and color), move to group, archive workspaces (bulk sheet). Project settings, open in new
+ * A project's ⋮ actions: new workspace, copy path, edit (Sidebar+ icon and color), move to group, archive workspaces (bulk sheet). Project settings, open in new
  * window, open in file manager, and remove project are not available to plugins in SDK 0.17.3.
  */
 export function ProjectMenuModal({

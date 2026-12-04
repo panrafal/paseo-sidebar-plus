@@ -12,7 +12,7 @@ import { MenuItem } from "./workspace-actions";
 type Page = "menu" | "delete";
 
 /**
- * A group's ⋯ actions. Top-level group: edit, new subgroup, collapse or expand all its projects
+ * A group's ⋮ actions. Top-level group: edit, new subgroup, collapse or expand all its projects
  * (device-scoped, subgroups included), and delete with a confirm page. Subgroup: edit, move to group,
  * and delete with a confirm page. `projectKeys` are the group's projects as shown in the view.
  */
