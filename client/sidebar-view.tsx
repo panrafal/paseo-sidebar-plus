@@ -54,7 +54,7 @@ import { WorkspaceActionsModal } from "./workspace-actions";
 import { WorkspaceDescriptorFeed } from "./workspace-descriptors";
 import { WorkspaceRow } from "./workspace-row";
 import { SearchBox } from "./search-box";
-import { type JumpTracker, JumpPills, useJumpToRow } from "./jump-to-active";
+import { type JumpTracker, JumpPills, jumpPillsClearance, useJumpToRow } from "./jump-to-active";
 import { useSectionReveal } from "./reveal";
 import { useWorkspaceActivity } from "./workspace-activity";
 import { useMinuteNow } from "./snapshot-fields";
@@ -1394,6 +1394,9 @@ export function SidebarPlusView({ active, navigation, theme }: PluginSidebarView
           <ScrollView
             ref={drag.scrollRef}
             style={{ flex: 1 }}
+            // Always there, pills shown or not, so the list does not jump when they appear. Padding sits
+            // after the last row, so rows keep their content offsets (drag geometry and jump measurement).
+            contentContainerStyle={{ paddingBottom: jumpPillsClearance(metrics.secondaryLineHeight) }}
             scrollEnabled={!drag.locked}
             scrollEventThrottle={16}
             onScroll={(event) => {

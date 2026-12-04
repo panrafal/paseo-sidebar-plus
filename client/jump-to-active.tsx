@@ -105,6 +105,20 @@ export interface JumpAction {
   onPress(): void;
 }
 
+/** Gap between the pills and the bottom of the view. */
+const PILLS_BOTTOM = 8;
+const PILL_PADDING_VERTICAL = 4;
+const PILL_BORDER = 1;
+
+/**
+ * Bottom padding the list keeps under its last row, so that row scrolls fully clear of the pills
+ * floating over the bottom of the view: the pill height at the line's text size, its gap to the
+ * bottom, and as much again above it.
+ */
+export function jumpPillsClearance(lineHeight: number): number {
+  return PILLS_BOTTOM * 2 + lineHeight + (PILL_PADDING_VERTICAL + PILL_BORDER) * 2;
+}
+
 function JumpPill({
   action,
   theme,
@@ -130,9 +144,9 @@ function JumpPill({
         alignItems: "center",
         gap: 6,
         paddingHorizontal: 10,
-        paddingVertical: 4,
+        paddingVertical: PILL_PADDING_VERTICAL,
         borderRadius: 999,
-        borderWidth: 1,
+        borderWidth: PILL_BORDER,
         borderColor: pressed || hovered ? theme.colors.foregroundMuted : theme.colors.border,
         backgroundColor: theme.colors.surface2,
       })}
@@ -163,7 +177,7 @@ export function JumpPills({
   return (
     <View
       pointerEvents="box-none"
-      style={{ position: "absolute", left: 0, right: 0, bottom: 8, alignItems: "center", zIndex: 2 }}
+      style={{ position: "absolute", left: 0, right: 0, bottom: PILLS_BOTTOM, alignItems: "center", zIndex: 2 }}
     >
       <View style={{ flexDirection: "row", gap: 8 }}>
         {actions.map((action) => (
