@@ -337,6 +337,8 @@
     "titlePattern": "标题匹配",
     "branchPattern": "分支匹配",
     "patternHint": "正则表达式，不区分大小写。留空则匹配任何内容。",
-    "invalidPattern": "不是有效的正则表达式：{{message}}"
+    "invalidPattern": "不是有效的正则表达式：{{message}}",
+    "groupByHint": "包含两个或更多工作区的子组会有标题；只有一个工作区时，子组名称显示在其标题前。没有拉取请求的工作区仍为普通行。",
+    "groupByNameHint": "以标题模式的第一个捕获组命名，否则用分支模式的，再否则用完整标题。"
   }
 }

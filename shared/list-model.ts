@@ -1,5 +1,13 @@
 import type { WorkspaceIndicator } from "@getpaseo/plugin";
-import { type CompiledInclude, compileInclude, matchesInclude } from "./auto-include";
+import {
+  type Bucket,
+  type CompiledInclude,
+  type PullRequestIdentity,
+  bucketOf,
+  bucketPrefix,
+  compileInclude,
+  matchesInclude,
+} from "./auto-include";
 import type { CollapseKind, CollapseTargets } from "./collapse";
 import type { Grouping, SortOrder } from "./display-settings";
 import { type Filters, hasActiveFilters, labelKey, matchesFilters, matchesSearch } from "./filters";
@@ -23,8 +31,8 @@ import { type WorkspaceActivity, capSectionItems } from "./section-cap";
  * Conventions:
  * - A **container** holds workspace rows: the Pinned section, a project, a group's (or subgroup's) own rows, or a
  *   status/label section, or the workspaces a group includes automatically. Its id (`ContainerId`) is `pinned`,
- *   `project:<project node key>`, `group:<group id>`, `group:<group id>:auto` or `section:<section key>`. A project
- *   node key is
+ *   `project:<project node key>`, `group:<group id>`, `group:<group id>:auto`, `group:<group id>:vg:<bucket key>` (a
+ *   virtual group: a sub-group of the included workspaces) or `section:<section key>`. A project node key is
  *   the `ProjectRef.key` in project grouping and `name:<name>` in project-name grouping (see
  *   `shared/project-identity.ts`). Each container has
  *   its own cap ("Show more", revealed by container id), manual order key (`orderKey`, a key of the
@@ -63,8 +71,23 @@ export const projectContainerId = (projectKey: string): ContainerId => `project:
 export const sectionContainerId = (sectionKey: string): ContainerId => `section:${sectionKey}`;
 /** A group's own rows (workspaces placed in it directly). Also their workspace-order key. */
 export const groupContainerId = (groupId: string): ContainerId => `group:${groupId}`;
-/** The workspaces a group includes automatically (`Group.include`). Also their workspace-order key. */
+/**
+ * The workspaces a group includes automatically (`Group.include`), outside virtual groups. Also their
+ * workspace-order key; its stored order lists workspace keys and virtual group tokens (`vg:<bucket key>`).
+ */
 export const autoContainerId = (groupId: string): ContainerId => `group:${groupId}:auto`;
+/** A virtual group's rows (its workspace-order key too). */
+export const virtualGroupContainerId = (groupId: string, bucketKey: string): ContainerId => `group:${groupId}:vg:${bucketKey}`;
+/** A virtual group's collapse id, in the `sections` collapse kind. */
+export const virtualGroupCollapseId = (groupId: string, bucketKey: string): string => `vg:${groupId}:${bucketKey}`;
+const virtualGroupToken = (bucketKey: string) => `vg:${bucketKey}`;
+/** The container of a virtual group collapse id (see `virtualGroupCollapseId`); null for other section ids. */
+export function virtualGroupContainerOf(collapseId: string): ContainerId | null {
+  if (!collapseId.startsWith("vg:")) return null;
+  const rest = collapseId.slice(3);
+  const split = rest.indexOf(":");
+  return split > 0 ? virtualGroupContainerId(rest.slice(0, split), rest.slice(split + 1)) : null;
+}
 export const rowIdOf = (containerId: ContainerId, workspaceKey: string): string => `${containerId}|${workspaceKey}`;
 
 /**
@@ -92,6 +115,11 @@ export interface RowNode {
   readonly guides: readonly boolean[];
   /** Most urgent status among its descendants (null when none is more than done). */
   readonly childUrgent: WorkspaceIndicator | null;
+  /**
+   * Shown before the title: the name of the bucket a lone included workspace falls into (`#1961`, see
+   * `BUCKET_PREFIX_SEPARATOR`); null for most rows.
+   */
+  readonly titlePrefix: string | null;
 }
 
 /** The workspace rows of one container. */
@@ -168,10 +196,36 @@ export interface GroupNode {
   readonly urgent: WorkspaceIndicator | null;
 }
 
-export interface AutoNode {
-  /** Container `group:<group id>:auto`. */
+/**
+ * A sub-group of a group's included workspaces ("Group by" pull request, PR stack or name): a bucket with two
+ * or more workspaces. Lone workspaces of a bucket are plain rows named with the bucket (`RowNode.titlePrefix`).
+ */
+export interface VirtualGroupNode {
+  /** The bucket key (see `Bucket`). */
+  readonly key: string;
+  /** Its entry in the group's stored order: `vg:<bucket key>`. */
+  readonly token: string;
+  readonly name: string;
+  /** In the `sections` collapse kind: `vg:<group id>:<bucket key>`. */
+  readonly collapseId: string;
+  readonly collapsed: boolean;
+  /** Container `group:<group id>:vg:<bucket key>`. */
   readonly rows: RowContainer;
-  /** Every workspace it lists (filters applied, before caps). */
+  readonly urgent: WorkspaceIndicator | null;
+}
+
+/** One entry of a group's included workspaces, in display order. */
+export type AutoEntry =
+  | { readonly kind: "row"; readonly row: RowNode }
+  | { readonly kind: "virtualGroup"; readonly group: VirtualGroupNode };
+
+export interface AutoNode {
+  /** Container `group:<group id>:auto`: the workspaces outside virtual groups. */
+  readonly rows: RowContainer;
+  readonly virtualGroups: readonly VirtualGroupNode[];
+  /** Plain rows (the cap applied) and virtual groups, interleaved in display order. */
+  readonly entries: readonly AutoEntry[];
+  /** Every workspace it lists (filters applied, before caps), virtual groups' included. */
   readonly keys: readonly string[];
 }
 
@@ -238,9 +292,12 @@ export interface ListModel {
   placementOf(key: string | null): Placement | null;
   /**
    * Full order of a container's workspaces before filters and caps, the stored manual order applied, so a
-   * drag made while filtered keeps the hidden workspaces' places.
+   * drag made while filtered keeps the hidden workspaces' places. A group's included workspaces: workspace keys
+   * and virtual group tokens.
    */
   fullOrderOf(containerId: ContainerId): readonly string[];
+  /** The order a drag reorders: a container's top-level rows as shown, or a group's included entries' keys and tokens. */
+  visibleOrderOf(containerId: ContainerId): readonly string[];
   /**
    * Full project order before filters, as node keys of the grouping: the mode's stored keys (offline projects'
    * kept), then the others in their current order. Store reorders with `nextProjectOrder`.
@@ -282,6 +339,8 @@ export interface ListModelInput {
   readonly activeKey: string | null;
   /** "Show child workspaces": children render beneath their parent. */
   readonly showChildren: boolean;
+  /** Pull request identity per workspace key, for groups that sub-group their included workspaces by PR or stack. */
+  readonly pullRequests: ReadonlyMap<string, PullRequestIdentity>;
 }
 
 const labelOf = (record: WorkspaceRecord) => record.title ?? record.name;
@@ -448,6 +507,9 @@ export function buildListModel(input: ListModelInput): ListModel {
   }
   const alwaysVisible = new Set(input.activeKey ? [input.activeKey] : []);
   const fullOrders = new Map<ContainerId, readonly string[]>();
+  const visibleOrders = new Map<ContainerId, readonly string[]>();
+  /** Virtual groups shown, for the header's collapse-all button. */
+  const virtualGroupIds: string[] = [];
   const containers = new Map<ContainerId, RowContainer>();
 
   const parentKeys = new Map<string, string>();
@@ -471,6 +533,7 @@ export function buildListModel(input: ListModelInput): ListModel {
     orderKey: string | null,
     reorderable: boolean,
     capped: boolean,
+    prefixes?: ReadonlyMap<string, string>,
   ): RowContainer => {
     const inContainer = new Set(keys);
     const directParent = (key: string): string | null => {
@@ -547,6 +610,7 @@ export function buildListModel(input: ListModelInput): ListModel {
         last,
         guides,
         childUrgent: kids.length > 0 ? mostUrgent((families.get(key) ?? family(key)).slice(1), indicators) : null,
+        titlePrefix: depth === 0 ? (prefixes?.get(key) ?? null) : null,
       };
     };
     const rows: RowContainer = {
@@ -713,8 +777,87 @@ export function buildListModel(input: ListModelInput): ListModel {
       const stored = manual ? input.workspaceOrders[autoContainerId(groupId)] : undefined;
       return stored ? [...applyStoredOrder(keys, stored, (key) => key)] : keys;
     };
-    for (const [groupId, rule] of rules)
-      fullOrders.set(autoContainerId(groupId), includedKeys(groupId, rule, sortedListed, new Set(fullGroupRows.get(groupId))));
+    const recordOf = new Map(listed.map((record) => [record.key, record]));
+    /**
+     * A group's included workspaces (`keys`, in order) laid out under its "Group by": the top-level ones (a child
+     * whose parent is included follows it) fall into buckets; buckets of two or more become virtual groups, lone
+     * ones plain rows named with their bucket (`prefixes`). `tokens` interleave plain rows and virtual groups by
+     * their first member (the display sort), then the stored order; `plain` holds the plain rows' families.
+     */
+    const layoutAuto = (group: Group, rule: CompiledInclude, keys: readonly string[]) => {
+      const groupBy = group.include.groupBy;
+      if (groupBy === "none")
+        return { tokens: keys, plain: keys, buckets: [] as { bucket: Bucket; keys: readonly string[] }[], prefixes: new Map<string, string>() };
+      const included = new Set(keys);
+      /** The top-level included ancestor a workspace follows (itself when its parent is not included). */
+      const rootOf = (key: string): string => {
+        let current = key;
+        const seen = new Set([key]);
+        while (input.showChildren) {
+          const parent = parentKeys.get(current);
+          if (!parent || !included.has(parent) || seen.has(parent)) break;
+          seen.add(parent);
+          current = parent;
+        }
+        return current;
+      };
+      const roots = new Map(keys.map((key) => [key, rootOf(key)]));
+      const bucketOfRoot = new Map<string, Bucket>();
+      const bucketSize = new Map<string, number>();
+      for (const key of keys) {
+        const record = recordOf.get(key);
+        if (roots.get(key) !== key || !record) continue;
+        const bucket = bucketOf(record, rule, groupBy, input.pullRequests.get(key));
+        if (!bucket) continue;
+        bucketOfRoot.set(key, bucket);
+        bucketSize.set(bucket.key, (bucketSize.get(bucket.key) ?? 0) + 1);
+      }
+      /** The virtual group a workspace shows in (its root's bucket, when that holds two or more); null otherwise. */
+      const grouped = (key: string): Bucket | null => {
+        const bucket = bucketOfRoot.get(roots.get(key) ?? key);
+        return bucket && (bucketSize.get(bucket.key) ?? 0) >= 2 ? bucket : null;
+      };
+      const firstTokens: string[] = [];
+      const seenTokens = new Set<string>();
+      const bucketByToken = new Map<string, Bucket>();
+      for (const key of keys) {
+        if (roots.get(key) !== key) continue;
+        const bucket = grouped(key);
+        const token = bucket ? virtualGroupToken(bucket.key) : key;
+        if (bucket) bucketByToken.set(token, bucket);
+        if (!seenTokens.has(token)) {
+          seenTokens.add(token);
+          firstTokens.push(token);
+        }
+      }
+      const stored = manual ? input.workspaceOrders[autoContainerId(group.id)] : undefined;
+      const tokens = stored ? applyStoredOrder(firstTokens, stored, (token) => token) : firstTokens;
+      const plainRoots = tokens.filter((token) => !bucketByToken.has(token));
+      const plainRootSet = new Set(plainRoots);
+      const plain = [...plainRoots, ...keys.filter((key) => roots.get(key) !== key && plainRootSet.has(roots.get(key) ?? key))];
+      const buckets = tokens.flatMap((token) => {
+        const bucket = bucketByToken.get(token);
+        if (!bucket) return [];
+        const members = keys.filter((key) => grouped(key)?.key === bucket.key);
+        const order = manual ? input.workspaceOrders[virtualGroupContainerId(group.id, bucket.key)] : undefined;
+        return [{ bucket, keys: order ? applyStoredOrder(members, order, (key) => key) : members }];
+      });
+      const prefixes = new Map<string, string>();
+      for (const root of plainRoots) {
+        const bucket = bucketOfRoot.get(root);
+        const record = recordOf.get(root);
+        const prefix = bucket && record ? bucketPrefix(bucket, record) : null;
+        if (prefix) prefixes.set(root, prefix);
+      }
+      return { tokens, plain, buckets, prefixes };
+    };
+    for (const group of doc.groups) {
+      const rule = rules.get(group.id);
+      if (!rule) continue;
+      const layout = layoutAuto(group, rule, includedKeys(group.id, rule, sortedListed, new Set(fullGroupRows.get(group.id))));
+      fullOrders.set(autoContainerId(group.id), layout.tokens);
+      for (const { bucket, keys } of layout.buckets) fullOrders.set(virtualGroupContainerId(group.id, bucket.key), keys);
+    }
     const orderIndex = new Map(doc.projectOrder.map((key, index) => [key, index]));
     /** Node keys in the stored project order (own entry, else fallbacks); unlisted ones last, stable. */
     const byProjectOrder = (keys: readonly string[]) => {
@@ -773,8 +916,36 @@ export function buildListModel(input: ListModelInput): ListModel {
       let auto: AutoNode | null = null;
       if (rule) {
         const autoId = autoContainerId(group.id);
-        const autoRows = container(autoId, includedKeys(group.id, rule, sortedShown, new Set(rows.keys)), autoId, manual, true);
-        auto = { rows: autoRows, keys: autoRows.keys };
+        const layout = layoutAuto(group, rule, includedKeys(group.id, rule, sortedShown, new Set(rows.keys)));
+        const plainRows = container(autoId, layout.plain, autoId, manual, true, layout.prefixes);
+        const virtualGroups = layout.buckets.map(({ bucket, keys: members }): VirtualGroupNode => {
+          const vgId = virtualGroupContainerId(group.id, bucket.key);
+          const collapseId = virtualGroupCollapseId(group.id, bucket.key);
+          return {
+            key: bucket.key,
+            token: virtualGroupToken(bucket.key),
+            name: bucket.name,
+            collapseId,
+            collapsed: isCollapsed("sections", collapseId),
+            rows: container(vgId, members, vgId, manual, true),
+            urgent: mostUrgent(members, indicators),
+          };
+        });
+        const rowOf = new Map(plainRows.rows.map((row) => [row.key, row]));
+        const groupOfToken = new Map(virtualGroups.map((node) => [node.token, node]));
+        const entries = layout.tokens.flatMap((token): AutoEntry[] => {
+          const node = groupOfToken.get(token);
+          if (node) return [{ kind: "virtualGroup", group: node }];
+          const row = rowOf.get(token);
+          return row ? [{ kind: "row", row }] : [];
+        });
+        visibleOrders.set(autoId, entries.map((entry) => (entry.kind === "row" ? entry.row.key : entry.group.token)));
+        auto = {
+          rows: plainRows,
+          virtualGroups,
+          entries,
+          keys: [...plainRows.keys, ...virtualGroups.flatMap((node) => node.rows.keys)],
+        };
       }
       const keys = [
         ...rows.keys,
@@ -894,7 +1065,13 @@ export function buildListModel(input: ListModelInput): ListModel {
   const placeProject = (project: ProjectNode, groupIds: string[]) =>
     place(project.rows, { groups: groupIds, projects: [project.key] });
   const placeAuto = (node: GroupNode, groupIds: string[]) => {
-    if (node.auto) place(node.auto.rows, { groups: groupIds });
+    if (!node.auto) return;
+    for (const entry of node.auto.entries)
+      if (entry.kind === "virtualGroup") {
+        place(entry.group.rows, { groups: groupIds, sections: [entry.group.collapseId] });
+        virtualGroupIds.push(entry.group.collapseId);
+      }
+    place(node.auto.rows, { groups: groupIds });
   };
   for (const group of topGroups) {
     place(group.rows, { groups: [group.group.id] });
@@ -920,7 +1097,8 @@ export function buildListModel(input: ListModelInput): ListModel {
           // Subgroups too: expanding a group must not leave a folded subgroup inside it.
           groups: topGroups.flatMap((group) => [group.group.id, ...group.subgroups.map((subgroup) => subgroup.group.id)]),
           projects: [...projects.keys()],
-          sections: [],
+          // Virtual groups fold in the sections kind.
+          sections: virtualGroupIds,
           pinned: pinnedShowing,
         }
       : // Sections own their rows here, so a bulk action leaves the projects' own fold state alone.
@@ -957,6 +1135,7 @@ export function buildListModel(input: ListModelInput): ListModel {
     latestKey: latest?.key ?? null,
     placementOf: (key) => (key ? (placements.get(key) ?? null) : null),
     fullOrderOf: (id) => fullOrders.get(id) ?? [],
+    visibleOrderOf: (id) => visibleOrders.get(id) ?? (containers.get(id)?.rows ?? []).map((row) => row.key),
     fullProjectOrder,
     projectKeysOf: (groupId) =>
       (groupId === null ? ungrouped : (groupNodes.get(groupId)?.projects ?? [])).map((project) => project.key),

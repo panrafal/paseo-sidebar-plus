@@ -5,6 +5,7 @@ import { Icon, TextInput, useToast } from "@getpaseo/plugin/client/ui";
 import { memo, useCallback, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, Text, type TextStyle, View } from "react-native";
 import { type DensityMetrics, type DisplaySettings, LIST_INSET, ROW_FIELDS, type RowField, densityMetrics, fieldsOnLine } from "../shared/display-settings";
+import { BUCKET_PREFIX_SEPARATOR } from "../shared/auto-include";
 import { CountChip } from "./count-chip";
 import { useDoublePress } from "./double-press";
 import { FieldLine, type RowFieldValues } from "./field-line";
@@ -313,6 +314,7 @@ export const WorkspaceRow = memo(function WorkspaceRow({
   outsideProject = false,
   indent,
   tree,
+  titlePrefix = null,
   pressProps,
   touch,
   onMenu,
@@ -330,6 +332,11 @@ export const WorkspaceRow = memo(function WorkspaceRow({
   indent?: number;
   /** Its place in a tree of child workspaces ("Show child workspaces"): connector lines and the fold chevron. */
   tree?: RowTree;
+  /**
+   * Muted text before the title (the bucket a lone included workspace falls into, see `RowNode.titlePrefix`).
+   * Display only: renaming edits the real title.
+   */
+  titlePrefix?: string | null;
   /** Long-press handling for the row (drag arming on touch). */
   pressProps?: { onLongPress?(): void; onPressOut?(): void; delayLongPress?: number };
   /**
@@ -431,7 +438,9 @@ export const WorkspaceRow = memo(function WorkspaceRow({
     <Pressable
       ref={contextMenuRef}
       accessibilityRole="button"
-      accessibilityLabel={t(archiving ? "a11y.archivingWorkspace" : "a11y.openWorkspace", { name: workspace.label })}
+      accessibilityLabel={t(archiving ? "a11y.archivingWorkspace" : "a11y.openWorkspace", {
+        name: titlePrefix ? `${titlePrefix}${BUCKET_PREFIX_SEPARATOR}${workspace.label}` : workspace.label,
+      })}
       accessibilityState={{ disabled: archiving, busy: archiving }}
       // While renaming, clicks in the field must not open the workspace.
       disabled={archiving || editingTitle}
@@ -488,6 +497,12 @@ export const WorkspaceRow = memo(function WorkspaceRow({
               lineHeight: metrics.primaryLineHeight,
             }}
           >
+            {titlePrefix ? (
+              <Text style={{ color: theme.colors.foregroundMuted }}>
+                {titlePrefix}
+                {BUCKET_PREFIX_SEPARATOR}
+              </Text>
+            ) : null}
             {workspace.label}
           </Text>
         )}

@@ -337,6 +337,8 @@
     "titlePattern": "Le titre correspond à",
     "branchPattern": "La branche correspond à",
     "patternHint": "Expressions régulières, insensibles à la casse. Laissez vide pour tout accepter.",
-    "invalidPattern": "Expression régulière non valide : {{message}}"
+    "invalidPattern": "Expression régulière non valide : {{message}}",
+    "groupByHint": "Les sous-groupes de deux espaces ou plus ont un en-tête ; un espace seul affiche le nom du sous-groupe devant son titre. Les espaces sans pull request restent des lignes simples.",
+    "groupByNameHint": "Nommé par le premier groupe de capture du motif du titre, sinon celui de la branche, sinon le titre exact."
   }
 }

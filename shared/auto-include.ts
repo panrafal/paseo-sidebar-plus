@@ -100,3 +100,75 @@ export function matchesInclude(subject: IncludeSubject, rule: CompiledInclude): 
   if (rule.branch && (subject.branch === null || !rule.branch.test(subject.branch))) return false;
   return true;
 }
+
+/**
+ * A workspace's pull request as bucketing reads it, from the descriptor feed (not the structural records, so
+ * the list re-derives only when these change).
+ */
+export interface PullRequestIdentity {
+  /** The PR's repository-qualified identity (`<repo>#<number>`); null without a numbered PR. */
+  readonly pullRequest: string | null;
+  readonly number: number | null;
+  /** The PR's stack: stable id and PR numbers base first; null when it is not in a stack. */
+  readonly stack: { readonly id: string; readonly members: readonly number[] } | null;
+}
+
+/** One sub-group of a group's included workspaces: a stable key and the name it shows. */
+export interface Bucket {
+  /** Case-insensitive identity, namespaced by mode (`pr:`, `stack:`, `name:`). */
+  readonly key: string;
+  readonly name: string;
+}
+
+/** Separator between a single workspace's bucket name and its title (`#1961 · Title`). */
+export const BUCKET_PREFIX_SEPARATOR = " · ";
+
+/** Stacks longer than this show their first two PRs, an ellipsis, and the last. */
+const STACK_NAME_LIMIT = 4;
+
+/** A stack's name: its PR numbers base first, `#1 → #2 → … → #9` when long. */
+export function stackBucketName(members: readonly number[]): string {
+  const labels = members.map((number) => `#${number}`);
+  const shown = labels.length > STACK_NAME_LIMIT ? [...labels.slice(0, 2), "…", labels[labels.length - 1]] : labels;
+  return shown.join(" → ");
+}
+
+/** Capture group 1 of a pattern on a text, when the pattern has one and it took part in the match. */
+function firstCapture(pattern: RegExp | null, text: string | null): string | null {
+  if (!pattern || text === null) return null;
+  const captured = pattern.exec(text)?.[1];
+  return captured !== undefined && captured.trim() !== "" ? captured.trim() : null;
+}
+
+/**
+ * The bucket a workspace falls into under a group's `groupBy`; null when it has none (no PR, or a PR outside a
+ * stack) and stays a plain row. "Name": capture group 1 of the title pattern when it has one and matched, else
+ * of the branch pattern, else the exact display title.
+ */
+export function bucketOf(
+  subject: IncludeSubject,
+  rule: CompiledInclude,
+  groupBy: GroupInclude["groupBy"],
+  identity: PullRequestIdentity | undefined,
+): Bucket | null {
+  switch (groupBy) {
+    case "pullRequest":
+      return identity?.pullRequest && identity.number !== null
+        ? { key: `pr:${identity.pullRequest.toLowerCase()}`, name: `#${identity.number}` }
+        : null;
+    case "pullRequestStack":
+      return identity?.stack ? { key: `stack:${identity.stack.id}`, name: stackBucketName(identity.stack.members) } : null;
+    case "name": {
+      const name =
+        firstCapture(rule.title, displayTitleOf(subject)) ?? firstCapture(rule.branch, subject.branch) ?? displayTitleOf(subject);
+      return { key: `name:${name.toLowerCase()}`, name };
+    }
+    default:
+      return null;
+  }
+}
+
+/** The prefix a lone workspace of a bucket shows before its title; null when the title already starts with it. */
+export function bucketPrefix(bucket: Bucket, subject: IncludeSubject): string | null {
+  return displayTitleOf(subject).toLowerCase().startsWith(bucket.name.toLowerCase()) ? null : bucket.name;
+}

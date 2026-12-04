@@ -14,12 +14,16 @@ import {
   type ProjectNode,
   type RowContainer,
   type RowNode,
+  type VirtualGroupNode,
   autoContainerId,
   groupContainerId,
   includeChoicesOf,
   projectContainerId,
+  rowIdOf,
   sectionContainerId,
+  virtualGroupContainerOf,
 } from "../shared/list-model";
+import type { AutoGroupBy } from "../shared/groups";
 import type { CollapseKind, CollapseTargets } from "../shared/collapse";
 import { type CollapseControls, useCollapse, useViewCollapse } from "./collapse";
 import { CountColumn } from "./count-chip";
@@ -66,7 +70,7 @@ import { UrgentDot } from "./urgent-status";
 import { indicatorColor } from "./status-indicator";
 import { ViewOptionsHeader } from "./view-options";
 import { WorkspaceActionsMenu, type WorkspaceMenuRequest } from "./workspace-actions";
-import { WorkspaceDescriptorFeed } from "./workspace-descriptors";
+import { WorkspaceDescriptorFeed, useDescriptorStore, usePullRequestIdentities } from "./workspace-descriptors";
 import { type RowTree, WorkspaceRow } from "./workspace-row";
 import { SearchBox } from "./search-box";
 import { type JumpTracker, JumpPills, jumpPillsClearance, useJumpToRow } from "./jump-to-active";
@@ -487,24 +491,35 @@ function PinnedHeader({
   );
 }
 
-/** A status or label section heading: chevron, status dot or tag icon, title, and count. */
+/**
+ * A status or label section heading, or a virtual group's (a sub-group of a group's included workspaces):
+ * chevron, status dot or icon, title, the most urgent status while collapsed (virtual groups), and count.
+ */
 function SectionHeader({
   title,
   indicator,
+  icon = "Tag",
+  status = null,
   collapsed,
   count,
   onToggle,
+  pressProps,
   touch,
   theme,
   fontSize,
   lineHeight,
 }: {
   title: string;
-  /** Status sections lead with their status dot; label sections with a tag icon. */
+  /** Status sections lead with their status dot; label sections and virtual groups with `icon`. */
   indicator: WorkspaceIndicator | null;
+  icon?: string;
+  /** Shown while collapsed: the most urgent workspace status inside. */
+  status?: WorkspaceIndicator | null;
   collapsed: boolean;
   count: number;
   onToggle(): void;
+  /** Long-press handling for the heading (drag arming on touch). */
+  pressProps?: { onLongPress?(): void; onPressOut?(): void; delayLongPress?: number };
   /** Touch layout: no hover highlight, and counts line up with the always-shown counts of other headings. */
   touch: boolean;
   theme: PluginSidebarViewProps["theme"];
@@ -520,6 +535,7 @@ function SectionHeader({
       accessibilityState={{ expanded: !collapsed }}
       {...(touch ? null : reveal.handlers("heading"))}
       onPress={onToggle}
+      {...pressProps}
       style={{
         flexDirection: "row",
         alignItems: "center",
@@ -540,7 +556,7 @@ function SectionHeader({
           <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: indicatorColor(theme, indicator) }} />
         </View>
       ) : (
-        <Icon name="Tag" color={theme.colors.foregroundMuted} size={fontSize} />
+        <Icon name={icon} color={theme.colors.foregroundMuted} size={fontSize} />
       )}
       <Text
         numberOfLines={1}
@@ -548,6 +564,7 @@ function SectionHeader({
       >
         {title}
       </Text>
+      {collapsed ? <UrgentDot indicator={status} theme={theme} /> : null}
       <CountColumn count={count} theme={theme} />
     </Pressable>
   );
@@ -600,11 +617,19 @@ function FilterEmptyState({ onClear, theme }: { onClear(): void; theme: PluginSi
 /** The reveal ("Show more") keys of what a collapse toggle folds; collapsing drops their reveal. */
 function revealKeysOf(kind: CollapseKind, id: string): ContainerId[] {
   if (kind === "projects") return [projectContainerId(id)];
-  if (kind === "sections") return [sectionContainerId(id)];
+  if (kind === "sections") return [virtualGroupContainerOf(id) ?? sectionContainerId(id)];
   if (kind === "groups") return [groupContainerId(id), autoContainerId(id)];
   // Folding a parent workspace's children leaves its container's cap alone.
   return [];
 }
+
+/** The icon of a virtual group heading, by its group's "Group by". */
+const VIRTUAL_GROUP_ICONS: Record<AutoGroupBy, string> = {
+  none: "Folder",
+  pullRequest: "GitPullRequest",
+  pullRequestStack: "Layers",
+  name: "Hash",
+};
 
 /** How a container's rows drag: their rows block, and whether they can move into groups. */
 type RowDrag = Pick<RowDragItem, "scope" | "container" | "movable" | "groupId">;
@@ -703,6 +728,14 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
   const activeKey = active.workspace?.key ?? null;
   const { order: pinnedOrder, setOrder: setPinnedOrder } = usePinnedOrder();
   const { orders: workspaceOrders, setProjectOrder } = useWorkspaceOrder();
+  const descriptors = useDescriptorStore();
+  /** PR data feeds the list only while a group sub-groups its included workspaces by pull request or stack. */
+  const needsPullRequests =
+    isProjectGrouping(settings.grouping) &&
+    groupsDoc.groups.some(
+      (group) => group.include.enabled && (group.include.groupBy === "pullRequest" || group.include.groupBy === "pullRequestStack"),
+    );
+  const pullRequests = usePullRequestIdentities(descriptors, source.records, needsPullRequests);
   const model = useListModel(source, {
     settings,
     search,
@@ -714,6 +747,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
     isRevealed: reveal.has,
     activeKey,
     cutoff: cutoffOf(settings.sectionAgeLimitDays, now),
+    pullRequests,
   });
   const { refs } = source;
   const includeChoices = useMemo(() => includeChoicesOf(source.records), [source.records]);
@@ -729,7 +763,15 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
     for (const project of model.projects.values()) add(element.project(project.key), project.rows.rows);
     for (const group of model.groupNodes.values()) {
       add(element.groupRows(group.group.id), group.rows.rows);
-      if (group.auto) add(element.autoRows(group.group.id), group.auto.rows.rows);
+      const auto = group.auto;
+      if (!auto) continue;
+      add(element.autoRows(group.group.id), auto.rows.rows);
+      // Plain rows and virtual groups reorder among each other.
+      scopes.set(
+        element.autoRows(group.group.id),
+        auto.entries.map((entry) => (entry.kind === "row" ? entry.row.rowId : rowIdOf(auto.rows.id, entry.group.token))),
+      );
+      for (const node of auto.virtualGroups) if (!node.collapsed) add(element.virtualRows(node.rows.id), node.rows.rows);
     }
     return scopes;
   }, [model]);
@@ -766,7 +808,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
         const rows = model.containers.get(item.containerId);
         if (!rows) return;
         // Saves the displayed order into the full one, which also drops archived workspaces.
-        const keys = rows.rows.map((row) => row.key);
+        const keys = model.visibleOrderOf(rows.id);
         const next = mergeVisibleOrder(model.fullOrderOf(rows.id), moveKey(keys, item.key, target.index));
         if (rows.id === PINNED_CONTAINER) void setPinnedOrder(next);
         else if (rows.orderKey) void setProjectOrder(rows.orderKey, next);
@@ -906,6 +948,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
           outsideProject={options.outsideProject}
           indent={row.depth > 0 ? baseIndent + row.depth * childStep : options.indent}
           tree={tree}
+          titlePrefix={row.titlePrefix}
           pressProps={draggable ? pressProps : undefined}
           touch={touch}
           onMenu={openWorkspaceMenu}
@@ -984,14 +1027,82 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
   const renderGroupAuto = (node: GroupNode, parent: string) => {
     const auto = node.auto;
     if (!auto || auto.keys.length === 0) return null;
-    const scope = element.autoRows(node.group.id);
+    const groupId = node.group.id;
+    const scope = element.autoRows(groupId);
+    const plain = renderRows(
+      auto.rows,
+      { scope, container: scope, movable: false, groupId },
+      { outsideProject: true, indent: HEADING_INSET },
+    );
+    const plainOf = new Map(auto.rows.rows.map((row, index) => [row.key, plain[index]]));
+    /** A virtual group: a heading that folds, then its rows; with "Manual order" it moves among the plain rows. */
+    const renderVirtualGroup = (group: VirtualGroupNode) => {
+      const rowId = rowIdOf(auto.rows.id, group.token);
+      const reorderable = auto.rows.reorderable;
+      const item: DragItem = {
+        kind: "row",
+        rowId,
+        key: group.token,
+        containerId: auto.rows.id,
+        scope,
+        container: scope,
+        reorder: reorderable,
+        movable: false,
+        groupId,
+        home: null,
+      };
+      const rowsScope = element.virtualRows(group.rows.id);
+      const header = (
+        <SectionHeader
+          title={group.name}
+          indicator={null}
+          icon={VIRTUAL_GROUP_ICONS[node.group.include.groupBy]}
+          status={group.collapsed ? group.urgent : null}
+          collapsed={group.collapsed}
+          count={group.rows.keys.length}
+          onToggle={() => void toggle("sections", group.collapseId)}
+          pressProps={reorderable ? pressProps : undefined}
+          touch={touch}
+          theme={theme}
+          fontSize={metrics.primaryFontSize}
+          lineHeight={metrics.primaryLineHeight}
+        />
+      );
+      const body = group.collapsed ? null : (
+        <View onLayout={drag.onLayout(rowsScope, element.row(rowId))} style={{ paddingBottom: 4 }}>
+          {renderRows(
+            group.rows,
+            { scope: rowsScope, container: rowsScope, movable: false, groupId },
+            { outsideProject: true, indent: metrics.rowIndent },
+          )}
+          {group.rows.hidden > 0 ? (
+            <ShowMoreRow count={group.rows.hidden} onPress={() => reveal.revealSection(group.rows.id)} theme={theme} metrics={metrics} />
+          ) : null}
+        </View>
+      );
+      return (
+        <DragBlock
+          key={rowId}
+          drag={drag}
+          lifted={drag.isDragging(item)}
+          raised={drag.raised(element.row(rowId))}
+          onLayout={drag.onLayout(element.row(rowId), scope)}
+          theme={theme}
+        >
+          {reorderable ? (
+            <DragHandle drag={drag} item={item}>
+              {header}
+            </DragHandle>
+          ) : (
+            header
+          )}
+          {body}
+        </DragBlock>
+      );
+    };
     return (
       <View onLayout={drag.onLayout(scope, parent)}>
-        {renderRows(
-          auto.rows,
-          { scope, container: scope, movable: false, groupId: node.group.id },
-          { outsideProject: true, indent: HEADING_INSET },
-        )}
+        {auto.entries.map((entry) => (entry.kind === "row" ? plainOf.get(entry.row.key) : renderVirtualGroup(entry.group)))}
         {auto.rows.hidden > 0 ? (
           <ShowMoreRow count={auto.rows.hidden} onPress={() => reveal.revealSection(auto.rows.id)} theme={theme} metrics={metrics} />
         ) : null}
@@ -1236,7 +1347,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
     : [];
   const pinned = model.pinned;
   return (
-    <WorkspaceDescriptorFeed hosts={hosts}>
+    <WorkspaceDescriptorFeed hosts={hosts} store={descriptors}>
       <View style={{ flex: 1 }}>
         <ViewOptionsHeader
           theme={theme}

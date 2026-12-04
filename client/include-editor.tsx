@@ -5,12 +5,21 @@ import { useState } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 import { isUnconstrained, patternError } from "../shared/auto-include";
 import { UNLABELLED_KEY, toggleEntry } from "../shared/filters";
-import type { GroupInclude } from "../shared/groups";
+import type { AutoGroupBy, GroupInclude } from "../shared/groups";
 import type { IncludeChoices } from "../shared/list-model";
-import { FilterChoice, SwitchRow, filterSummary } from "./form-controls";
+import { FilterChoice, type Option, Segmented, SwitchRow, filterSummary } from "./form-controls";
 import { useT } from "./i18n";
 
 type PickerKind = "hosts" | "projects" | "labels";
+
+const GROUP_BY_OPTIONS: readonly Option<AutoGroupBy>[] = [
+  { label: "options.none", value: "none" },
+  { label: "fields.pullRequest", value: "pullRequest" },
+  { label: "fields.pullRequestStack", value: "pullRequestStack" },
+  { label: "options.name", value: "name" },
+];
+/** Widest the "Group by" control gets. */
+const GROUP_BY_WIDTH = 340;
 
 /** Below this width the three pickers stack instead of sharing one row. */
 const STACK_BELOW = 380;
@@ -138,8 +147,8 @@ function PatternField({
 
 /**
  * The group editor's automatic inclusion section: a switch, then (when on) host, project and label pickers in
- * one row (stacked when narrow; each lists its choices below the row while open, empty selection = all), and
- * title and branch patterns.
+ * one row (stacked when narrow; each lists its choices below the row while open, empty selection = all), title
+ * and branch patterns, and how the matches sub-group ("Group by").
  */
 export function IncludeFields({
   value,
@@ -286,6 +295,27 @@ export function IncludeFields({
           <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, lineHeight: 17, marginTop: -4 }}>
             {t("include.patternHint")}
           </Text>
+          <View style={{ gap: 6, marginTop: 4 }}>
+            <View style={{ flexDirection: stacked ? "column" : "row", alignItems: stacked ? "flex-start" : "center", gap: 8 }}>
+              <Text numberOfLines={1} style={{ flex: stacked ? undefined : 1, color: theme.colors.foreground, fontSize: 13 }}>
+                {t("options.groupBy")}
+              </Text>
+              <Segmented
+                label={t("options.groupBy")}
+                options={GROUP_BY_OPTIONS}
+                value={value.groupBy}
+                onChange={(groupBy) => onChange({ ...value, groupBy })}
+                disabled={false}
+                width={Math.max(200, Math.min(GROUP_BY_WIDTH, width > 0 ? width : GROUP_BY_WIDTH))}
+                theme={theme}
+              />
+            </View>
+            {value.groupBy !== "none" ? (
+              <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
+                {value.groupBy === "name" ? t("include.groupByNameHint") : t("include.groupByHint")}
+              </Text>
+            ) : null}
+          </View>
         </>
       ) : null}
     </View>

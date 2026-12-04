@@ -337,6 +337,8 @@
     "titlePattern": "El título coincide con",
     "branchPattern": "La rama coincide con",
     "patternHint": "Expresiones regulares, sin distinguir mayúsculas. Déjalas vacías para aceptar cualquier valor.",
-    "invalidPattern": "No es una expresión regular válida: {{message}}"
+    "invalidPattern": "No es una expresión regular válida: {{message}}",
+    "groupByHint": "Los subgrupos de dos o más espacios tienen un encabezado; un espacio solo muestra el nombre del subgrupo antes de su título. Los espacios sin pull request siguen como filas normales.",
+    "groupByNameHint": "Se nombra con el primer grupo de captura del patrón del título; si no, con el de la rama; si no, con el título exacto."
   }
 }

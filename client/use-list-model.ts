@@ -1,6 +1,7 @@
 import type { PluginWorkspaceSnapshot } from "@getpaseo/plugin";
 import { type WorkspaceRef, useHosts, useWorkspaces } from "@getpaseo/plugin/client";
 import { useMemo } from "react";
+import type { PullRequestIdentity } from "../shared/auto-include";
 import type { CollapseKind } from "../shared/collapse";
 import type { DisplaySettings } from "../shared/display-settings";
 import { type Filters, hasActiveFilters, resolveFilters } from "../shared/filters";
@@ -152,6 +153,8 @@ export interface ListModelOptions {
   activeKey: string | null;
   /** Section age cutoff in epoch ms, or null when off. */
   cutoff: number | null;
+  /** PR identities (`usePullRequestIdentities`), for groups sub-grouping by pull request or stack. */
+  pullRequests: ReadonlyMap<string, PullRequestIdentity>;
 }
 
 /** Feeds the pure list model from the list source and the view's state. */
@@ -184,6 +187,7 @@ export function useListModel(source: ListSource, options: ListModelOptions): Lis
         isRevealed: options.isRevealed,
         activeKey: options.activeKey,
         showChildren: settings.showChildWorkspaces,
+        pullRequests: options.pullRequests,
       }),
     [
       source,
@@ -203,6 +207,7 @@ export function useListModel(source: ListSource, options: ListModelOptions): Lis
       capCutoff,
       options.isRevealed,
       options.activeKey,
+      options.pullRequests,
     ],
   );
 }

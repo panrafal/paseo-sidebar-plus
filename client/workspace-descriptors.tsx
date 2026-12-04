@@ -1,6 +1,7 @@
 import type { PluginHostSummary, WorkspaceRef } from "@getpaseo/plugin/client";
 import { getPaseoClient } from "@getpaseo/plugin/client";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
+import type { PullRequestIdentity } from "../shared/auto-include";
 import { type PullRequestStack, type StackInput, derivePullRequestStacks } from "../shared/pull-request-stack";
 
 // Derived from the SDK so the plugin builds without @getpaseo/client installed.
@@ -16,8 +17,15 @@ export function descriptorKey(hostId: string, workspaceId: string): string {
   return `${hostId}\u0000${workspaceId}`;
 }
 
+/** A workspace the PR identities are read for: its key and where its descriptor lives. */
+interface IdentitySubject {
+  readonly key: string;
+  readonly hostId: string;
+  readonly id: string;
+}
+
 /** Live descriptors keyed by `descriptorKey(hostId, workspaceId)`. Each upsert replaces the entry object. */
-class DescriptorStore {
+export class DescriptorStore {
   private readonly entries = new Map<string, WorkspaceDescriptor>();
   private readonly hostKeys = new Map<string, Set<string>>();
   private readonly listeners = new Set<() => void>();
@@ -92,24 +100,59 @@ class DescriptorStore {
     return value;
   }
 
+  private identities: { version: number; subjects: readonly IdentitySubject[]; value: string } | null = null;
+
+  /**
+   * The PR identity of each workspace that has one (see `PullRequestIdentity`), as JSON: a string, so readers
+   * re-render only when an identity changes, not on every descriptor tick. Cached per store version and subjects.
+   */
+  getIdentitySignature(subjects: readonly IdentitySubject[]): string {
+    const cached = this.identities;
+    if (cached && cached.version === this.version && cached.subjects === subjects) return cached.value;
+    const stacks = this.getStacks();
+    const entries: [string, PullRequestIdentity][] = [];
+    for (const subject of subjects) {
+      const key = descriptorKey(subject.hostId, subject.id);
+      const descriptor = this.entries.get(key);
+      const pr = descriptor?.githubRuntime?.pullRequest;
+      if (!descriptor || !pr) continue;
+      const stack = stacks.get(key);
+      const number = pr.number ?? null;
+      entries.push([
+        subject.key,
+        {
+          pullRequest: number === null ? null : `${repositoryOf(subject.hostId, descriptor)}#${number}`,
+          number,
+          stack: stack ? { id: stack.id.replace(/\u0000/g, "/"), members: stack.members } : null,
+        },
+      ]);
+    }
+    const value = JSON.stringify(entries);
+    this.identities = { version: this.version, subjects, value };
+    return value;
+  }
+
   private emit(): void {
     this.version += 1;
     for (const listener of this.listeners) listener();
   }
 }
 
+/** A PR's repository: `owner/name` when the host names it; otherwise the project on its host. */
+function repositoryOf(hostId: string, descriptor: WorkspaceDescriptor): string {
+  const pr = descriptor.githubRuntime?.pullRequest;
+  return pr?.repoOwner && pr.repoName
+    ? `${pr.repoOwner}/${pr.repoName}`.toLowerCase()
+    : `project:${hostId}\u0000${descriptor.projectId}`;
+}
+
 function stackInput(hostId: string, key: string, descriptor: WorkspaceDescriptor): StackInput | null {
   const pr = descriptor.githubRuntime?.pullRequest;
   if (!pr) return null;
   const state = pr.state.toLowerCase();
-  // Same repository when the host names it; otherwise the same project on the same host.
-  const repo =
-    pr.repoOwner && pr.repoName
-      ? `${pr.repoOwner}/${pr.repoName}`.toLowerCase()
-      : `project:${hostId}\u0000${descriptor.projectId}`;
   return {
     key,
-    repo,
+    repo: repositoryOf(hostId, descriptor),
     number: pr.number ?? null,
     baseRefName: pr.baseRefName,
     headRefName: pr.headRefName,
@@ -148,15 +191,21 @@ function followHost(store: DescriptorStore, hostId: string): () => void {
 
 const DescriptorContext = createContext<DescriptorStore | null>(null);
 
-/** Keeps one live descriptor subscription per online host while mounted. */
+/** A descriptor store for `WorkspaceDescriptorFeed`, created once; read it outside the feed (the list model). */
+export function useDescriptorStore(): DescriptorStore {
+  return useMemo(() => new DescriptorStore(), []);
+}
+
+/** Keeps one live descriptor subscription per online host in `store` while mounted, and provides it to rows. */
 export function WorkspaceDescriptorFeed({
   hosts,
+  store,
   children,
 }: {
   hosts: readonly PluginHostSummary[];
+  store: DescriptorStore;
   children: ReactNode;
 }) {
-  const store = useMemo(() => new DescriptorStore(), []);
   const onlineIds = hosts
     .filter((host) => host.status === "online")
     .map((host) => host.serverId)
@@ -222,4 +271,24 @@ export function usePullRequestStacks(): ReadonlyMap<string, PullRequestStack> {
   const store = useContext(DescriptorContext);
   const read = useCallback(() => store?.getStacks() ?? EMPTY_STACKS, [store]);
   return useSyncExternalStore(store?.subscribe ?? NO_STORE_SUBSCRIBE, read, read);
+}
+
+const NO_IDENTITIES: ReadonlyMap<string, PullRequestIdentity> = new Map();
+const EMPTY_SIGNATURE = () => "[]";
+
+/**
+ * PR identities by workspace key, for sub-grouping included workspaces by pull request or stack; empty unless
+ * `enabled`. The map keeps its identity until an identity changes (memoized by value, not by descriptor tick).
+ */
+export function usePullRequestIdentities(
+  store: DescriptorStore,
+  subjects: readonly IdentitySubject[],
+  enabled: boolean,
+): ReadonlyMap<string, PullRequestIdentity> {
+  const read = useCallback(() => store.getIdentitySignature(subjects), [store, subjects]);
+  const signature = useSyncExternalStore(store.subscribe, enabled ? read : EMPTY_SIGNATURE, enabled ? read : EMPTY_SIGNATURE);
+  return useMemo(() => {
+    const entries = JSON.parse(signature) as [string, PullRequestIdentity][];
+    return entries.length > 0 ? new Map(entries) : NO_IDENTITIES;
+  }, [signature]);
 }

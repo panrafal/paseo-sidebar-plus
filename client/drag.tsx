@@ -117,6 +117,11 @@ export const element = {
   /** The rows a group includes automatically, inside its `groupBody` or `subgroupBody` (after `groupRows`). */
   autoRows: (groupId: string) => `auto:${groupId}`,
   /**
+   * A virtual group's rows (by its container id), inside its block, which registers as a `row` (the token's row
+   * id) among the plain rows of `autoRows`.
+   */
+  virtualRows: (containerId: string) => `vgRows:${containerId}`,
+  /**
    * A row block (the row, and its children's block when they show), inside its container's rows block (a
    * project block, `groupRows`, `autoRows`, `pinnedList`) or its parent's `children` block.
    */
