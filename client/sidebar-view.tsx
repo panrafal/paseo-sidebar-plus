@@ -80,7 +80,7 @@ import { moveKey } from "../shared/pinned-order";
 import { usePinnedOrder } from "./pinned-order";
 import { useWorkspaceOrder } from "./workspace-order";
 import { UrgentDot } from "./urgent-status";
-import { STATUS_TITLES, indicatorColor } from "./status-indicator";
+import { STATUS_TITLES, doneDotTone, indicatorColor } from "./status-indicator";
 import { ViewOptionsHeader } from "./view-options";
 import { WorkspaceActionsMenu, type WorkspaceMenuRequest } from "./workspace-actions";
 import { WorkspaceDescriptorFeed, useDescriptorStore, usePullRequestIdentities } from "./workspace-descriptors";
@@ -683,6 +683,28 @@ const VIRTUAL_GROUP_ICONS: Record<AutoGroupBy, string> = {
   name: "Hash",
 };
 
+/**
+ * The boundary between a group's arranged content and the workspaces it includes automatically: a thin line in
+ * the tree lines' grey, from the content's leading inset, with some space above and below.
+ */
+function AutoDivider({ theme }: { theme: PluginSidebarViewProps["theme"] }) {
+  const tone = doneDotTone(theme);
+  return (
+    <View
+      pointerEvents="none"
+      style={{
+        height: 1,
+        marginLeft: HEADING_INSET,
+        marginRight: 12,
+        marginTop: 6,
+        marginBottom: 4,
+        backgroundColor: tone.color,
+        opacity: tone.opacity,
+      }}
+    />
+  );
+}
+
 /** How a container's rows drag: their rows block, and whether they can move into groups. */
 type RowDrag = Pick<RowDragItem, "scope" | "container" | "movable" | "groupId"> & {
   /** A group's own rows: the group whose arranged entries their top-level rows move among. */
@@ -1262,6 +1284,9 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
         )}
         {rows.hidden > 0 ? (
           <ShowMoreRow key="more" count={rows.hidden} onPress={() => reveal.revealSection(rows.id)} theme={theme} metrics={metrics} />
+        ) : null}
+        {(node.entries.length > 0 || rows.hidden > 0) && (node.auto?.keys.length ?? 0) > 0 ? (
+          <AutoDivider key="autoDivider" theme={theme} />
         ) : null}
         {renderGroupAuto(node, body)}
       </>
