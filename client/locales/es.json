@@ -252,6 +252,7 @@
     "activity": "Actividad",
     "created": "Creación",
     "small": "Pequeño",
+    "none": "Ninguno",
     "medium": "Mediano",
     "default": "Normal",
     "large": "Grande",

@@ -92,6 +92,7 @@ const ROW_HEIGHT_OPTIONS: readonly Option<RowHeight>[] = [
 ];
 
 const INDENT_OPTIONS: readonly Option<Indentation>[] = [
+  { label: "options.none", value: "none" },
   { label: "options.small", value: "small" },
   { label: "options.medium", value: "medium" },
   { label: "options.large", value: "large" },
@@ -100,8 +101,8 @@ const INDENT_OPTIONS: readonly Option<Indentation>[] = [
 const ROW_HEIGHT = 34;
 /** Every segmented control has the same width, split evenly between its segments. */
 const SEGMENTED_WIDTH = 228;
-/** The Order row has four segments, so it takes the width the other rows leave unused. */
-const ORDER_SEGMENTED_WIDTH = 268;
+/** Rows with four segments (Order, Indentation) take the width the other rows leave unused. */
+const WIDE_SEGMENTED_WIDTH = 268;
 /** Child rows sit under their section heading. */
 const SECTION_INDENT = 12;
 
@@ -1177,7 +1178,7 @@ export function ViewOptionsHeader({
                     else if (value !== "manual") void setOption("sort", value);
                   }}
                   disabled={disabled || settings.grouping === "status"}
-                  width={ORDER_SEGMENTED_WIDTH}
+                  width={WIDE_SEGMENTED_WIDTH}
                   theme={theme}
                 />
               </OptionRow>
@@ -1244,6 +1245,7 @@ export function ViewOptionsHeader({
                   value={settings.indentation}
                   onChange={(value) => void setOption("indentation", value)}
                   disabled={disabled}
+                  width={WIDE_SEGMENTED_WIDTH}
                   theme={theme}
                 />
               </OptionRow>

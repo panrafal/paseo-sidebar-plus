@@ -63,7 +63,8 @@ export type TextSize = (typeof TEXT_SIZES)[number];
 export const ROW_HEIGHTS = ["compact", "default", "comfortable"] as const;
 export type RowHeight = (typeof ROW_HEIGHTS)[number];
 
-export const INDENTATIONS = ["small", "medium", "large"] as const;
+/** "none": rows and nested headings start at the list inset, like top-level headings. */
+export const INDENTATIONS = ["none", "small", "medium", "large"] as const;
 export type Indentation = (typeof INDENTATIONS)[number];
 
 export interface DensityMetrics {
@@ -101,9 +102,13 @@ const ROW_METRICS: Record<RowHeight, Pick<DensityMetrics, "rowMinHeight" | "rowP
 export const LIST_INSET = 17;
 
 /** Row indentation past a top-level heading's left padding. */
-const INDENT_METRICS: Record<Indentation, number> = { small: 4, medium: 10, large: 16 };
+const INDENT_METRICS: Record<Indentation, number> = { none: 0, small: 4, medium: 10, large: 16 };
 
-/** Version 1 indentation values, mapped to the renamed option with the same spacing. */
+/**
+ * Version 1 indentation values, mapped to the renamed option with the same spacing. Version 1 "none" meant
+ * today's "small" (4px). The current "none" (0px) was added within version 2: `migrate` runs only on
+ * documents stored before version 2, so a "none" saved since keeps its meaning and needs no version bump.
+ */
 const V1_INDENTATIONS: Record<string, Indentation> = { none: "small", small: "medium", default: "large" };
 
 export function densityMetrics(settings: DisplaySettings): DensityMetrics {
