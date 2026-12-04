@@ -392,7 +392,7 @@ function ShowMoreRow({
         gap: 8,
       }}
     >
-      <Icon name="ChevronDown" color={color} size={metrics.secondaryFontSize} />
+      <Icon name="Ellipsis" color={color} size={metrics.secondaryFontSize} />
       <Text style={{ color, fontSize: metrics.secondaryFontSize, lineHeight: metrics.secondaryLineHeight }}>
         {label}
       </Text>
