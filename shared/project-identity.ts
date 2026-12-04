@@ -113,17 +113,6 @@ export function resolveWorkspaceOrder(
 }
 
 /**
- * The project order to store after a reorder made in `grouping`; `merged` is the mode's full project order
- * (see `ListModel.fullProjectOrder`) with the new visible order merged in. Project mode stores it as is (it
- * keeps every stored key); project-name mode stores the whole merged order as `name:` keys after the host
- * keys, so every merged project then ranks by its own entry.
- */
-export function nextProjectOrder(grouping: Grouping, stored: readonly string[], merged: readonly string[]): string[] {
-  if (grouping !== "projectName") return [...merged];
-  return [...stored.filter((key) => !isProjectNameKey(key)), ...merged.filter(isProjectNameKey)];
-}
-
-/**
  * The workspace membership after placing a workspace in a group, or back in its project (`groupId` null). Back
  * in its project drops the entry, or stores "" when `inherited` (the group it would follow its parent into) is
  * set. Entries naming a deleted group, or a workspace `isGone` (archived), are dropped on the way.

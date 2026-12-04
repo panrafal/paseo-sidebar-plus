@@ -1,5 +1,16 @@
 import type { WorkspaceIndicator } from "@getpaseo/plugin";
 import {
+  type ArrangedGrouping,
+  arrangementKey,
+  groupToken,
+  otherArrangedGrouping,
+  parseToken,
+  projectToken,
+  resolveArrangement,
+  translateArrangement,
+  workspaceToken,
+} from "./arrangement";
+import {
   type Bucket,
   type CompiledInclude,
   type PullRequestIdentity,
@@ -19,6 +30,7 @@ import {
   EXPLICITLY_UNGROUPED,
   isProjectGrouping,
   isProjectNameKey,
+  membershipEntry,
   projectNameKey,
   projectRank,
   resolveProjectGroup,
@@ -140,6 +152,11 @@ export interface RowContainer {
   readonly keys: readonly string[];
   /** Rows can be dragged into a new order inside the container. */
   readonly reorderable: boolean;
+  /**
+   * A group's own rows: the group whose arrangement (`ListModel.arrangementOf`) orders them, top-level rows among
+   * its subgroups and projects, children among their siblings. Null for other containers.
+   */
+  readonly arrangedIn: string | null;
 }
 
 /** A host project behind a project node. */
@@ -171,6 +188,16 @@ export interface ProjectNode {
   readonly urgent: WorkspaceIndicator | null;
 }
 
+/**
+ * One item of a container's free arrangement, in display order (see `shared/arrangement.ts`): at the top level a
+ * group or an ungrouped project; in a group a placed workspace (a top-level row of its own rows), a subgroup or
+ * a project. `token` is its entry in the arrangement.
+ */
+export type ArrangedEntry =
+  | { readonly kind: "group"; readonly token: string; readonly group: GroupNode }
+  | { readonly kind: "project"; readonly token: string; readonly project: ProjectNode }
+  | { readonly kind: "row"; readonly token: string; readonly row: RowNode };
+
 export interface GroupNode {
   readonly kind: "group";
   readonly group: Group;
@@ -184,13 +211,19 @@ export interface GroupNode {
   /** Projects of the group, its subgroups' included. */
   readonly allProjectKeys: readonly string[];
   /**
-   * Workspaces placed in the group directly (shown above its subgroups and projects); with "Show child
-   * workspaces", children without a placement of their own follow their parent's.
+   * Workspaces placed in the group directly; with "Show child workspaces", children without a placement of their
+   * own follow their parent's. Its top-level rows show among the subgroups and projects (`entries`).
    */
   readonly rows: RowContainer;
   /**
-   * Workspaces the group includes automatically (`Group.include`), shown after its own rows; null when inclusion
-   * is off. They also stay where they are (their project, Pinned, other groups); the group's own rows are left out.
+   * What the group shows above its included workspaces, in its arranged order: its own top-level rows (the cap
+   * applied; "Show more" follows the entries), subgroups and projects.
+   */
+  readonly entries: readonly ArrangedEntry[];
+  /**
+   * Workspaces the group includes automatically (`Group.include`), shown after its arranged `entries`; null when
+   * inclusion is off. They also stay where they are (their project, Pinned, other groups); the group's own rows
+   * are left out.
    */
   readonly auto: AutoNode | null;
   /**
@@ -270,8 +303,10 @@ export interface ListModel {
   readonly pinned: PinnedNode | null;
   /** Top-level groups shown (project grouping). */
   readonly groups: readonly GroupNode[];
-  /** Ungrouped projects (project grouping). */
+  /** Ungrouped projects (project grouping), in arranged order. */
   readonly ungrouped: readonly ProjectNode[];
+  /** Project groupings: top-level groups and ungrouped projects as shown, in their arranged order. */
+  readonly entries: readonly ArrangedEntry[];
   /** Status or label sections (status and label grouping). */
   readonly sections: readonly SectionNode[];
   /**
@@ -309,12 +344,12 @@ export interface ListModel {
    */
   fullOrderOf(containerId: ContainerId): readonly string[];
   /**
-   * Full project order before filters, as node keys of the grouping: the mode's stored keys (offline projects'
-   * kept), then the others in their current order. Store reorders with `nextProjectOrder`.
+   * Project groupings: the full arrangement of the top level (null) or a group, as tokens (see
+   * `shared/arrangement.ts`), before filters and caps, so a drag made while filtered keeps the hidden items' slots.
+   * Stale tokens are left out (a write drops them); tokens of items away right now keep their slot. Store it
+   * under `arrangementKey(grouping, groupId)`.
    */
-  readonly fullProjectOrder: readonly string[];
-  /** Displayed project keys directly in a group or subgroup (null: ungrouped), in display order. */
-  projectKeysOf(groupId: string | null): readonly string[];
+  arrangementOf(groupId: string | null): readonly string[];
   /** Every section the list shows now, for the header's collapse-all button. */
   readonly shownTargets: CollapseTargets;
   /** Every section on screen is folded: the header button then expands instead. */
@@ -500,6 +535,29 @@ export function includeChoicesOf(records: readonly WorkspaceRecord[]): IncludeCh
   };
 }
 
+/** `entries` in the order of their tokens in `order`; entries it does not name follow, in their given order. */
+function arrangedEntries(order: readonly string[], entries: readonly ArrangedEntry[]): ArrangedEntry[] {
+  const byToken = new Map(entries.map((entry) => [entry.token, entry]));
+  const result: ArrangedEntry[] = [];
+  for (const token of order) {
+    const entry = byToken.get(token);
+    if (!entry) continue;
+    result.push(entry);
+    byToken.delete(token);
+  }
+  return [...result, ...byToken.values()];
+}
+
+/** The host of a workspace ref key (`["<host id>", …]`); null when the key does not parse. */
+function hostOfWorkspaceKey(key: string): string | null {
+  try {
+    const parsed: unknown = JSON.parse(key);
+    return Array.isArray(parsed) && typeof parsed[0] === "string" ? parsed[0] : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Builds the list: containers, their rows, caps, and the lookups the view needs for jumps and drags. */
 export function buildListModel(input: ListModelInput): ListModel {
   const { grouping, groups: doc, isCollapsed } = input;
@@ -560,6 +618,7 @@ export function buildListModel(input: ListModelInput): ListModel {
     reorderable: boolean,
     capped: boolean,
     prefixes?: ReadonlyMap<string, string>,
+    arrangedIn: string | null = null,
   ): RowContainer => {
     const inContainer = new Set(keys);
     const directParent = (key: string): string | null => {
@@ -647,6 +706,7 @@ export function buildListModel(input: ListModelInput): ListModel {
       hidden,
       keys,
       reorderable,
+      arrangedIn,
     };
     containers.set(id, rows);
     return rows;
@@ -676,9 +736,10 @@ export function buildListModel(input: ListModelInput): ListModel {
   const inherited = new Map<string, string>();
   let topGroups: GroupNode[] = [];
   let ungrouped: ProjectNode[] = [];
+  let topEntries: ArrangedEntry[] = [];
+  let arrangementOf: (groupId: string | null) => readonly string[] = () => [];
   let sections: SectionNode[] = [];
   let multiHost = false;
-  let fullProjectOrder: string[] = [];
 
   /**
    * Search results: best score first, then the most recent activity (last prompt, else creation). Rows are
@@ -778,7 +839,6 @@ export function buildListModel(input: ListModelInput): ListModel {
     const sortedListed = sorted(listed, comparator);
     const sortedShown = sorted(shown, comparator);
     const fullGroupRows = groupRows(sortedListed, allPinnedSet);
-    for (const [groupId, keys] of fullGroupRows) fullOrders.set(groupContainerId(groupId), keys);
     const shownGroupRows = groupRows(sortedShown, pinnedSet);
 
     // Automatic inclusion: each enabled rule compiled once.
@@ -944,11 +1004,94 @@ export function buildListModel(input: ListModelInput): ListModel {
         ordered(key, records.map((record) => record.key)).filter((entry) => inProject(entry, allPinnedSet)),
       );
     }
-    // The stored keys (offline projects' included; project-name mode: its own `name:` keys only), then the rest
-    // in their current order.
-    const ownStored = byName ? doc.projectOrder.filter(isProjectNameKey) : doc.projectOrder;
-    const storedSet = new Set(ownStored);
-    fullProjectOrder = [...ownStored, ...byProjectOrder([...allBuckets.keys()]).filter((key) => !storedSet.has(key))];
+
+    // Free arrangement (see `shared/arrangement.ts`): each container's full order, before filters.
+    const arranged: ArrangedGrouping = byName ? "projectName" : "project";
+    const listedProjects = byProjectOrder([...allBuckets.keys()]);
+    const listedProjectSet = new Set(listedProjects);
+    const projectGroupOf = new Map(
+      listedProjects.map((key) => [key, resolveProjectGroup(doc, key, fallbacksOf(key))?.id ?? null] as const),
+    );
+    const hostOfProject = (key: string) => membersOf(key)[0]?.hostId ?? "";
+    // Legacy top level: with several hosts, ungrouped projects cluster by host in configured order (unknown hosts
+    // last); stable.
+    const clusterHosts = !byName && input.showHosts && new Set(listedProjects.map(hostOfProject)).size > 1;
+    /** The legacy order of a container (see `resolveArrangement`): every item it holds, filters ignored. */
+    const legacyOf = (groupId: string | null): string[] => {
+      const inContainer = listedProjects.filter((key) => projectGroupOf.get(key) === groupId);
+      if (groupId === null) {
+        const projectKeys = clusterHosts
+          ? [...inContainer].sort((a, b) => rankOfHost(hostOfProject(a)) - rankOfHost(hostOfProject(b)))
+          : inContainer;
+        return [...topLevelGroups(doc).map((group) => groupToken(group.id)), ...projectKeys.map(projectToken)];
+      }
+      return [
+        ...(fullGroupRows.get(groupId) ?? []).map(workspaceToken),
+        ...subgroupsOf(doc, groupId).map((group) => groupToken(group.id)),
+        ...inContainer.map(projectToken),
+      ];
+    };
+    /** The other grouping's project keys read in this one: a host project's merged project, or a name's host projects. */
+    const hostProjectsByName = new Map<string, string[]>();
+    if (!byName)
+      for (const key of listedProjects) {
+        const nameKey = projectNameKey(projectNames.get(key) ?? "");
+        const list = hostProjectsByName.get(nameKey);
+        if (list) list.push(key);
+        else hostProjectsByName.set(nameKey, [key]);
+      }
+    const aliasesOf = (key: string): readonly string[] =>
+      byName
+        ? projectNames.has(key)
+          ? [projectNameKey(projectNames.get(key) ?? "")]
+          : []
+        : (hostProjectsByName.get(key) ?? []);
+    const recordKeys = new Set(input.records.map((record) => record.key));
+    const recordHosts = new Set(input.records.map((record) => record.hostId));
+    /** An archived workspace: its host's workspaces are loaded, and it is not among them. */
+    const gone = (key: string) => {
+      if (recordKeys.has(key)) return false;
+      const hostId = hostOfWorkspaceKey(key);
+      return hostId !== null && recordHosts.has(hostId);
+    };
+    /**
+     * A stored token of an item not in the container right now that keeps its slot: a project not listed (an
+     * offline host's) whose own membership still puts it here, or a workspace still placed here (pinned, a
+     * background one, or on an offline host).
+     */
+    const keepsSlot = (groupId: string | null) => (token: string): boolean => {
+      const item = parseToken(token);
+      if (item?.kind === "project") {
+        if (listedProjectSet.has(item.key) || isProjectNameKey(item.key) !== byName) return false;
+        const entry = membershipEntry(doc, item.key);
+        return groupId === null ? !entry : entry?.id === groupId;
+      }
+      if (item?.kind === "workspace")
+        return groupId !== null && doc.workspaceMembership[item.key] === groupId && !gone(item.key);
+      return false;
+    };
+    const arrangements = new Map<string, readonly string[]>();
+    arrangementOf = (groupId) => {
+      const cacheKey = groupId ?? "";
+      const known = arrangements.get(cacheKey);
+      if (known) return known;
+      const own = doc.arrangement[arrangementKey(arranged, groupId)];
+      const fallback = own ? undefined : doc.arrangement[arrangementKey(otherArrangedGrouping(arranged), groupId)];
+      const full = resolveArrangement(
+        legacyOf(groupId),
+        own ?? (fallback ? translateArrangement(fallback, aliasesOf) : undefined),
+        own ? keepsSlot(groupId) : undefined,
+      );
+      arrangements.set(cacheKey, full);
+      return full;
+    };
+    /** Workspace keys in their group's arranged order (a child's among its siblings too). */
+    const inArrangedOrder = (groupId: string, keys: readonly string[]) => {
+      const rank = new Map(arrangementOf(groupId).map((token, index) => [token, index]));
+      const at = (key: string) => rank.get(workspaceToken(key)) ?? Number.MAX_SAFE_INTEGER;
+      return [...keys].sort((a, b) => at(a) - at(b));
+    };
+    for (const [groupId, keys] of fullGroupRows) fullOrders.set(groupContainerId(groupId), inArrangedOrder(groupId, keys));
 
     const buckets = bucketize(sortedShown, nodeKeyOf);
     const shownProjects: ProjectNode[] = [];
@@ -983,7 +1126,8 @@ export function buildListModel(input: ListModelInput): ListModel {
     const groupNode = (group: Group, parentId: string | null, subgroups: GroupNode[]): GroupNode => {
       const members = shownProjects.filter((project) => project.groupId === group.id);
       const id = groupContainerId(group.id);
-      const rows = container(id, shownGroupRows.get(group.id) ?? [], id, manual, true);
+      // The arrangement orders the group's own rows, "Manual order" or not (see `shared/arrangement.ts`).
+      const rows = container(id, inArrangedOrder(group.id, shownGroupRows.get(group.id) ?? []), id, true, true, undefined, group.id);
       const rule = rules.get(group.id);
       let auto: AutoNode | null = null;
       if (rule) {
@@ -1028,13 +1172,19 @@ export function buildListModel(input: ListModelInput): ListModel {
         ]),
         ...members.flatMap((project) => project.rows.keys),
       ];
+      const entries = arrangedEntries(arrangementOf(group.id), [
+        ...rows.rows.map((row): ArrangedEntry => ({ kind: "row", token: workspaceToken(row.key), row })),
+        ...subgroups.map((subgroup): ArrangedEntry => ({ kind: "group", token: groupToken(subgroup.group.id), group: subgroup })),
+        ...members.map((project): ArrangedEntry => ({ kind: "project", token: projectToken(project.key), project })),
+      ]);
       const node: GroupNode = {
         kind: "group",
         group,
         parentId,
         collapsed: isCollapsed("groups", group.id),
-        subgroups,
-        projects: members,
+        subgroups: entries.flatMap((entry) => (entry.kind === "group" ? [entry.group] : [])),
+        projects: entries.flatMap((entry) => (entry.kind === "project" ? [entry.project] : [])),
+        entries,
         allProjectKeys: [...subgroups.flatMap((subgroup) => subgroup.allProjectKeys), ...members.map((project) => project.key)],
         rows,
         auto,
@@ -1055,13 +1205,14 @@ export function buildListModel(input: ListModelInput): ListModel {
       return !filtered || node.count > 0 ? [node] : [];
     });
 
-    ungrouped = shownProjects.filter((project) => project.groupId === null);
-    // With several hosts, ungrouped projects cluster by host in configured order (unknown hosts last); stable.
-    if (multiHost) {
-      const order = new Map(input.hostOrder.map((hostId, index) => [hostId, index]));
-      const rank = (project: ProjectNode) => order.get(project.hostId) ?? Number.MAX_SAFE_INTEGER;
-      ungrouped = [...ungrouped].sort((a, b) => rank(a) - rank(b));
-    }
+    topEntries = arrangedEntries(arrangementOf(null), [
+      ...topGroups.map((group): ArrangedEntry => ({ kind: "group", token: groupToken(group.group.id), group })),
+      ...shownProjects
+        .filter((project) => project.groupId === null)
+        .map((project): ArrangedEntry => ({ kind: "project", token: projectToken(project.key), project })),
+    ]);
+    topGroups = topEntries.flatMap((entry) => (entry.kind === "group" ? [entry.group] : []));
+    ungrouped = topEntries.flatMap((entry) => (entry.kind === "project" ? [entry.project] : []));
   } else {
     // Status or label sections. As in Paseo, pinned workspaces stay in Pinned. Status sections follow Paseo's
     // order; label sections are alphabetical with Unlabelled last. Empty sections are left out.
@@ -1144,17 +1295,25 @@ export function buildListModel(input: ListModelInput): ListModel {
       }
     place(node.auto.rows, { groups: groupIds });
   };
-  for (const group of topGroups) {
-    place(group.rows, { groups: [group.group.id] });
-    placeAuto(group, [group.group.id]);
-    for (const subgroup of group.subgroups) {
-      place(subgroup.rows, { groups: [subgroup.group.id, group.group.id] });
-      placeAuto(subgroup, [subgroup.group.id, group.group.id]);
-      for (const project of subgroup.projects) placeProject(project, [subgroup.group.id, group.group.id]);
+  /** A group's arranged entries in display order (its own rows where the first one shows), then its included ones. */
+  const placeGroup = (node: GroupNode, outer: readonly string[]) => {
+    const groupIds = [node.group.id, ...outer];
+    const placeRows = () => place(node.rows, { groups: groupIds });
+    let rowsPlaced = false;
+    for (const entry of node.entries) {
+      if (entry.kind === "row") {
+        if (!rowsPlaced) placeRows();
+        rowsPlaced = true;
+      } else if (entry.kind === "group") placeGroup(entry.group, groupIds);
+      else placeProject(entry.project, groupIds);
     }
-    for (const project of group.projects) placeProject(project, [group.group.id]);
+    if (!rowsPlaced) placeRows();
+    placeAuto(node, groupIds);
+  };
+  for (const entry of topEntries) {
+    if (entry.kind === "group") placeGroup(entry.group, []);
+    else if (entry.kind === "project") placeProject(entry.project, []);
   }
-  for (const project of ungrouped) placeProject(project, []);
   for (const section of sections) place(section.rows, { sections: [section.key] });
   if (searchResults) place(searchResults, {});
 
@@ -1203,6 +1362,7 @@ export function buildListModel(input: ListModelInput): ListModel {
     pinned,
     groups: topGroups,
     ungrouped,
+    entries: topEntries,
     sections,
     searchResults,
     multiHost,
@@ -1216,9 +1376,7 @@ export function buildListModel(input: ListModelInput): ListModel {
     latestKey: latest?.key ?? null,
     placementOf: (key) => (key ? (placements.get(key) ?? null) : null),
     fullOrderOf: (id) => fullOrders.get(id) ?? [],
-    fullProjectOrder,
-    projectKeysOf: (groupId) =>
-      (groupId === null ? ungrouped : (groupNodes.get(groupId)?.projects ?? [])).map((project) => project.key),
+    arrangementOf,
     shownTargets,
     allCollapsed,
   };

@@ -1,4 +1,5 @@
 import { useCallback } from "react";
+import { type ArrangedGrouping, arrangementKey, withGroupOrder } from "../shared/arrangement";
 import { EMPTY_GROUPS, type Group, type GroupsDocument, groupsSettings, parentOf } from "../shared/groups";
 import { withProjectMembership, withWorkspaceMembership } from "../shared/project-identity";
 import { useOptimisticSettings } from "./optimistic-settings";
@@ -53,6 +54,10 @@ export function useGroups() {
           }
           return next;
         };
+        // Its own arrangements go; its token in its parent's reads as stale until the next write there.
+        const arrangement = Object.fromEntries(
+          Object.entries(doc.arrangement).filter(([key]) => key.slice(key.indexOf(":") + 1) !== id),
+        );
         return {
           ...doc,
           groups: doc.groups
@@ -60,6 +65,7 @@ export function useGroups() {
             .map((entry) => (entry.parentId === id ? { ...entry, parentId: null } : entry)),
           membership: reassign(doc.membership),
           workspaceMembership: reassign(doc.workspaceMembership),
+          arrangement,
         };
       }),
     [update],
@@ -111,20 +117,26 @@ export function useGroups() {
       })),
     [update],
   );
-  /** Moves a group to `index` in the display order (an index among the other groups). */
-  const reorderGroup = useCallback(
-    (id: string, index: number): Promise<boolean> =>
+  /**
+   * Stores the arrangement of the top level (null) or a group in `grouping` (see `shared/arrangement.ts`), after
+   * `patch` (a project or workspace moving into it), in one save. The groups array takes the new order of the
+   * groups in it, so menus listing groups follow the display.
+   */
+  const arrange = useCallback(
+    (
+      grouping: ArrangedGrouping,
+      groupId: string | null,
+      order: string[],
+      patch?: (doc: GroupsDocument) => GroupsDocument,
+    ): Promise<boolean> =>
       update((doc) => {
-        const moved = doc.groups.find((entry) => entry.id === id);
-        if (!moved) return doc;
-        const others = doc.groups.filter((entry) => entry.id !== id);
-        return { ...doc, groups: [...others.slice(0, index), moved, ...others.slice(index)] };
+        const base = patch ? patch(doc) : doc;
+        return {
+          ...base,
+          groups: withGroupOrder(base.groups, order),
+          arrangement: { ...base.arrangement, [arrangementKey(grouping, groupId)]: order },
+        };
       }),
-    [update],
-  );
-  /** Replaces the project display order (project keys). */
-  const setProjectOrder = useCallback(
-    (projectOrder: string[]): Promise<boolean> => update((doc) => ({ ...doc, projectOrder })),
     [update],
   );
   return {
@@ -137,7 +149,6 @@ export function useGroups() {
     moveGroup,
     moveProject,
     moveWorkspace,
-    reorderGroup,
-    setProjectOrder,
+    arrange,
   };
 }
