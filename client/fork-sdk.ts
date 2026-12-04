@@ -1,3 +1,4 @@
+import type { PluginTheme } from "@getpaseo/plugin";
 import * as sdkClient from "@getpaseo/plugin/client";
 import * as sdkUi from "@getpaseo/plugin/client/ui";
 import type { ProjectRef } from "@getpaseo/plugin/client";
@@ -97,4 +98,72 @@ export function workspaceReadMarks(handle: object): WorkspaceReadMarks | null {
   const markUnread = value.markUnread as () => Promise<void>;
   const markRead = value.markRead as () => Promise<void>;
   return { markUnread: () => markUnread.call(handle), markRead: () => markRead.call(handle) };
+}
+
+/** Sidebar tokens of the forked app's theme; all optional (undefined on a stock app). */
+interface ForkThemeColors {
+  readonly surfaceSidebar?: string;
+  readonly surfaceSidebarHover?: string;
+  readonly surfaceSidebarSelected?: string;
+  readonly foregroundExtraMuted?: string;
+  readonly statusDotSuccess?: string;
+  readonly statusDotWarning?: string;
+  readonly statusDotDanger?: string;
+  readonly statusDotRunning?: string;
+}
+
+/** The view's sidebar colors: the forked app's sidebar tokens, else the documented fallbacks. */
+export interface SidebarColors {
+  /** The sidebar background. */
+  readonly surface: string;
+  /** A hovered row's fill: the hover token, or the foreground faintly over the row (opacity below 1). */
+  readonly hover: { readonly color: string; readonly opacity: number };
+  /** A selected row's fill. */
+  readonly selected: string;
+  /** Timestamps, counts and separators. */
+  readonly tertiary: string;
+  /** Status dots per indicator: running, needs input, failed, ready to review (attention). */
+  readonly statusDot: {
+    readonly running: string;
+    readonly needsInput: string;
+    readonly failed: string;
+    readonly attention: string;
+  };
+  /** The theme's light or dark scheme, when the app says; null leaves callers to guess. */
+  readonly colorScheme: "light" | "dark" | null;
+}
+
+/** Opacity of the foreground hover fill used without the hover token. */
+const HOVER_OVERLAY_OPACITY = 0.06;
+
+const cache = new WeakMap<PluginTheme, SidebarColors>();
+
+/**
+ * The one place that reads the forked theme tokens, with the fallbacks Paseo documents: surfaceSidebar →
+ * surface0, surfaceSidebarSelected → surface2, foregroundExtraMuted → foregroundMuted, statusDotRunning →
+ * accent, other dots → status*. Without surfaceSidebarHover the hover stays the 6% foreground overlay, which
+ * reads on every sidebar surface (a solid surface1 can vanish).
+ */
+export function sidebarColors(theme: PluginTheme): SidebarColors {
+  const cached = cache.get(theme);
+  if (cached) return cached;
+  const colors = theme.colors as PluginTheme["colors"] & ForkThemeColors;
+  const scheme = (theme as { colorScheme?: unknown }).colorScheme;
+  const value: SidebarColors = {
+    surface: colors.surfaceSidebar ?? colors.surface0,
+    hover: colors.surfaceSidebarHover
+      ? { color: colors.surfaceSidebarHover, opacity: 1 }
+      : { color: colors.foreground, opacity: HOVER_OVERLAY_OPACITY },
+    selected: colors.surfaceSidebarSelected ?? colors.surface2,
+    tertiary: colors.foregroundExtraMuted ?? colors.foregroundMuted,
+    statusDot: {
+      running: colors.statusDotRunning ?? colors.accent,
+      needsInput: colors.statusDotWarning ?? colors.statusWarning,
+      failed: colors.statusDotDanger ?? colors.statusDanger,
+      attention: colors.statusDotSuccess ?? colors.statusSuccess,
+    },
+    colorScheme: scheme === "light" || scheme === "dark" ? scheme : null,
+  };
+  cache.set(theme, value);
+  return value;
 }

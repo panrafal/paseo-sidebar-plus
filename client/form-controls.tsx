@@ -2,6 +2,7 @@ import type { PluginTheme } from "@getpaseo/plugin";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { type ReactNode, useEffect, useRef } from "react";
 import { Animated, Easing, Platform, Pressable, Text, View } from "react-native";
+import { sidebarColors } from "./fork-sdk";
 import { type MessageKey, useT } from "./i18n";
 
 /**
@@ -29,8 +30,10 @@ function withAlpha(color: string, alpha: number): string {
     .padStart(2, "0")}`;
 }
 
-/** True when the theme is dark, judged by the luminance of its base surface. */
+/** True when the theme is dark: the app's color scheme when it says, else judged by the base surface's luminance. */
 function isDarkTheme(theme: PluginTheme): boolean {
+  const scheme = sidebarColors(theme).colorScheme;
+  if (scheme) return scheme === "dark";
   const match = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(theme.colors.surface0);
   if (!match) return true;
   const [r, g, b] = match.slice(1).map((part) => Number.parseInt(part, 16));

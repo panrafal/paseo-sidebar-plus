@@ -10,8 +10,9 @@ import { CountChip } from "./count-chip";
 import { useDoublePress } from "./double-press";
 import { FIELD_MIN_EMS, FieldLine, type RowFieldValues } from "./field-line";
 import { groupColorValue } from "./group-editor";
-import { HOVER_FILL_OPACITY, HoverFill, type HoverReveal, RowRevealContext, useClearOnUnmount, useHoverReveal } from "./hover-reveal";
+import { HoverFill, type HoverReveal, RowRevealContext, useClearOnUnmount, useHoverReveal } from "./hover-reveal";
 import { useT } from "./i18n";
+import { sidebarColors } from "./fork-sdk";
 import { useHostFieldValue } from "./host-field";
 import { type ProjectIconSource, ProjectStatusIcon, useRowSurface } from "./project-icon";
 import type { Appearance } from "../shared/appearance";
@@ -208,8 +209,8 @@ function ProjectSlot({
   const t = useT();
   const surface = useRowSurface(theme);
   const backdrop = active
-    ? { surface: theme.colors.surface2, overlay: null }
-    : { surface, overlay: hovered ? { color: theme.colors.foreground, opacity: HOVER_FILL_OPACITY } : null };
+    ? { surface: sidebarColors(theme).selected, overlay: null }
+    : { surface, overlay: hovered ? sidebarColors(theme).hover : null };
   return (
     <View
       accessibilityLabel={t("a11y.status", { status: t(`status.${indicator}`) })}
@@ -534,7 +535,7 @@ export const WorkspaceRow = memo(function WorkspaceRow({
         paddingLeft: indent ?? (outsideProject ? LIST_INSET + 4 : metrics.rowIndent),
         justifyContent: "center",
         gap: metrics.lineGap,
-        backgroundColor: active ? theme.colors.surface2 : "transparent",
+        backgroundColor: active ? sidebarColors(theme).selected : "transparent",
         opacity: archiving ? 0.6 : 1,
       }}
     >
@@ -619,7 +620,7 @@ export const WorkspaceRow = memo(function WorkspaceRow({
           <Text
             style={{
               flexShrink: 0,
-              color: theme.colors.foregroundMuted,
+              color: sidebarColors(theme).tertiary,
               fontSize: metrics.secondaryFontSize,
               lineHeight: metrics.primaryLineHeight,
             }}

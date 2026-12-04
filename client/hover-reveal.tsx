@@ -1,6 +1,7 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
+import { sidebarColors } from "./fork-sdk";
 import { isFocusVisible } from "./web";
 
 /** Hover and focus handlers for one part of a row (the row itself, or one of its buttons). */
@@ -113,14 +114,11 @@ export function useClearOnUnmount(reveal: HoverReveal | undefined, part: string)
 }
 
 /**
- * Hover fill for a row or heading: the foreground color at low opacity over whatever is behind, so it reads
- * on every theme. The plugin theme has no sidebar hover token, and a solid `surface1` vanishes where the host
- * sidebar is itself `surface1` or `surface2`; Paseo derives its hover the same way, one step toward the
- * foreground. The active row keeps its solid `surface2` and draws no fill.
+ * Hover fill for a row or heading: the app's sidebar hover color when its theme has one (forked app), else the
+ * foreground color at low opacity over whatever is behind, so it reads on every theme (a solid `surface1`
+ * vanishes where the host sidebar is itself `surface1` or `surface2`). See `sidebarColors`. The active row keeps
+ * its selected fill and draws no fill.
  */
-/** Opacity of the foreground color in the hover fill. */
-export const HOVER_FILL_OPACITY = 0.06;
-
 export function HoverFill({
   visible,
   top = 0,
@@ -132,6 +130,7 @@ export function HoverFill({
   theme: PluginTheme;
 }) {
   if (!visible) return null;
+  const hover = sidebarColors(theme).hover;
   return (
     <View
       pointerEvents="none"
@@ -141,8 +140,8 @@ export function HoverFill({
         right: 0,
         bottom: 0,
         left: 0,
-        backgroundColor: theme.colors.foreground,
-        opacity: HOVER_FILL_OPACITY,
+        backgroundColor: hover.color,
+        opacity: hover.opacity,
       }}
     />
   );

@@ -2,6 +2,7 @@ import type { PluginTheme, PluginWorkspaceSnapshot, WorkspaceIndicator } from "@
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { memo, useEffect } from "react";
 import { Animated, Easing, Platform, View } from "react-native";
+import { sidebarColors } from "./fork-sdk";
 import { useT } from "./i18n";
 
 /** Width of the leading status slot on a workspace row; secondary lines indent by it. */
@@ -21,16 +22,18 @@ const RING_HEAD_OPACITY = 0.9;
 const RING_PERIOD_MS = 900;
 const DONE_OPACITY = 0.3;
 
+/** A status dot's color: the app's sidebar status dot tokens, else the status colors (see `sidebarColors`). */
 export function indicatorColor(theme: PluginTheme, indicator: string): string {
+  const dots = sidebarColors(theme).statusDot;
   switch (indicator) {
     case "needs_input":
-      return theme.colors.statusWarning;
+      return dots.needsInput;
     case "attention":
-      return theme.colors.statusSuccess;
+      return dots.attention;
     case "failed":
-      return theme.colors.statusDanger;
+      return dots.failed;
     case "running":
-      return theme.colors.accent;
+      return dots.running;
     default:
       return theme.colors.border;
   }

@@ -2,6 +2,7 @@ import type { PluginTheme } from "@getpaseo/plugin";
 import { Fragment, type ReactNode, useState } from "react";
 import { type LayoutChangeEvent, Text, View } from "react-native";
 import type { DensityMetrics, RowField } from "../shared/display-settings";
+import { sidebarColors } from "./fork-sdk";
 import { RowRevealContext } from "./hover-reveal";
 
 /**
@@ -189,7 +190,7 @@ export function FieldLine({
     // measured width could be a fraction short and cut its last character.
     return Math.ceil(Math.min(natural, Math.max(floor, readableMin)) + 0.5);
   };
-  const separator = <Text style={[text, { flexShrink: 0 }]}>{" · "}</Text>;
+  const separator = <Text style={[text, { flexShrink: 0, color: sidebarColors(theme).tertiary }]}>{" · "}</Text>;
   const onLineLayout = (event: LayoutChangeEvent) => {
     const width = event.nativeEvent.layout.width - paddingLeft;
     setLineWidth((current) => (Math.abs(current - width) < 0.5 ? current : width));
