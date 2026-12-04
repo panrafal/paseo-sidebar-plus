@@ -16,6 +16,10 @@ const isListenerTarget = (value: unknown): value is ListenerTarget =>
 interface MatchableElement {
   matches(selector: string): boolean;
 }
+interface FocusableElement extends MatchableElement {
+  blur(): void;
+}
+declare const document: { readonly activeElement: unknown };
 declare const window: {
   open(url: string, target: string, features: string): unknown;
   getComputedStyle(element: DomElement): { backgroundColor: string };
@@ -75,6 +79,43 @@ export function useContextMenu(onOpen: ((anchor: MenuAnchor | null) => void) | n
     attached.current = isListenerTarget(node) ? node : null;
     attached.current?.addEventListener("contextmenu", listener.current);
   }, []);
+}
+
+function matchesFocusVisible(element: MatchableElement): boolean {
+  try {
+    return element.matches(":focus-visible");
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * Web: for an overlay (a popover menu) opened with the pointer, drops the focus the overlay hands back to its
+ * opener (the row or ⋮ button) when it closes. Otherwise closing with Escape leaves that row focused, and
+ * since a key closed it the browser counts the focus as `:focus-visible`: the row keeps its actions revealed
+ * and a focus ring until the next click. Openers focused from the keyboard keep their focus.
+ * Call it in the overlay's own component; it reads the focused element on the first render, before the overlay
+ * takes focus. Native: a no-op.
+ */
+export function useBlurOpenerOnClose(): void {
+  const [opener] = useState(() => {
+    if (!IS_WEB) return null;
+    const element = document.activeElement;
+    if (typeof element !== "object" || element === null) return null;
+    const focusable = element as Partial<FocusableElement>;
+    if (typeof focusable.blur !== "function" || typeof focusable.matches !== "function") return null;
+    return matchesFocusVisible(focusable as FocusableElement) ? null : (focusable as FocusableElement);
+  });
+  useEffect(
+    () => () => {
+      if (!opener) return;
+      // After the overlay has unmounted and restored focus.
+      setTimeout(() => {
+        if (document.activeElement === opener) opener.blur();
+      }, 0);
+    },
+    [opener],
+  );
 }
 
 /**

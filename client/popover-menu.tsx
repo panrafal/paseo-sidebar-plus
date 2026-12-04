@@ -4,7 +4,7 @@ import { type ReactNode, createContext, useContext, useEffect, useRef, useState 
 import { Modal, Pressable, ScrollView, Text, View, type ViewStyle, useWindowDimensions } from "react-native";
 import { Button } from "./group-editor";
 import { useT } from "./i18n";
-import { useContextMenu, useEscapeKey } from "./web";
+import { useBlurOpenerOnClose, useContextMenu, useEscapeKey } from "./web";
 
 /**
  * Where a menu opens from, in window coordinates (`measureInWindow`, or the pointer of a right-click).
@@ -144,6 +144,7 @@ function Popover({
     above.current = null;
   }, [anchor]);
   useEscapeKey(true, onClose);
+  useBlurOpenerOnClose();
   // Right-clicking outside closes the menu instead of showing the browser's menu over it.
   const backdropRef = useContextMenu(onClose);
 
