@@ -123,6 +123,7 @@ export class DescriptorStore {
         {
           pullRequest: number === null ? null : `${repositoryOf(subject.hostId, descriptor)}#${number}`,
           number,
+          title: pr.title?.trim() || null,
           stack: stack ? { id: stack.id.replace(/\u0000/g, "/"), members: stack.members } : null,
         },
       ]);

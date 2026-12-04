@@ -6,6 +6,7 @@ import {
   bucketOf,
   bucketPrefix,
   compileInclude,
+  stackBucketTitle,
   matchesInclude,
   qualifiesForGroupBy,
 } from "./auto-include";
@@ -823,6 +824,27 @@ export function buildListModel(input: ListModelInput): ListModel {
       return stored ? [...applyStoredOrder(keys, stored, (key) => key)] : keys;
     };
     const recordOf = new Map(listed.map((record) => [record.key, record]));
+    /** Per PR stack id, the listed workspace of each member PR number (the first one listed), for stack headings. */
+    const stackMembers = new Map<string, Map<number, WorkspaceRecord>>();
+    for (const record of listed) {
+      const identity = input.pullRequests.get(record.key);
+      if (!identity?.stack || identity.number === null) continue;
+      let members = stackMembers.get(identity.stack.id);
+      if (!members) stackMembers.set(identity.stack.id, (members = new Map()));
+      if (!members.has(identity.number)) members.set(identity.number, record);
+    }
+    /** A stack bucket's heading (`#<base PR> <title>`, see `stackBucketTitle`); other buckets keep their name. */
+    const bucketName = (bucket: Bucket, identity: PullRequestIdentity | undefined): string => {
+      if (!bucket.key.startsWith("stack:") || !identity?.stack) return bucket.name;
+      const members = stackMembers.get(identity.stack.id);
+      const title = stackBucketTitle(identity.stack.members, (number) => {
+        const record = members?.get(number);
+        return record
+          ? { pullRequestTitle: input.pullRequests.get(record.key)?.title ?? null, workspaceTitle: labelOf(record) }
+          : null;
+      });
+      return title ?? bucket.name;
+    };
     /**
      * A group's included workspaces (`keys`, in order) laid out under its "Group by": the top-level ones (a child
      * whose parent is included follows it) fall into buckets; buckets of two or more become virtual groups, lone
@@ -852,8 +874,11 @@ export function buildListModel(input: ListModelInput): ListModel {
       for (const key of keys) {
         const record = recordOf.get(key);
         if (roots.get(key) !== key || !record) continue;
-        const bucket = bucketOf(record, rule, groupBy, input.pullRequests.get(key));
-        if (!bucket) continue;
+        const identity = input.pullRequests.get(key);
+        const found = bucketOf(record, rule, groupBy, identity);
+        if (!found) continue;
+        // The key stays the bucket's identity (fold state, manual order); only the shown name changes.
+        const bucket = { ...found, name: bucketName(found, identity) };
         bucketOfRoot.set(key, bucket);
         bucketSize.set(bucket.key, (bucketSize.get(bucket.key) ?? 0) + 1);
       }
@@ -891,7 +916,7 @@ export function buildListModel(input: ListModelInput): ListModel {
       for (const root of plainRoots) {
         const bucket = bucketOfRoot.get(root);
         const record = recordOf.get(root);
-        const prefix = bucket && record ? bucketPrefix(bucket, record) : null;
+        const prefix = bucket && record ? bucketPrefix(bucket, record, input.pullRequests.get(root)) : null;
         if (prefix) prefixes.set(root, prefix);
       }
       return { tokens, plain, buckets, prefixes };

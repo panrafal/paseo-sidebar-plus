@@ -116,6 +116,8 @@ export interface PullRequestIdentity {
   /** The PR's repository-qualified identity (`<repo>#<number>`); null without a numbered PR. */
   readonly pullRequest: string | null;
   readonly number: number | null;
+  /** The PR's title, trimmed; null when the descriptor has none (or an empty one). */
+  readonly title: string | null;
   /** The PR's stack: stable id and PR numbers base first; null when it is not in a stack. */
   readonly stack: { readonly id: string; readonly members: readonly number[] } | null;
 }
@@ -138,6 +140,31 @@ export function stackBucketName(members: readonly number[]): string {
   const labels = members.map((number) => `#${number}`);
   const shown = labels.length > STACK_NAME_LIMIT ? [...labels.slice(0, 2), "…", labels[labels.length - 1]] : labels;
   return shown.join(" → ");
+}
+
+/** A stack member as the list knows it: its PR's title and the display title of its workspace. */
+export interface StackMemberTitles {
+  readonly pullRequestTitle: string | null;
+  readonly workspaceTitle: string;
+}
+
+/**
+ * A PR stack's heading: `#<number> <title>` of its base PR (the member closest to the base branch), the title
+ * being the PR's own, else its workspace's display title. When the base PR has no workspace in the list, the
+ * lowest member that has one names it (its number and title, so the two always belong together). Null when no
+ * member has a workspace (the caller keeps `stackBucketName`).
+ */
+export function stackBucketTitle(
+  members: readonly number[],
+  memberOf: (number: number) => StackMemberTitles | null,
+): string | null {
+  for (const number of members) {
+    const member = memberOf(number);
+    if (!member) continue;
+    const title = member.pullRequestTitle?.trim() || member.workspaceTitle.trim();
+    return title ? `#${number} ${title}` : `#${number}`;
+  }
+  return null;
 }
 
 /** The pattern has at least one capture group (an empty-string alternative always matches, with every group unset). */
@@ -198,7 +225,11 @@ export function qualifiesForGroupBy(
   return groupBy === "none" || bucketOf(subject, rule, groupBy, identity) !== null;
 }
 
-/** The prefix a lone workspace of a bucket shows before its title; null when the title already starts with it. */
-export function bucketPrefix(bucket: Bucket, subject: IncludeSubject): string | null {
-  return displayTitleOf(subject).toLowerCase().startsWith(bucket.name.toLowerCase()) ? null : bucket.name;
+/**
+ * The prefix a lone workspace of a bucket shows before its title; null when the title already starts with it. A
+ * stack's lone visible member shows its own PR number (`#1952`), as under PR grouping, not the stack's name.
+ */
+export function bucketPrefix(bucket: Bucket, subject: IncludeSubject, identity?: PullRequestIdentity): string | null {
+  const name = bucket.key.startsWith("stack:") && identity?.number != null ? `#${identity.number}` : bucket.name;
+  return displayTitleOf(subject).toLowerCase().startsWith(name.toLowerCase()) ? null : name;
 }
