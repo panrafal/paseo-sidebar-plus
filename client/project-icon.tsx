@@ -5,7 +5,7 @@ import { Text, View } from "react-native";
 import type { Appearance } from "../shared/appearance";
 import { ForkProjectIcon } from "./fork-sdk";
 import { GroupIconView, groupColorValue } from "./group-editor";
-import { NeedsInputAlert, StatusRing, indicatorColor } from "./status-indicator";
+import { NeedsInputAlert, ROW_PROJECT_ICON_SIZE, StatusRing, indicatorColor } from "./status-indicator";
 
 /**
  * Fill colors of the default project icon, as Paseo's identity colors: muted tones that all carry a white
@@ -121,8 +121,6 @@ export function useRowSurface(theme: PluginTheme): string {
   return useContext(RowSurfaceContext) ?? theme.colors.surface0;
 }
 
-/** Size of the project icon in a row's leading slot. */
-export const ROW_PROJECT_ICON_SIZE = 16;
 /** The status badge's shell, straddling the icon's bottom-right corner, as in Paseo's project icon. */
 const BADGE_SIZE = 12;
 const BADGE_OFFSET = -4;

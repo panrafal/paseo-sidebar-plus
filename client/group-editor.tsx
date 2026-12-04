@@ -12,6 +12,7 @@ import { HeadingTrailing } from "./heading-actions";
 import { HoverFill, useHoverReveal } from "./hover-reveal";
 import { IncludeFields, includeErrors } from "./include-editor";
 import { LIST_INSET } from "../shared/display-settings";
+import { ROW_PROJECT_ICON_SIZE } from "./status-indicator";
 import { UrgentDot } from "./urgent-status";
 import { useT } from "./i18n";
 import type { MenuAnchor } from "./popover-menu";
@@ -565,13 +566,22 @@ export function HeadingMark({
   return null;
 }
 
+/** Size of an icon in a heading's fold slot: at least a row's project icon, so headings read as large as rows. */
+export function foldIconSize(fontSize: number): number {
+  return Math.max(ROW_PROJECT_ICON_SIZE, fontSize + 1);
+}
+
 /**
  * A heading's fold slot: the collapse chevron, or, with "Show icons instead of arrows" (`iconFold`) and an
  * icon set, that icon. Pointer layouts swap the icon for the chevron while the heading is hovered or focused,
  * so the slot still says it folds. Touch layouts have no hover: the icon stays (the least surprising choice,
  * as a chevron next to it would undo the point of the option) and tapping the heading still folds it.
- * Headings without an icon keep the chevron. With the option on, the slot is one icon wide either way, so
- * hovering never moves the title.
+ * Headings without an icon keep the chevron.
+ *
+ * The slot is the chevron's width on every heading kind, with an icon or not, so titles line up across
+ * headings and hovering never moves them. An icon is drawn at `foldIconSize` (wider than the chevron), centred
+ * on the slot and spilling evenly into the inset and the gap; it fits the heading's line height, so the heading
+ * keeps its height.
  */
 export function HeadingFold({
   collapsed,
@@ -585,7 +595,7 @@ export function HeadingFold({
 }: {
   collapsed: boolean;
   appearance: Appearance;
-  /** The icon where the appearance has none (a project's default icon); it takes the slot as a set icon would. */
+  /** The icon where the appearance has none (a project's default icon, drawn at `foldIconSize`); it takes the slot as a set icon would. */
   fallbackIcon?: ReactNode;
   iconFold: boolean;
   /** The heading is hovered or keyboard-focused. */
@@ -594,17 +604,23 @@ export function HeadingFold({
   theme: PluginTheme;
   fontSize: number;
 }) {
-  const chevron = <Icon name={collapsed ? "ChevronRight" : "ChevronDown"} color={theme.colors.foregroundMuted} size={fontSize} />;
-  if (!iconFold || (!appearance.icon && !fallbackIcon)) return chevron;
-  const showIcon = touch || !revealed;
+  const hasIcon = iconFold && (appearance.icon !== null || fallbackIcon !== null);
+  const showIcon = hasIcon && (touch || !revealed);
+  const iconSize = foldIconSize(fontSize);
   return (
-    <View style={{ width: fontSize + 1, alignItems: "center", justifyContent: "center" }}>
+    <View style={{ width: fontSize, alignItems: "center", justifyContent: "center" }}>
       {!showIcon ? (
-        chevron
-      ) : appearance.icon ? (
-        <GroupIconView icon={appearance.icon} color={groupColorValue(appearance.color, theme)} size={fontSize + 1} />
+        <Icon name={collapsed ? "ChevronRight" : "ChevronDown"} color={theme.colors.foregroundMuted} size={fontSize} />
       ) : (
-        fallbackIcon
+        <View
+          style={{ width: iconSize, marginHorizontal: (fontSize - iconSize) / 2, alignItems: "center", justifyContent: "center" }}
+        >
+          {appearance.icon ? (
+            <GroupIconView icon={appearance.icon} color={groupColorValue(appearance.color, theme)} size={iconSize} />
+          ) : (
+            fallbackIcon
+          )}
+        </View>
       )}
     </View>
   );

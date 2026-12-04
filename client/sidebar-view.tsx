@@ -50,6 +50,7 @@ import {
   GroupHeader,
   HeadingFold,
   HeadingMark,
+  foldIconSize,
   groupColorValue,
   headingNameColor,
 } from "./group-editor";
@@ -185,11 +186,18 @@ function ProjectHeader({
       color={appearance.color ? groupColorValue(appearance.color, theme) : undefined}
     />
   );
+  const foldIcon = (
+    <DefaultProjectIcon
+      project={projectIcon}
+      size={foldIconSize(fontSize)}
+      color={appearance.color ? groupColorValue(appearance.color, theme) : undefined}
+    />
+  );
   const chevron = (
     <HeadingFold
       collapsed={collapsed}
       appearance={appearance}
-      fallbackIcon={defaultIcon}
+      fallbackIcon={foldIcon}
       iconFold={iconFold}
       revealed={reveal.revealed}
       touch={touch}

@@ -17,6 +17,9 @@ export const STATUS_TITLES: Record<WorkspaceIndicator, MessageKey> = {
 /** Width of the leading status slot on a workspace row; secondary lines indent by it. */
 export const STATUS_SLOT_SIZE = 16;
 
+/** Size of the project icon in a row's leading slot; icons in a heading's fold slot are at least this large. */
+export const ROW_PROJECT_ICON_SIZE = 16;
+
 // Geometry from Paseo's row indicator.
 const FILLED_DOT_SIZE = 6;
 const OVERLAY_DOT_SIZE = FILLED_DOT_SIZE + 2;
