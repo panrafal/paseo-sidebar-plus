@@ -989,6 +989,15 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
       appearance: projectAppearance(nodeKey, fallbackKeys),
     };
   };
+  /** The workspace's parent is in the same project (the same project name in "Project name" grouping). */
+  const sameProjectAsParent = (workspaceKey: string): boolean => {
+    const record = recordsByKey.get(workspaceKey);
+    const parent = record?.parentKey ? recordsByKey.get(record.parentKey) : undefined;
+    if (!record || !parent) return false;
+    return grouping === "projectName"
+      ? projectNameKey(record.projectName) === projectNameKey(parent.projectName)
+      : record.projectKey === parent.projectKey;
+  };
   /**
    * The rows of a container. `rowDrag`: how they drag (reorder with "Manual order", Pinned always; in project
    * groupings, into groups and back); null leaves them still. Children render beneath their parent, inside its
@@ -1017,6 +1026,9 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
                 : null,
           }
         : undefined;
+      // A child of the same project as its parent reads as part of the parent's project: the plain status mark
+      // and no project field, as children under a project heading show.
+      const sameProject = row.depth > 0 && sameProjectAsParent(row.key);
       const content = trackRow(
         <WorkspaceRow
           reference={reference}
@@ -1024,11 +1036,11 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
           navigation={navigation}
           theme={theme}
           settings={settings}
-          outsideProject={options.outsideProject}
+          outsideProject={options.outsideProject && !sameProject}
           indent={row.depth > 0 ? baseIndent + row.depth * childStep : options.indent}
           tree={tree}
           titlePrefix={row.titlePrefix}
-          project={options.projectIcons ? rowProjectOf(row.key) : null}
+          project={options.projectIcons && !sameProject ? rowProjectOf(row.key) : null}
           pressProps={draggable ? pressProps : undefined}
           touch={touch}
           onMenu={openWorkspaceMenu}
