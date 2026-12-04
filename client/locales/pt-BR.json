@@ -119,7 +119,8 @@
     "expandAll": "Expandir todas as seções",
     "runningAgents_one": "{{count}} agente em execução",
     "runningAgents_other": "{{count}} agentes em execução",
-    "stack": "Pull request {{position}} de {{size}} na pilha"
+    "stack": "Pull request {{position}} de {{size}} na pilha",
+    "host": "Host {{name}}"
   },
   "pinned": {
     "title": "Fixados",
@@ -199,7 +200,8 @@
     "labels": "Rótulos",
     "diffStats": "Alterações",
     "pullRequestReview": "Revisão do PR",
-    "pullRequestStack": "Pilha de PR"
+    "pullRequestStack": "Pilha de PR",
+    "host": "Host"
   },
   "filter": {
     "host": "Host",
@@ -266,7 +268,9 @@
     "sectionRows": "Linhas por seção",
     "sectionAge": "Ocultar mais antigos que (dias)",
     "searchField": "Campo de busca",
-    "on": "Sim"
+    "on": "Sim",
+    "hostDisplay": "Exibição do host",
+    "iconAndName": "Ícone + nome"
   },
   "bulkArchive": {
     "title": "Arquivar workspaces em {{name}}",

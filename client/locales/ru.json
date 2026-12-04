@@ -125,7 +125,8 @@
     "runningAgents_few": "Выполняются {{count}} агента",
     "runningAgents_many": "Выполняются {{count}} агентов",
     "runningAgents_other": "Выполняются {{count}} агента",
-    "stack": "Пул-реквест {{position}} из {{size}} в стеке"
+    "stack": "Пул-реквест {{position}} из {{size}} в стеке",
+    "host": "Хост {{name}}"
   },
   "pinned": {
     "title": "Закреплённые",
@@ -205,7 +206,8 @@
     "labels": "Метки",
     "diffStats": "Изменения",
     "pullRequestReview": "Ревью PR",
-    "pullRequestStack": "Стек PR"
+    "pullRequestStack": "Стек PR",
+    "host": "Хост"
   },
   "filter": {
     "host": "Хост",
@@ -278,7 +280,9 @@
     "sectionRows": "Строк в разделе",
     "sectionAge": "Скрывать старше (дней)",
     "searchField": "Поле поиска",
-    "on": "Вкл."
+    "on": "Вкл.",
+    "hostDisplay": "Отображение хоста",
+    "iconAndName": "Значок + имя"
   },
   "bulkArchive": {
     "title": "Архивировать рабочие пространства в {{name}}",

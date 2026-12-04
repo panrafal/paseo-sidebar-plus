@@ -9,6 +9,7 @@ export type FieldPlacement = (typeof FIELD_PLACEMENTS)[number];
 
 /** Configurable row fields, in render order within a line. */
 export const ROW_FIELDS = [
+  "host",
   "branch",
   "project",
   "pullRequest",
@@ -22,6 +23,7 @@ export const ROW_FIELDS = [
 export type RowField = (typeof ROW_FIELDS)[number];
 
 export const DEFAULT_FIELD_PLACEMENTS: Readonly<Record<RowField, FieldPlacement>> = {
+  host: "hidden",
   branch: "line2",
   project: "hidden",
   pullRequest: "line3",
@@ -44,6 +46,10 @@ export type TitleSource = (typeof TITLE_SOURCES)[number];
 /** Checks badge: icon plus text ("passed", "2 failed"), icon only, or hidden. */
 export const CHECKS_DISPLAYS = ["iconAndText", "icon", "none"] as const;
 export type ChecksDisplay = (typeof CHECKS_DISPLAYS)[number];
+
+/** Host field: icon and host name, or the icon only. */
+export const HOST_DISPLAYS = ["iconAndName", "icon"] as const;
+export type HostDisplay = (typeof HOST_DISPLAYS)[number];
 
 /**
  * Sidebar sections, as in Paseo's sidebar grouping: by project (with Sidebar+ groups), by status bucket,
@@ -140,6 +146,7 @@ export const displaySettings = defineSettings({
   schema: z.object({
     fields: z
       .object({
+        host: placement.default(DEFAULT_FIELD_PLACEMENTS.host),
         branch: placement.default(DEFAULT_FIELD_PLACEMENTS.branch),
         project: placement.default(DEFAULT_FIELD_PLACEMENTS.project),
         pullRequest: placement.default(DEFAULT_FIELD_PLACEMENTS.pullRequest),
@@ -154,6 +161,7 @@ export const displaySettings = defineSettings({
     title: z.enum(TITLE_SOURCES).default("title"),
     grouping: z.enum(GROUPINGS).default("project").catch("project"),
     checksDisplay: z.enum(CHECKS_DISPLAYS).default("iconAndText"),
+    hostDisplay: z.enum(HOST_DISPLAYS).default("iconAndName").catch("iconAndName"),
     // `catch`: a stored "manual" value from before Manual moved into the Order row falls back to the default.
     sort: z.enum(SORT_ORDERS).default("created").catch("created"),
     /** Drag workspaces into a saved order per project; workspaces not yet dragged keep their `sort` slot. */

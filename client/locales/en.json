@@ -119,7 +119,8 @@
     "expandAll": "Expand all sections",
     "runningAgents_one": "{{count}} agent running",
     "runningAgents_other": "{{count}} agents running",
-    "stack": "Pull request {{position}} of {{size}} in its stack"
+    "stack": "Pull request {{position}} of {{size}} in its stack",
+    "host": "Host {{name}}"
   },
   "pinned": {
     "title": "Pinned",
@@ -199,7 +200,8 @@
     "labels": "Labels",
     "diffStats": "Diff stats",
     "pullRequestReview": "PR review",
-    "pullRequestStack": "PR stack"
+    "pullRequestStack": "PR stack",
+    "host": "Host"
   },
   "filter": {
     "host": "Host",
@@ -266,7 +268,9 @@
     "sectionRows": "Rows per section",
     "sectionAge": "Hide older than (days)",
     "searchField": "Search field",
-    "on": "On"
+    "on": "On",
+    "hostDisplay": "Host display",
+    "iconAndName": "Icon + name"
   },
   "bulkArchive": {
     "title": "Archive workspaces in {{name}}",

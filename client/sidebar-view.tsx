@@ -44,6 +44,7 @@ import {
 } from "./group-editor";
 import { type MessageKey, useT } from "./i18n";
 import { useGroups } from "./groups";
+import { HostAppearanceContext, useHostAppearanceResolver } from "./host-field";
 import { GroupMenu } from "./group-menu";
 import type { ProjectTarget } from "./move-project";
 import { ActionMenu, type MenuAnchor, MenuItem } from "./popover-menu";
@@ -718,6 +719,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
     setPinnedAppearance,
   } = useAppearance();
   const hosts = useHosts();
+  const hostAppearance = useHostAppearanceResolver(theme, settings.hostDisplay);
   const backgroundWhere = settings.showBackground ? undefined : hideBackground;
   const pinnedBackgroundWhere = settings.showBackground ? isPinned : isPinnedForeground;
   /** Before filters: the filter options, "were there workspaces at all", and full orders for drags made while filtered. */
@@ -1428,6 +1430,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
             void collapseControls.setAllCollapsed(shownTargets, value);
           }}
         />
+        <HostAppearanceContext.Provider value={hostAppearance}>
         <RowMenuContext.Provider value={rowMenus}>
           <View ref={viewportRef} collapsable={false} style={{ flex: 1 }}>
             <ScrollView
@@ -1660,6 +1663,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
             ) : null}
           </View>
         </RowMenuContext.Provider>
+        </HostAppearanceContext.Provider>
         <GroupEditorModal
           open={editing !== undefined}
           group={editing ?? null}

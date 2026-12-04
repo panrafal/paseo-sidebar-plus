@@ -119,7 +119,8 @@
     "expandAll": "모든 섹션 펼치기",
     "runningAgents_one": "에이전트 {{count}}개 실행 중",
     "runningAgents_other": "에이전트 {{count}}개 실행 중",
-    "stack": "스택의 풀 리퀘스트 {{position}}/{{size}}"
+    "stack": "스택의 풀 리퀘스트 {{position}}/{{size}}",
+    "host": "호스트 {{name}}"
   },
   "pinned": {
     "title": "고정됨",
@@ -199,7 +200,8 @@
     "labels": "레이블",
     "diffStats": "변경 통계",
     "pullRequestReview": "PR 리뷰",
-    "pullRequestStack": "PR 스택"
+    "pullRequestStack": "PR 스택",
+    "host": "호스트"
   },
   "filter": {
     "host": "호스트",
@@ -266,7 +268,9 @@
     "sectionRows": "섹션당 행 수",
     "sectionAge": "다음보다 오래된 항목 숨기기(일)",
     "searchField": "검색 필드",
-    "on": "켜기"
+    "on": "켜기",
+    "hostDisplay": "호스트 표시",
+    "iconAndName": "아이콘 + 이름"
   },
   "bulkArchive": {
     "title": "{{name}}의 워크스페이스 보관",

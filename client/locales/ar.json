@@ -131,7 +131,8 @@
     "runningAgents_few": "{{count}} وكلاء قيد التشغيل",
     "runningAgents_many": "{{count}} وكيلًا قيد التشغيل",
     "runningAgents_other": "{{count}} وكيل قيد التشغيل",
-    "stack": "طلب السحب {{position}} من {{size}} في حزمته"
+    "stack": "طلب السحب {{position}} من {{size}} في حزمته",
+    "host": "المضيف {{name}}"
   },
   "pinned": {
     "title": "المثبّتة",
@@ -211,7 +212,8 @@
     "labels": "التسميات",
     "diffStats": "إحصاءات التغييرات",
     "pullRequestReview": "مراجعة طلب الدمج",
-    "pullRequestStack": "حزمة طلبات الدمج"
+    "pullRequestStack": "حزمة طلبات الدمج",
+    "host": "المضيف"
   },
   "filter": {
     "host": "المضيف",
@@ -290,7 +292,9 @@
     "sectionRows": "الصفوف لكل قسم",
     "sectionAge": "إخفاء الأقدم من (أيام)",
     "searchField": "حقل البحث",
-    "on": "تشغيل"
+    "on": "تشغيل",
+    "hostDisplay": "عرض المضيف",
+    "iconAndName": "أيقونة + اسم"
   },
   "bulkArchive": {
     "title": "أرشفة مساحات العمل في {{name}}",

@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Animated, Easing, Platform, Pressable, Text, View } from "react-native";
 import {
   type ChecksDisplay,
+  type HostDisplay,
   type DisplaySettings,
   type FieldPlacement,
   type Grouping,
@@ -26,6 +27,7 @@ import { type MessageKey, type Translate, useT } from "./i18n";
 import { useEscapeKey } from "./web";
 
 const FIELD_LABELS: Record<RowField, MessageKey> = {
+  host: "fields.host",
   branch: "fields.branch",
   project: "fields.project",
   pullRequest: "fields.pullRequest",
@@ -52,6 +54,11 @@ const CHECKS_DISPLAY_OPTIONS: readonly Option<ChecksDisplay>[] = [
   { label: "options.iconAndText", value: "iconAndText" },
   { label: "options.iconOnly", value: "icon" },
   { label: "options.hidden", value: "none" },
+];
+
+const HOST_DISPLAY_OPTIONS: readonly Option<HostDisplay>[] = [
+  { label: "options.iconAndName", value: "iconAndName" },
+  { label: "options.iconOnly", value: "icon" },
 ];
 
 const TITLE_OPTIONS: readonly Option<TitleSource>[] = [
@@ -1143,6 +1150,16 @@ export function ViewOptionsHeader({
                   value={settings.checksDisplay}
                   onChange={(value) => void setOption("checksDisplay", value)}
                   disabled={disabled || settings.fields.checks === "hidden"}
+                  theme={theme}
+                />
+              </OptionRow>
+              <OptionRow label={t("options.hostDisplay")} theme={theme}>
+                <Segmented
+                  label={t("options.hostDisplay")}
+                  options={HOST_DISPLAY_OPTIONS}
+                  value={settings.hostDisplay}
+                  onChange={(value) => void setOption("hostDisplay", value)}
+                  disabled={disabled || settings.fields.host === "hidden"}
                   theme={theme}
                 />
               </OptionRow>

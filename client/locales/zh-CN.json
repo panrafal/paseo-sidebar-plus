@@ -119,7 +119,8 @@
     "expandAll": "展开所有分区",
     "runningAgents_one": "{{count}} 个代理正在运行",
     "runningAgents_other": "{{count}} 个代理正在运行",
-    "stack": "堆栈中的拉取请求 {{position}}/{{size}}"
+    "stack": "堆栈中的拉取请求 {{position}}/{{size}}",
+    "host": "主机 {{name}}"
   },
   "pinned": {
     "title": "置顶",
@@ -199,7 +200,8 @@
     "labels": "标签",
     "diffStats": "差异统计",
     "pullRequestReview": "PR 审查",
-    "pullRequestStack": "PR 堆栈"
+    "pullRequestStack": "PR 堆栈",
+    "host": "主机"
   },
   "filter": {
     "host": "主机",
@@ -266,7 +268,9 @@
     "sectionRows": "每个分区的行数",
     "sectionAge": "隐藏早于（天）",
     "searchField": "搜索框",
-    "on": "开启"
+    "on": "开启",
+    "hostDisplay": "主机显示",
+    "iconAndName": "图标 + 名称"
   },
   "bulkArchive": {
     "title": "归档 {{name}} 中的工作区",

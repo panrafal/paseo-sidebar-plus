@@ -10,6 +10,7 @@ import { useDoublePress } from "./double-press";
 import { FieldLine, type RowFieldValues } from "./field-line";
 import { HoverFill, type HoverReveal, RowRevealContext, useClearOnUnmount, useHoverReveal } from "./hover-reveal";
 import { useT } from "./i18n";
+import { useHostFieldValue } from "./host-field";
 import { useLabelFieldValues } from "./label-fields";
 import { usePullRequestFieldValues } from "./pull-request-fields";
 import { useRunningAgentCount } from "./running-agents";
@@ -262,6 +263,7 @@ export const WorkspaceRow = memo(function WorkspaceRow({
   const pullRequest = usePullRequestFieldValues(reference, theme, fieldFont, settings.checksDisplay);
   const services = useServiceFieldValues(reference, theme, fieldFont);
   const labels = useLabelFieldValues(snapshot?.labels ?? null, theme, fieldFont);
+  const host = useHostFieldValue(reference.hostId, fieldFont);
   const now = useMinuteNow();
   const additions = workspace?.additions ?? 0;
   const deletions = workspace?.deletions ?? 0;
@@ -274,8 +276,8 @@ export const WorkspaceRow = memo(function WorkspaceRow({
             shrink: "none" as const,
           }
         : null;
-    return { ...text, diffStats, ...labels, ...pullRequest, ...services, ...fieldValues };
-  }, [snapshot, now, additions, deletions, theme, metrics, labels, pullRequest, services, fieldValues]);
+    return { ...text, diffStats, ...host, ...labels, ...pullRequest, ...services, ...fieldValues };
+  }, [snapshot, now, additions, deletions, theme, metrics, host, labels, pullRequest, services, fieldValues]);
   const lastActivity = settings.showLastActivity && snapshot ? lastActivityText(snapshot, now, t) : null;
   const runningAgents = useRunningAgentCount(reference, settings.showRunningAgents);
   const archiving = workspace?.archiving ?? false;

@@ -119,7 +119,8 @@
     "expandAll": "Déplier toutes les sections",
     "runningAgents_one": "{{count}} agent en cours",
     "runningAgents_other": "{{count}} agents en cours",
-    "stack": "Pull request {{position}} sur {{size}} dans sa pile"
+    "stack": "Pull request {{position}} sur {{size}} dans sa pile",
+    "host": "Hôte {{name}}"
   },
   "pinned": {
     "title": "Épinglés",
@@ -199,7 +200,8 @@
     "labels": "Libellés",
     "diffStats": "Stats de diff",
     "pullRequestReview": "Revue de la PR",
-    "pullRequestStack": "Pile de PR"
+    "pullRequestStack": "Pile de PR",
+    "host": "Hôte"
   },
   "filter": {
     "host": "Hôte",
@@ -266,7 +268,9 @@
     "sectionRows": "Lignes par section",
     "sectionAge": "Masquer au-delà de (jours)",
     "searchField": "Champ de recherche",
-    "on": "Oui"
+    "on": "Oui",
+    "hostDisplay": "Affichage de l’hôte",
+    "iconAndName": "Icône + nom"
   },
   "bulkArchive": {
     "title": "Archiver des espaces de travail dans {{name}}",

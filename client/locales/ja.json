@@ -119,7 +119,8 @@
     "expandAll": "すべてのセクションを展開",
     "runningAgents_one": "{{count}}件のエージェントが実行中",
     "runningAgents_other": "{{count}}件のエージェントが実行中",
-    "stack": "スタック内のプルリクエスト {{position}}/{{size}}"
+    "stack": "スタック内のプルリクエスト {{position}}/{{size}}",
+    "host": "ホスト {{name}}"
   },
   "pinned": {
     "title": "ピン留め",
@@ -199,7 +200,8 @@
     "labels": "ラベル",
     "diffStats": "差分統計",
     "pullRequestReview": "PR レビュー",
-    "pullRequestStack": "PR スタック"
+    "pullRequestStack": "PR スタック",
+    "host": "ホスト"
   },
   "filter": {
     "host": "ホスト",
@@ -266,7 +268,9 @@
     "sectionRows": "セクションごとの行数",
     "sectionAge": "次より古いものを非表示（日）",
     "searchField": "検索フィールド",
-    "on": "オン"
+    "on": "オン",
+    "hostDisplay": "ホストの表示",
+    "iconAndName": "アイコン + 名前"
   },
   "bulkArchive": {
     "title": "{{name}} のワークスペースをアーカイブ",
