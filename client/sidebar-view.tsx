@@ -55,7 +55,7 @@ import {
 import { type MessageKey, useT } from "./i18n";
 import { useGroups } from "./groups";
 import { type HostAppearance, HostAppearanceContext, useHostAppearanceResolver } from "./host-field";
-import { LabelBadge } from "./label-badge";
+import { LabelBadge, LabelColorContext, useLabelColorResolver } from "./label-badge";
 import { DefaultProjectIcon, type ProjectIconSource, RowSurfaceContext } from "./project-icon";
 import { projectNameKey } from "../shared/project-identity";
 import { GroupMenu } from "./group-menu";
@@ -711,6 +711,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
     setPinnedAppearance,
   } = useAppearance();
   const hosts = useHosts();
+  const labelColors = useLabelColorResolver();
   const hostAppearance = useHostAppearanceResolver(theme, settings.hostDisplay, settings.hostColors);
   const source = useListSource(settings, storedFilters);
   const { filters, filterOptions, hostLabels } = source;
@@ -1379,6 +1380,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
   const pinned = model.pinned;
   return (
     <WorkspaceDescriptorFeed hosts={hosts} store={descriptors}>
+      <LabelColorContext.Provider value={labelColors}>
       <View style={{ flex: 1 }}>
         <ViewOptionsHeader
           theme={theme}
@@ -1715,6 +1717,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
           theme={theme}
         />
       </View>
+      </LabelColorContext.Provider>
     </WorkspaceDescriptorFeed>
   );
 }

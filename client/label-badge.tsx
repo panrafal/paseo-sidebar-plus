@@ -1,7 +1,9 @@
 import type { PluginTheme } from "@getpaseo/plugin";
-import { createContext, useContext } from "react";
+import { createContext, useContext, useMemo } from "react";
 import { Text, View } from "react-native";
+import { useWorkspaceLabelColors } from "./fork-sdk";
 import { useT } from "./i18n";
+import { labelKey } from "../shared/filters";
 
 /** A label's colors for the current theme: its name in `foreground` on a `tint` ground. */
 export interface LabelColor {
@@ -20,6 +22,30 @@ const NO_COLORS: LabelColorResolver = () => null;
 
 /** The view's label color resolver; label badges read it. Without a provider every badge is neutral. */
 export const LabelColorContext = createContext<LabelColorResolver>(NO_COLORS);
+
+/**
+ * The view's label colors, from Paseo's label catalogs where the app provides them (null otherwise: neutral
+ * badges). A row's label matches on its own host (two hosts can color one name differently); lists that span
+ * hosts match on the label key and take the first host's color for it.
+ */
+export function useLabelColorResolver(): LabelColorResolver {
+  const labels = useWorkspaceLabelColors();
+  return useMemo(() => {
+    if (!labels || labels.length === 0) return NO_COLORS;
+    const byHost = new Map<string, LabelColor>();
+    const byKey = new Map<string, LabelColor>();
+    for (const label of labels) {
+      const key = labelKey(label.name);
+      const color = { foreground: label.foreground, tint: label.tint };
+      byHost.set(`${label.hostId}\n${key}`, color);
+      if (!byKey.has(key)) byKey.set(key, color);
+    }
+    return (hostId, name) => {
+      const key = labelKey(name);
+      return (hostId !== null ? byHost.get(`${hostId}\n${key}`) : undefined) ?? (hostId === null ? byKey.get(key) : undefined) ?? null;
+    };
+  }, [labels]);
+}
 
 /** How far the badge's ground extends past its name on each side, as in Paseo's label chip. */
 export const LABEL_BADGE_INSET = 6;

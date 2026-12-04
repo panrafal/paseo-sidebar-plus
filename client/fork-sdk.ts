@@ -1,3 +1,4 @@
+import * as sdkClient from "@getpaseo/plugin/client";
 import * as sdkUi from "@getpaseo/plugin/client/ui";
 import type { ComponentType } from "react";
 
@@ -26,6 +27,19 @@ export interface PluginHostAppearance {
   readonly badgeDisplay: "name" | "icon" | "hidden";
 }
 
+/** A workspace label with its colors for the current theme (name in `foreground` on a `tint` ground). */
+export interface PluginWorkspaceLabel {
+  readonly hostId: string;
+  readonly name: string;
+  readonly color: PluginIdentityColor;
+  readonly foreground: string;
+  readonly tint: string;
+}
+
+interface ForkClient {
+  readonly useWorkspaceLabels?: (hostId?: string) => readonly PluginWorkspaceLabel[] | undefined;
+}
+
 interface ForkUi {
   readonly HostIcon?: ComponentType<{ hostId: string; size?: number; color?: string }>;
 }
@@ -36,6 +50,17 @@ function isComponent(value: unknown): boolean {
 }
 
 const ui = sdkUi as unknown as ForkUi;
+const client = sdkClient as unknown as ForkClient;
+
+const sdkUseWorkspaceLabels = typeof client.useWorkspaceLabels === "function" ? client.useWorkspaceLabels : null;
+
+/**
+ * Every online host's workspace labels with their colors (live), or null on a stock app. The implementation is
+ * chosen once at load, so the hook calls the same hooks on every render.
+ */
+export const useWorkspaceLabelColors: () => readonly PluginWorkspaceLabel[] | null = sdkUseWorkspaceLabels
+  ? () => sdkUseWorkspaceLabels() ?? null
+  : () => null;
 
 /** Paseo's host glyph (the host's own icon and color unless `color` is given); null on a stock app. */
 export const ForkHostIcon: ForkUi["HostIcon"] | null = isComponent(ui.HostIcon) ? (ui.HostIcon ?? null) : null;
