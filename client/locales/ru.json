@@ -126,7 +126,9 @@
     "runningAgents_many": "Выполняются {{count}} агентов",
     "runningAgents_other": "Выполняются {{count}} агента",
     "stack": "Пул-реквест {{position}} из {{size}} в стеке",
-    "host": "Хост {{name}}"
+    "host": "Хост {{name}}",
+    "expandChildren": "Показать дочерние области {{name}}",
+    "collapseChildren": "Скрыть дочерние области {{name}}"
   },
   "pinned": {
     "title": "Закреплённые",
@@ -287,7 +289,8 @@
     "on": "Вкл.",
     "hostDisplay": "Отображение хоста",
     "iconAndName": "Значок + имя",
-    "projectName": "Имя проекта"
+    "projectName": "Имя проекта",
+    "showChildWorkspaces": "Показывать дочерние области"
   },
   "bulkArchive": {
     "title": "Архивировать рабочие пространства в {{name}}",

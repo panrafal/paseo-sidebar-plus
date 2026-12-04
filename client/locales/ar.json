@@ -132,7 +132,9 @@
     "runningAgents_many": "{{count}} وكيلًا قيد التشغيل",
     "runningAgents_other": "{{count}} وكيل قيد التشغيل",
     "stack": "طلب السحب {{position}} من {{size}} في حزمته",
-    "host": "المضيف {{name}}"
+    "host": "المضيف {{name}}",
+    "expandChildren": "إظهار مساحات العمل الفرعية لـ {{name}}",
+    "collapseChildren": "إخفاء مساحات العمل الفرعية لـ {{name}}"
   },
   "pinned": {
     "title": "المثبّتة",
@@ -299,7 +301,8 @@
     "on": "تشغيل",
     "hostDisplay": "عرض المضيف",
     "iconAndName": "أيقونة + اسم",
-    "projectName": "اسم المشروع"
+    "projectName": "اسم المشروع",
+    "showChildWorkspaces": "إظهار مساحات العمل الفرعية"
   },
   "bulkArchive": {
     "title": "أرشفة مساحات العمل في {{name}}",

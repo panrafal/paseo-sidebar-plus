@@ -177,6 +177,11 @@ export const displaySettings = defineSettings({
     showSearchField: z.boolean().default(true),
     /** Show workspaces marked as background. */
     showBackground: z.boolean().default(false),
+    /**
+     * Show child workspaces (created by an agent of another workspace) beneath their parent, as a tree, in every
+     * container that lists the parent too. Children without their own group placement follow their parent's.
+     */
+    showChildWorkspaces: z.boolean().default(false),
     /** Show the last activity time on the right of line 1. */
     showLastActivity: z.boolean().default(true),
     /** Show how many agents are running (sub-agents included) on line 1, before the last activity. */

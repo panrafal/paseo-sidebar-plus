@@ -1107,6 +1107,13 @@ export function ViewOptionsHeader({
                 theme={theme}
               />
               <SwitchRow
+                label={t("options.showChildWorkspaces")}
+                value={settings.showChildWorkspaces}
+                onChange={(value) => void setOption("showChildWorkspaces", value)}
+                disabled={disabled}
+                theme={theme}
+              />
+              <SwitchRow
                 label={t("options.searchField")}
                 value={settings.showSearchField}
                 onChange={(value) => void setOption("showSearchField", value)}

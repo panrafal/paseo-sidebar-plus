@@ -10,31 +10,44 @@ export interface CollapseControls {
   toggle(kind: CollapseKind, id: string): Promise<boolean>;
   /** Collapses or expands every id in `ids` in one save. */
   setCollapsed(kind: CollapseKind, ids: readonly string[], value: boolean): Promise<boolean>;
-  /** Collapses or expands the given groups, projects, sections, and (when `pinned`) the Pinned section in one save. */
+  /** Collapses or expands the given targets (see `CollapseTargets`) in one save. */
   setAllCollapsed(targets: CollapseTargets, value: boolean): Promise<boolean>;
-  /** Expands the given groups, projects, sections, and (when `pinned`) the Pinned section in one save. */
+  /** Expands the given targets in one save. */
   expand(targets: CollapseTargets): Promise<boolean>;
   readonly pinnedCollapsed: boolean;
   togglePinned(): Promise<boolean>;
 }
 
+const KINDS: readonly CollapseKind[] = ["groups", "projects", "sections", "workspaces"];
+
 /**
- * Device-scoped collapsed groups, projects, status and label sections, and Pinned section, with lookups and toggles.
- * The stored lists always hold the ids whose state differs from the default (`collapsedByDefault`), so the default
- * can flip without rewriting them: an id in the list is collapsed when sections start expanded, and expanded when
- * they start collapsed.
+ * Device-scoped collapsed groups, projects, status and label sections, parent workspaces, and Pinned section,
+ * with lookups and toggles. The stored lists always hold the ids whose state differs from the default
+ * (`collapsedByDefault`; parent workspaces always default to expanded), so the default can flip without
+ * rewriting them: an id in the list is collapsed when sections start expanded, and expanded when they start
+ * collapsed.
  */
 export function useCollapse() {
   const state = useSettings(collapseSettings);
   const values = state.status === "ready" ? state.values : EMPTY_COLLAPSE;
   const collapsedByDefault = values.collapsedByDefault;
+  /** The default state of a kind. */
+  const defaultOf = useCallback(
+    (kind: CollapseKind) => (kind === "workspaces" ? false : collapsedByDefault),
+    [collapsedByDefault],
+  );
   const flags = useMemo(
-    () => ({ groups: new Set(values.groups), projects: new Set(values.projects), sections: new Set(values.sections) }),
+    () => ({
+      groups: new Set(values.groups),
+      projects: new Set(values.projects),
+      sections: new Set(values.sections),
+      workspaces: new Set(values.workspaces),
+    }),
     [values],
   );
   const isCollapsed = useCallback(
-    (kind: CollapseKind, id: string) => collapsedByDefault !== flags[kind].has(id),
-    [flags, collapsedByDefault],
+    (kind: CollapseKind, id: string) => defaultOf(kind) !== flags[kind].has(id),
+    [flags, defaultOf],
   );
   const toggle = useCallback(
     (kind: CollapseKind, id: string): Promise<boolean> => {
@@ -52,10 +65,10 @@ export function useCollapse() {
       const targets = new Set(ids);
       const rest = state.values[kind].filter((entry) => !targets.has(entry));
       // The list holds ids that differ from the default, so a state equal to the default removes them.
-      const next = value !== collapsedByDefault ? [...rest, ...targets] : rest;
+      const next = value !== defaultOf(kind) ? [...rest, ...targets] : rest;
       return state.save({ ...state.values, [kind]: next }, state.revision);
     },
-    [state, collapsedByDefault],
+    [state, defaultOf],
   );
   const togglePinned = useCallback((): Promise<boolean> => {
     if (state.status !== "ready") return Promise.resolve(false);
@@ -71,50 +84,37 @@ export function useCollapse() {
       const merged = (kind: CollapseKind) => {
         const ids = new Set(targets[kind] ?? []);
         const rest = state.values[kind].filter((entry) => !ids.has(entry));
-        return value !== collapsedByDefault ? [...rest, ...ids] : rest;
+        return value !== defaultOf(kind) ? [...rest, ...ids] : rest;
       };
-      return state.save(
-        {
-          ...state.values,
-          groups: merged("groups"),
-          projects: merged("projects"),
-          sections: merged("sections"),
-          pinned: targets.pinned ? value !== collapsedByDefault : state.values.pinned,
-        },
-        state.revision,
-      );
+      const next = { ...state.values, pinned: targets.pinned ? value !== collapsedByDefault : state.values.pinned };
+      for (const kind of KINDS) next[kind] = merged(kind);
+      return state.save(next, state.revision);
     },
-    [state, collapsedByDefault],
+    [state, collapsedByDefault, defaultOf],
   );
   /** Expands the given groups, projects, sections, and (when `pinned`) the Pinned section in one save. */
   const expand = useCallback(
     (targets: CollapseTargets): Promise<boolean> => {
       if (state.status !== "ready") return Promise.resolve(false);
-      const expandedFlag = collapsedByDefault;
       const keep = (kind: CollapseKind) => {
         const ids = new Set(targets[kind] ?? []);
         const rest = state.values[kind].filter((entry) => !ids.has(entry));
-        return expandedFlag ? [...rest, ...ids] : rest;
+        // Expanded differs from the default when the kind starts collapsed.
+        return defaultOf(kind) ? [...rest, ...ids] : rest;
       };
-      return state.save(
-        {
-          ...state.values,
-          groups: keep("groups"),
-          projects: keep("projects"),
-          sections: keep("sections"),
-          pinned: targets.pinned ? expandedFlag : state.values.pinned,
-        },
-        state.revision,
-      );
+      const next = { ...state.values, pinned: targets.pinned ? collapsedByDefault : state.values.pinned };
+      for (const kind of KINDS) next[kind] = keep(kind);
+      return state.save(next, state.revision);
     },
-    [state, collapsedByDefault],
+    [state, collapsedByDefault, defaultOf],
   );
   /** Flips every section to the new default; the stored exceptions are cleared, since keeping them would invert them. */
   const setDefaultCollapsed = useCallback(
     (value: boolean): Promise<boolean> => {
       if (state.status !== "ready") return Promise.resolve(false);
+      // Parent workspaces do not follow the default, so their folds stay.
       return state.save(
-        { groups: [], projects: [], sections: [], pinned: false, collapsedByDefault: value },
+        { ...state.values, groups: [], projects: [], sections: [], pinned: false, collapsedByDefault: value },
         state.revision,
       );
     },
@@ -139,6 +139,7 @@ interface TemporaryCollapse {
   groups: ReadonlySet<string>;
   projects: ReadonlySet<string>;
   sections: ReadonlySet<string>;
+  workspaces: ReadonlySet<string>;
   pinned: boolean;
 }
 const freshTemporary = (narrowed: boolean): TemporaryCollapse => ({
@@ -146,6 +147,7 @@ const freshTemporary = (narrowed: boolean): TemporaryCollapse => ({
   groups: new Set(),
   projects: new Set(),
   sections: new Set(),
+  workspaces: new Set(),
   pinned: false,
 });
 
@@ -184,6 +186,7 @@ export function useViewCollapse(collapse: CollapseControls, narrowed: boolean): 
           groups: withIds(state.groups, targets.groups ?? [], value),
           projects: withIds(state.projects, targets.projects ?? [], value),
           sections: withIds(state.sections, targets.sections ?? [], value),
+          workspaces: withIds(state.workspaces, targets.workspaces ?? [], value),
           pinned: targets.pinned ? value : state.pinned,
         })),
       expand: (targets) =>
@@ -192,6 +195,7 @@ export function useViewCollapse(collapse: CollapseControls, narrowed: boolean): 
           groups: withIds(state.groups, targets.groups ?? [], false),
           projects: withIds(state.projects, targets.projects ?? [], false),
           sections: withIds(state.sections, targets.sections ?? [], false),
+          workspaces: withIds(state.workspaces, targets.workspaces ?? [], false),
           pinned: targets.pinned ? false : state.pinned,
         })),
       pinnedCollapsed: current.pinned,

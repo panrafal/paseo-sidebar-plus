@@ -5,6 +5,7 @@ import { type Filters, hasActiveFilters, labelKey, matchesFilters, matchesSearch
 import { type Group, type GroupsDocument, subgroupsOf, topLevelGroups } from "./groups";
 import { applyStoredOrder } from "./pinned-order";
 import {
+  EXPLICITLY_UNGROUPED,
   isProjectGrouping,
   isProjectNameKey,
   projectNameKey,
@@ -62,11 +63,31 @@ export const sectionContainerId = (sectionKey: string): ContainerId => `section:
 export const groupContainerId = (groupId: string): ContainerId => `group:${groupId}`;
 export const rowIdOf = (containerId: ContainerId, workspaceKey: string): string => `${containerId}|${workspaceKey}`;
 
-/** One workspace row in a container. */
+/**
+ * One workspace row in a container. With "Show child workspaces", a workspace whose parent is listed in the
+ * same container is the parent's child (recursively); otherwise it is a top-level row.
+ */
 export interface RowNode {
   readonly rowId: string;
   readonly key: string;
   readonly containerId: ContainerId;
+  /** 0 for a top-level row, 1 for a child, and so on. */
+  readonly depth: number;
+  /** The parent row's id; null for a top-level row. */
+  readonly parentRowId: string | null;
+  /** Child rows, in container order (shown unless `collapsed`). */
+  readonly children: readonly RowNode[];
+  /** The row's children are folded (only rows with children). */
+  readonly collapsed: boolean;
+  /** Last among its siblings: its tree line stops at its elbow. */
+  readonly last: boolean;
+  /**
+   * Tree lines passing through the row: for each ancestor level from depth 1 to `depth - 1`, whether the
+   * ancestor at that depth has later siblings (its vertical line continues past this row).
+   */
+  readonly guides: readonly boolean[];
+  /** Most urgent status among its descendants (null when none is more than done). */
+  readonly childUrgent: WorkspaceIndicator | null;
 }
 
 /** The workspace rows of one container. */
@@ -74,9 +95,9 @@ export interface RowContainer {
   readonly id: ContainerId;
   /** Workspace-order key for "Manual order"; null when the container keeps no manual order. */
   readonly orderKey: string | null;
-  /** Rows shown, the cap applied. */
+  /** Top-level rows shown, the cap applied (it counts top-level rows; children follow their parent). */
   readonly rows: readonly RowNode[];
-  /** Workspaces the cap hides behind "Show more". */
+  /** Workspaces the cap hides behind "Show more" (hidden rows' children included). */
   readonly hidden: number;
   /** Every workspace in the container (filters applied, before the cap): counts and status roll-ups. */
   readonly keys: readonly string[];
@@ -125,7 +146,10 @@ export interface GroupNode {
   readonly projects: readonly ProjectNode[];
   /** Projects of the group, its subgroups' included. */
   readonly allProjectKeys: readonly string[];
-  /** Workspaces placed in the group directly (shown above its subgroups and projects). */
+  /**
+   * Workspaces placed in the group directly (shown above its subgroups and projects); with "Show child
+   * workspaces", children without a placement of their own follow their parent's.
+   */
   readonly rows: RowContainer;
   /** The heading count: projects and workspaces placed directly in the group, subgroups' included. */
   readonly count: number;
@@ -184,6 +208,11 @@ export interface ListModel {
   homeProjectOf(key: string): string | null;
   /** Project groupings: the group a workspace was placed in directly (moved out of its project); null when none. */
   workspaceGroupOf(key: string): string | null;
+  /**
+   * Project groupings with "Show child workspaces": the group a workspace would follow its parent into without
+   * a placement of its own; null when none.
+   */
+  inheritedGroupOf(key: string): string | null;
   /** The most recently prompted workspace on display. */
   readonly latestKey: string | null;
   /** The first row instance of a workspace, in display order; null when it is not listed. */
@@ -232,6 +261,8 @@ export interface ListModelInput {
   isRevealed(containerId: ContainerId): boolean;
   /** The open workspace: always shows, even past a cap. */
   readonly activeKey: string | null;
+  /** "Show child workspaces": children render beneath their parent. */
+  readonly showChildren: boolean;
 }
 
 const labelOf = (record: WorkspaceRecord) => record.title ?? record.name;
@@ -375,7 +406,21 @@ export function buildListModel(input: ListModelInput): ListModel {
   const fullOrders = new Map<ContainerId, readonly string[]>();
   const containers = new Map<ContainerId, RowContainer>();
 
-  /** A container's rows, the cap applied. `keys` are in display order. */
+  const parentKeys = new Map<string, string>();
+  for (const record of listed) if (record.parentKey) parentKeys.set(record.key, record.parentKey);
+  /** Ancestor keys (parent first) of each row, per container; the last one is its top-level row. */
+  const lineages = new Map<ContainerId, ReadonlyMap<string, readonly string[]>>();
+  const activityTime = (key: string): number => {
+    const entry = activity.get(key);
+    const value = entry?.lastPromptAt ?? entry?.createdAt ?? null;
+    const time = value ? Date.parse(value) : Number.NaN;
+    return Number.isNaN(time) ? Number.NEGATIVE_INFINITY : time;
+  };
+
+  /**
+   * A container's rows, the cap applied. `keys` are in display order. With "Show child workspaces", a
+   * workspace whose parent is also in `keys` becomes its child; siblings keep the container order.
+   */
   const container = (
     id: ContainerId,
     keys: readonly string[],
@@ -383,19 +428,88 @@ export function buildListModel(input: ListModelInput): ListModel {
     reorderable: boolean,
     capped: boolean,
   ): RowContainer => {
+    const inContainer = new Set(keys);
+    const directParent = (key: string): string | null => {
+      if (!input.showChildren) return null;
+      const parent = parentKeys.get(key);
+      return parent && inContainer.has(parent) ? parent : null;
+    };
+    /** The parent in this container, unless the chain loops back (a cycle makes its members top-level). */
+    const parentOf = (key: string): string | null => {
+      const parent = directParent(key);
+      const seen = new Set([key]);
+      for (let current = parent; current; current = directParent(current)) {
+        if (seen.has(current)) return null;
+        seen.add(current);
+      }
+      return parent;
+    };
+    const childrenOf = new Map<string, string[]>();
+    const roots: string[] = [];
+    const lineage = new Map<string, readonly string[]>();
+    for (const key of keys) {
+      const parent = parentOf(key);
+      if (!parent) {
+        roots.push(key);
+        continue;
+      }
+      const list = childrenOf.get(parent);
+      if (list) list.push(key);
+      else childrenOf.set(parent, [key]);
+    }
+    const family = (key: string): string[] => [key, ...(childrenOf.get(key) ?? []).flatMap(family)];
+    const families = new Map(roots.map((root) => [root, family(root)]));
+    for (const key of keys) {
+      const ancestors: string[] = [];
+      for (let current = parentOf(key); current; current = parentOf(current)) ancestors.push(current);
+      lineage.set(key, ancestors);
+    }
+    lineages.set(id, lineage);
+    // The cap counts top-level rows: a family shows when any member is recent or open.
+    const familyActivity = new Map<string, WorkspaceActivity>();
+    const familyVisible = new Set<string>();
+    for (const [root, members] of families) {
+      let latest = root;
+      for (const key of members) {
+        if (activityTime(key) > activityTime(latest)) latest = key;
+        if (alwaysVisible.has(key)) familyVisible.add(root);
+      }
+      const entry = activity.get(latest);
+      if (entry) familyActivity.set(root, entry);
+    }
     const cut = capped
-      ? capSectionItems(keys, (key) => key, {
+      ? capSectionItems(roots, (key) => key, {
           ...input.cap,
-          activity,
-          alwaysVisible,
+          activity: familyActivity,
+          alwaysVisible: familyVisible,
           revealed: input.isRevealed(id),
         })
-      : { visible: keys, hidden: 0 };
+      : { visible: roots, hidden: 0 };
+    const visibleRoots = new Set(cut.visible);
+    const hidden = roots.reduce((sum, root) => (visibleRoots.has(root) ? sum : sum + (families.get(root)?.length ?? 1)), 0);
+    const build = (key: string, depth: number, parentRowId: string | null, last: boolean, guides: readonly boolean[]): RowNode => {
+      const rowId = rowIdOf(id, key);
+      const kids = childrenOf.get(key) ?? [];
+      // A child's guides: the lines of its parent's ancestors, plus its parent's own (when the parent is a child).
+      const childGuides = depth >= 1 ? [...guides, !last] : guides;
+      return {
+        rowId,
+        key,
+        containerId: id,
+        depth,
+        parentRowId,
+        children: kids.map((child, index) => build(child, depth + 1, rowId, index === kids.length - 1, childGuides)),
+        collapsed: kids.length > 0 && isCollapsed("workspaces", key),
+        last,
+        guides,
+        childUrgent: kids.length > 0 ? mostUrgent((families.get(key) ?? family(key)).slice(1), indicators) : null,
+      };
+    };
     const rows: RowContainer = {
       id,
       orderKey,
-      rows: cut.visible.map((key) => ({ rowId: rowIdOf(id, key), key, containerId: id })),
-      hidden: cut.hidden,
+      rows: cut.visible.map((key, index) => build(key, 0, null, index === cut.visible.length - 1, [])),
+      hidden,
       keys,
       reorderable,
     };
@@ -424,6 +538,7 @@ export function buildListModel(input: ListModelInput): ListModel {
   /** Project groupings: each workspace's project node, and the group it was placed in directly. */
   const homes = new Map<string, string>();
   const placedIn = new Map<string, string>();
+  const inherited = new Map<string, string>();
   let topGroups: GroupNode[] = [];
   let ungrouped: ProjectNode[] = [];
   let sections: SectionNode[] = [];
@@ -462,11 +577,38 @@ export function buildListModel(input: ListModelInput): ListModel {
       return stored ? applyStoredOrder(keys, stored, (entry) => entry) : keys;
     };
     const groupIds = new Set(doc.groups.map((group) => group.id));
+    const listedKeys = new Set(listed.map((record) => record.key));
+    /** A workspace's own entry: a group, null for "in its project" on purpose; stale entries read as none. */
+    const ownGroup = (key: string): string | null | undefined => {
+      if (!Object.hasOwn(doc.workspaceMembership, key)) return undefined;
+      const groupId = doc.workspaceMembership[key];
+      if (groupId === EXPLICITLY_UNGROUPED) return null;
+      return groupIds.has(groupId) ? groupId : undefined;
+    };
+    /** The listed parent a child follows (with "Show child workspaces"). */
+    const followedParent = (key: string): string | null => {
+      const parent = input.showChildren ? parentKeys.get(key) : undefined;
+      return parent && listedKeys.has(parent) ? parent : null;
+    };
+    const resolved = new Map<string, string | null>();
+    /** Its own entry, else (children) its parent's placement, up the chain; a loop resolves to its project. */
+    const groupOf = (key: string, seen: ReadonlySet<string> = new Set()): string | null => {
+      const known = resolved.get(key);
+      if (known !== undefined) return known;
+      const own = ownGroup(key);
+      const parent = own === undefined ? followedParent(key) : null;
+      const result =
+        own !== undefined ? own : parent && !seen.has(parent) ? groupOf(parent, new Set([...seen, key])) : null;
+      resolved.set(key, result);
+      return result;
+    };
     for (const record of listed) {
       homes.set(record.key, nodeKeyOf(record));
-      const groupId = doc.workspaceMembership[record.key];
-      // Stale entries (a deleted group) read as "in its project".
-      if (groupId && groupIds.has(groupId)) placedIn.set(record.key, groupId);
+      const groupId = groupOf(record.key);
+      if (groupId) placedIn.set(record.key, groupId);
+      const parent = followedParent(record.key);
+      const inheritedGroup = parent ? groupOf(parent) : null;
+      if (inheritedGroup) inherited.set(record.key, inheritedGroup);
     }
     /** Pinned and group-placed workspaces leave their project. */
     const inProject = (key: string, pinned: ReadonlySet<string>) => !pinned.has(key) && !placedIn.has(key);
@@ -622,28 +764,31 @@ export function buildListModel(input: ListModelInput): ListModel {
   // Row placements in display order; a workspace's first one is where jumps go.
   const placements = new Map<string, Placement>();
   const place = (rows: RowContainer, parents: CollapseTargets) => {
-    const collapsedParents = (): CollapseTargets | null => {
-      const groups = (parents.groups ?? []).filter((id) => isCollapsed("groups", id));
-      const projectIds = (parents.projects ?? []).filter((id) => isCollapsed("projects", id));
-      const sectionIds = (parents.sections ?? []).filter((id) => isCollapsed("sections", id));
-      const pinnedFolded = parents.pinned === true && input.pinnedCollapsed;
-      if (groups.length === 0 && projectIds.length === 0 && sectionIds.length === 0 && !pinnedFolded) return null;
-      return {
-        ...(groups.length > 0 ? { groups } : null),
-        ...(projectIds.length > 0 ? { projects: projectIds } : null),
-        ...(sectionIds.length > 0 ? { sections: sectionIds } : null),
-        ...(pinnedFolded ? { pinned: true } : null),
-      };
-    };
-    const collapsed = collapsedParents();
-    const visible = new Set(rows.rows.map((row) => row.key));
+    const groups = (parents.groups ?? []).filter((id) => isCollapsed("groups", id));
+    const projectIds = (parents.projects ?? []).filter((id) => isCollapsed("projects", id));
+    const sectionIds = (parents.sections ?? []).filter((id) => isCollapsed("sections", id));
+    const pinnedFolded = parents.pinned === true && input.pinnedCollapsed;
+    const lineage = lineages.get(rows.id);
+    const visibleRoots = new Set(rows.rows.map((row) => row.key));
     for (const key of rows.keys) {
       if (placements.has(key)) continue;
+      const ancestors = lineage?.get(key) ?? [];
+      const folded = ancestors.filter((ancestor) => isCollapsed("workspaces", ancestor));
+      const collapsed: CollapseTargets | null =
+        groups.length === 0 && projectIds.length === 0 && sectionIds.length === 0 && !pinnedFolded && folded.length === 0
+          ? null
+          : {
+              ...(groups.length > 0 ? { groups } : null),
+              ...(projectIds.length > 0 ? { projects: projectIds } : null),
+              ...(sectionIds.length > 0 ? { sections: sectionIds } : null),
+              ...(folded.length > 0 ? { workspaces: folded } : null),
+              ...(pinnedFolded ? { pinned: true } : null),
+            };
       placements.set(key, {
         rowId: rowIdOf(rows.id, key),
         containerId: rows.id,
         collapsed,
-        cappedBy: visible.has(key) ? null : rows.id,
+        cappedBy: visibleRoots.has(ancestors[ancestors.length - 1] ?? key) ? null : rows.id,
       });
     }
   };
@@ -705,6 +850,7 @@ export function buildListModel(input: ListModelInput): ListModel {
     indicators,
     homeProjectOf: (key) => homes.get(key) ?? null,
     workspaceGroupOf: (key) => placedIn.get(key) ?? null,
+    inheritedGroupOf: (key) => inherited.get(key) ?? null,
     latestKey: latest?.key ?? null,
     placementOf: (key) => (key ? (placements.get(key) ?? null) : null),
     fullOrderOf: (id) => fullOrders.get(id) ?? [],

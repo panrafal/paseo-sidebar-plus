@@ -44,7 +44,7 @@ export interface RowDragItem {
   /** Workspace key. */
   readonly key: string;
   readonly containerId: string;
-  /** Element whose registered rows are this row's siblings (its container's rows block). */
+  /** Element whose registered rows are this row's siblings (its container's rows block, or its parent's children block). */
   readonly scope: string;
   /** Element of the row's container (a project block, a group's rows block, the Pinned rows). */
   readonly container: string;
@@ -114,8 +114,13 @@ export const element = {
   pinnedList: "pinnedList",
   /** A group's (or subgroup's) own rows, inside its `groupBody` or `subgroupBody`. */
   groupRows: (groupId: string) => `rows:${groupId}`,
-  /** A row block, inside its container's rows block (a project block, `groupRows`, `pinnedList`). */
+  /**
+   * A row block (the row, and its children's block when they show), inside its container's rows block (a
+   * project block, `groupRows`, `pinnedList`) or its parent's `children` block.
+   */
   row: (rowId: string) => `row:${rowId}`,
+  /** A parent row's children block, inside its `row` block. */
+  children: (rowId: string) => `kids:${rowId}`,
 };
 
 const itemElement = (item: DragItem): string =>

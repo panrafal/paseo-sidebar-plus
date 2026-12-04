@@ -1,4 +1,4 @@
-import type { PluginTheme } from "@getpaseo/plugin";
+import type { PluginTheme, WorkspaceIndicator } from "@getpaseo/plugin";
 import type { PluginSidebarViewProps, WorkspaceRef } from "@getpaseo/plugin/client";
 import { usePaseo, useWorkspace } from "@getpaseo/plugin/client";
 import { Icon, TextInput, useToast } from "@getpaseo/plugin/client/ui";
@@ -15,7 +15,7 @@ import { useLabelFieldValues } from "./label-fields";
 import { usePullRequestFieldValues } from "./pull-request-fields";
 import { useRunningAgentCount } from "./running-agents";
 import { useServiceFieldValues } from "./service-fields";
-import { STATUS_SLOT_SIZE, StatusIndicator } from "./status-indicator";
+import { STATUS_SLOT_SIZE, StatusIndicator, indicatorColor } from "./status-indicator";
 import { lastActivityText, selectSnapshotFields, snapshotFieldText, useMinuteNow } from "./snapshot-fields";
 import { type MenuAnchor, measureAnchor } from "./popover-menu";
 import { useRowMenu } from "./row-menu";
@@ -61,6 +61,117 @@ function DiffStats({
         <Text style={{ color: theme.colors.statusDanger, ...text }}>−{formatCount(deletions)}</Text>
       ) : null}
     </View>
+  );
+}
+
+/** A row's place in a tree of child workspaces ("Show child workspaces"). */
+export interface RowTree {
+  /** 0 for a top-level row. */
+  readonly depth: number;
+  /** For each ancestor depth from 1 to `depth - 1`: its vertical line continues past this row (see `RowNode.guides`). */
+  readonly guides: readonly boolean[];
+  /** Last among its siblings: its line stops at its elbow. */
+  readonly last: boolean;
+  /** Left padding of a top-level row in the same container. */
+  readonly baseIndent: number;
+  /** Indentation per level; 0 with indentation "None" (lines then share one column). */
+  readonly step: number;
+  /** The row's children, when it has some: the chevron that folds them. */
+  readonly children: {
+    readonly collapsed: boolean;
+    /** Most urgent status among the children, shown on the chevron while they are folded. */
+    readonly urgent: WorkspaceIndicator | null;
+    onToggle(): void;
+  } | null;
+}
+
+const TREE_LINE = 1;
+
+/**
+ * Tree connector lines in the leading slot, behind the status mark: a vertical line down each ancestor level
+ * still running, an elbow into this row (stopping there on the last sibling), and a line down from this row's
+ * own slot to its first child while its children show. Lines span the whole row height, so they stay
+ * continuous across multi-line rows and from row to row.
+ */
+function TreeLines({ tree, metrics, theme }: { tree: RowTree; metrics: DensityMetrics; theme: PluginTheme }) {
+  const center = (depth: number) => tree.baseIndent + depth * tree.step + STATUS_SLOT_SIZE / 2 - TREE_LINE / 2;
+  const elbowY = metrics.rowPaddingVertical + metrics.primaryLineHeight / 2;
+  const color = theme.colors.border;
+  const lines: { key: string; left: number; top: number; width: number; height?: number; bottom?: number }[] = [];
+  for (let level = 1; level < tree.depth; level += 1)
+    if (tree.guides[level - 1]) lines.push({ key: `guide${level}`, left: center(level - 1), top: 0, width: TREE_LINE, bottom: 0 });
+  if (tree.depth > 0) {
+    const x = center(tree.depth - 1);
+    lines.push(
+      tree.last
+        ? { key: "stem", left: x, top: 0, width: TREE_LINE, height: elbowY }
+        : { key: "stem", left: x, top: 0, width: TREE_LINE, bottom: 0 },
+    );
+    // Into the status mark; without indentation, past it toward the title.
+    const end = tree.step > 0 ? center(tree.depth) : center(tree.depth) + STATUS_SLOT_SIZE / 2 + DOT_GAP / 2;
+    lines.push({ key: "elbow", left: x, top: elbowY - TREE_LINE / 2, width: Math.max(0, end - x), height: TREE_LINE });
+  }
+  if (tree.children && !tree.children.collapsed)
+    lines.push({ key: "down", left: center(tree.depth), top: elbowY + STATUS_SLOT_SIZE / 2, width: TREE_LINE, bottom: 0 });
+  return (
+    <>
+      {lines.map(({ key, ...line }) => (
+        <View key={key} pointerEvents="none" style={{ position: "absolute", backgroundColor: color, ...line }} />
+      ))}
+    </>
+  );
+}
+
+/**
+ * The status slot of a parent row: a chevron folding its children, in place of the status mark. The chevron
+ * takes the row's own status color (needs input, failed, running, ready to review); while the children are
+ * folded, a dot at its corner shows their most urgent status. Pressing it does not open the workspace.
+ */
+function ChildrenToggle({
+  name,
+  indicator,
+  toggle,
+  height,
+  theme,
+}: {
+  name: string;
+  indicator: WorkspaceIndicator;
+  toggle: NonNullable<RowTree["children"]>;
+  height: number;
+  theme: PluginTheme;
+}) {
+  const t = useT();
+  const color = indicator === "done" ? theme.colors.foregroundMuted : indicatorColor(theme, indicator);
+  const dot = toggle.collapsed ? toggle.urgent : null;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${t(toggle.collapsed ? "a11y.expandChildren" : "a11y.collapseChildren", { name })}, ${t(
+        "a11y.status",
+        { status: t(`status.${indicator}`) },
+      )}`}
+      accessibilityState={{ expanded: !toggle.collapsed }}
+      onPress={toggle.onToggle}
+      hitSlop={4}
+      style={{ width: STATUS_SLOT_SIZE, height, flexShrink: 0, alignItems: "center", justifyContent: "center" }}
+    >
+      <Icon name={toggle.collapsed ? "ChevronRight" : "ChevronDown"} color={color} size={14} />
+      {dot ? (
+        <View
+          style={{
+            position: "absolute",
+            right: -1,
+            bottom: (height - STATUS_SLOT_SIZE) / 2,
+            width: 7,
+            height: 7,
+            borderRadius: 3.5,
+            borderWidth: 1,
+            borderColor: theme.colors.surface0,
+            backgroundColor: indicatorColor(theme, dot),
+          }}
+        />
+      ) : null}
+    </Pressable>
   );
 }
 
@@ -201,6 +312,7 @@ export const WorkspaceRow = memo(function WorkspaceRow({
   fieldValues = EMPTY_VALUES,
   outsideProject = false,
   indent,
+  tree,
   pressProps,
   touch,
   onMenu,
@@ -216,6 +328,8 @@ export const WorkspaceRow = memo(function WorkspaceRow({
   outsideProject?: boolean;
   /** Left padding; defaults to the indentation setting, or the row padding outside a project. */
   indent?: number;
+  /** Its place in a tree of child workspaces ("Show child workspaces"): connector lines and the fold chevron. */
+  tree?: RowTree;
   /** Long-press handling for the row (drag arming on touch). */
   pressProps?: { onLongPress?(): void; onPressOut?(): void; delayLongPress?: number };
   /**
@@ -336,12 +450,21 @@ export const WorkspaceRow = memo(function WorkspaceRow({
       }}
     >
       <HoverFill visible={!active && !archiving && reveal.revealed} theme={theme} />
+      {tree ? <TreeLines tree={tree} metrics={metrics} theme={theme} /> : null}
       <View style={{ flexDirection: "row", alignItems: "center", gap: DOT_GAP }}>
         {archiving ? (
           <View style={{ width: STATUS_SLOT_SIZE, height: metrics.primaryLineHeight, alignItems: "center", justifyContent: "center" }}>
             {/* The smallest native spinner is 20pt; scale it to the status slot. */}
             <ActivityIndicator size="small" color={theme.colors.foregroundMuted} style={{ transform: [{ scale: 0.6 }] }} />
           </View>
+        ) : tree?.children ? (
+          <ChildrenToggle
+            name={workspace.label}
+            indicator={workspace.indicator}
+            toggle={tree.children}
+            height={metrics.primaryLineHeight}
+            theme={theme}
+          />
         ) : (
           <StatusIndicator indicator={workspace.indicator} kind={workspace.kind} theme={theme} height={metrics.primaryLineHeight} />
         )}

@@ -120,7 +120,9 @@
     "runningAgents_one": "{{count}} agent running",
     "runningAgents_other": "{{count}} agents running",
     "stack": "Pull request {{position}} of {{size}} in its stack",
-    "host": "Host {{name}}"
+    "host": "Host {{name}}",
+    "expandChildren": "Show child workspaces of {{name}}",
+    "collapseChildren": "Hide child workspaces of {{name}}"
   },
   "pinned": {
     "title": "Pinned",
@@ -275,7 +277,8 @@
     "on": "On",
     "hostDisplay": "Host display",
     "iconAndName": "Icon + name",
-    "projectName": "Project name"
+    "projectName": "Project name",
+    "showChildWorkspaces": "Show child workspaces"
   },
   "bulkArchive": {
     "title": "Archive workspaces in {{name}}",

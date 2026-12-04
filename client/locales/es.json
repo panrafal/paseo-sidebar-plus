@@ -120,7 +120,9 @@
     "runningAgents_one": "{{count}} agente en ejecución",
     "runningAgents_other": "{{count}} agentes en ejecución",
     "stack": "Pull request {{position}} de {{size}} en su pila",
-    "host": "Host {{name}}"
+    "host": "Host {{name}}",
+    "expandChildren": "Mostrar los espacios hijos de {{name}}",
+    "collapseChildren": "Ocultar los espacios hijos de {{name}}"
   },
   "pinned": {
     "title": "Fijados",
@@ -275,7 +277,8 @@
     "on": "Sí",
     "hostDisplay": "Mostrar host",
     "iconAndName": "Icono + nombre",
-    "projectName": "Nombre del proyecto"
+    "projectName": "Nombre del proyecto",
+    "showChildWorkspaces": "Mostrar espacios hijos"
   },
   "bulkArchive": {
     "title": "Archivar espacios de trabajo en {{name}}",

@@ -120,7 +120,9 @@
     "runningAgents_one": "{{count}}件のエージェントが実行中",
     "runningAgents_other": "{{count}}件のエージェントが実行中",
     "stack": "スタック内のプルリクエスト {{position}}/{{size}}",
-    "host": "ホスト {{name}}"
+    "host": "ホスト {{name}}",
+    "expandChildren": "{{name}} の子ワークスペースを表示",
+    "collapseChildren": "{{name}} の子ワークスペースを非表示"
   },
   "pinned": {
     "title": "ピン留め",
@@ -275,7 +277,8 @@
     "on": "オン",
     "hostDisplay": "ホストの表示",
     "iconAndName": "アイコン + 名前",
-    "projectName": "プロジェクト名"
+    "projectName": "プロジェクト名",
+    "showChildWorkspaces": "子ワークスペースを表示"
   },
   "bulkArchive": {
     "title": "{{name}} のワークスペースをアーカイブ",

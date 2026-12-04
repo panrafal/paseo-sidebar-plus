@@ -183,6 +183,7 @@ export function useListModel(source: ListSource, options: ListModelOptions): Lis
         cap: { count: capCount, cutoff: capCutoff },
         isRevealed: options.isRevealed,
         activeKey: options.activeKey,
+        showChildren: settings.showChildWorkspaces,
       }),
     [
       source,
@@ -191,6 +192,7 @@ export function useListModel(source: ListSource, options: ListModelOptions): Lis
       settings.manualOrder,
       settings.showBackground,
       settings.showHosts,
+      settings.showChildWorkspaces,
       search,
       options.groups,
       options.workspaceOrders,

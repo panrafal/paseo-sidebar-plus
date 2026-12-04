@@ -6,7 +6,8 @@ import { z } from "zod";
  * when sections start expanded they are the collapsed ids; when sections start collapsed they are the
  * expanded ids. `groups` holds group ids; `projects` holds project keys (`ProjectRef.key`, host-qualified);
  * `sections` holds status and label section keys (`status:<bucket>`, `label:<label key>`, `unlabelled`);
- * `pinned` is the Pinned section's differing-state flag.
+ * `pinned` is the Pinned section's differing-state flag. `workspaces` holds the keys of parent workspaces whose
+ * children are folded ("Show child workspaces"); it does not follow `collapsedByDefault`: children start expanded.
  */
 export const collapseSettings = defineSettings({
   id: "collapse",
@@ -16,19 +17,21 @@ export const collapseSettings = defineSettings({
     groups: z.array(z.string()).default([]),
     projects: z.array(z.string()).default([]),
     sections: z.array(z.string()).default([]),
+    workspaces: z.array(z.string()).default([]),
     pinned: z.boolean().default(false),
     collapsedByDefault: z.boolean().default(false),
   }),
 });
 
 export type CollapseState = z.output<typeof collapseSettings.schema>;
-export type CollapseKind = "groups" | "projects" | "sections";
+export type CollapseKind = "groups" | "projects" | "sections" | "workspaces";
 
-/** Groups, projects, sections, and (when `pinned`) the Pinned section a bulk change applies to. */
+/** Groups, projects, sections, parent workspaces, and (when `pinned`) the Pinned section a bulk change applies to. */
 export interface CollapseTargets {
   groups?: readonly string[];
   projects?: readonly string[];
   sections?: readonly string[];
+  workspaces?: readonly string[];
   pinned?: boolean;
 }
 

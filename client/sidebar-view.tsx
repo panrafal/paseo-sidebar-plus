@@ -13,11 +13,12 @@ import {
   PINNED_CONTAINER,
   type ProjectNode,
   type RowContainer,
+  type RowNode,
   groupContainerId,
   projectContainerId,
   sectionContainerId,
 } from "../shared/list-model";
-import type { CollapseTargets } from "../shared/collapse";
+import type { CollapseKind, CollapseTargets } from "../shared/collapse";
 import { type CollapseControls, useCollapse, useViewCollapse } from "./collapse";
 import { CountColumn } from "./count-chip";
 import { useDoublePress } from "./double-press";
@@ -64,7 +65,7 @@ import { indicatorColor } from "./status-indicator";
 import { ViewOptionsHeader } from "./view-options";
 import { WorkspaceActionsMenu, type WorkspaceMenuRequest } from "./workspace-actions";
 import { WorkspaceDescriptorFeed } from "./workspace-descriptors";
-import { WorkspaceRow } from "./workspace-row";
+import { type RowTree, WorkspaceRow } from "./workspace-row";
 import { SearchBox } from "./search-box";
 import { type JumpTracker, JumpPills, jumpPillsClearance, useJumpToRow } from "./jump-to-active";
 import { useSectionReveal } from "./reveal";
@@ -595,10 +596,12 @@ function FilterEmptyState({ onClear, theme }: { onClear(): void; theme: PluginSi
 }
 
 /** The reveal ("Show more") key of what a collapse toggle folds; collapsing drops its reveal. */
-function revealKeyOf(kind: "groups" | "projects" | "sections", id: string): ContainerId {
+function revealKeyOf(kind: CollapseKind, id: string): ContainerId | null {
   if (kind === "projects") return projectContainerId(id);
   if (kind === "sections") return sectionContainerId(id);
-  return groupContainerId(id);
+  if (kind === "groups") return groupContainerId(id);
+  // Folding a parent workspace's children leaves its container's cap alone.
+  return null;
 }
 
 /** How a container's rows drag: their rows block, and whether they can move into groups. */
@@ -684,11 +687,16 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
     () => ({
       ...viewCollapse,
       toggle: (kind, id) => {
-        if (!viewCollapse.isCollapsed(kind, id)) reveal.conceal(revealKeyOf(kind, id));
+        const revealKey = revealKeyOf(kind, id);
+        if (revealKey && !viewCollapse.isCollapsed(kind, id)) reveal.conceal(revealKey);
         return viewCollapse.toggle(kind, id);
       },
       setCollapsed: (kind, ids, value) => {
-        if (value) for (const id of ids) reveal.conceal(revealKeyOf(kind, id));
+        if (value)
+          for (const id of ids) {
+            const revealKey = revealKeyOf(kind, id);
+            if (revealKey) reveal.conceal(revealKey);
+          }
         return viewCollapse.setCollapsed(kind, ids, value);
       },
     }),
@@ -712,14 +720,16 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
   });
   const { refs } = source;
   const projectGrouping = isProjectGrouping(grouping);
-  /** Rows of each draggable rows block (`RowDragItem.scope`), as rendered. */
+  /** Rows of each draggable rows block (`RowDragItem.scope`), as rendered; children blocks included. */
   const rowScopes = useMemo(() => {
     const scopes = new Map<string, string[]>();
-    if (model.pinned) scopes.set(element.pinnedList, model.pinned.rows.rows.map((row) => row.rowId));
-    for (const project of model.projects.values())
-      scopes.set(element.project(project.key), project.rows.rows.map((row) => row.rowId));
-    for (const group of model.groupNodes.values())
-      scopes.set(element.groupRows(group.group.id), group.rows.rows.map((row) => row.rowId));
+    const add = (scope: string, rows: readonly RowNode[]) => {
+      scopes.set(scope, rows.map((row) => row.rowId));
+      for (const row of rows) if (row.children.length > 0 && !row.collapsed) add(element.children(row.rowId), row.children);
+    };
+    if (model.pinned) add(element.pinnedList, model.pinned.rows.rows);
+    for (const project of model.projects.values()) add(element.project(project.key), project.rows.rows);
+    for (const group of model.groupNodes.values()) add(element.groupRows(group.group.id), group.rows.rows);
     return scopes;
   }, [model]);
   /**
@@ -735,9 +745,9 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
       return false;
     }
   };
-  /** Places a workspace in a group, or back in its project (null). */
+  /** Places a workspace in a group, or back in its project (null; kept there on purpose when its parent's group would take it). */
   const placeWorkspace = (workspaceKey: string, groupId: string | null) =>
-    moveWorkspace(workspaceKey, groupId, null, isGone);
+    moveWorkspace(workspaceKey, groupId, model.inheritedGroupOf(workspaceKey), isGone);
   const drag = useDragController({
     groupIds: model.groups.map((group) => group.group.id),
     subgroupIds: (groupId) => {
@@ -853,18 +863,38 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
    */
   const nestIndent = Math.round((metrics.primaryFontSize + HEADING_GAP) * metrics.indentScale);
   /**
+   * Indentation of a child row per level with "Show child workspaces": none with indentation "None" (tree lines
+   * then share the leading column), else a step that grows with the indentation option.
+   */
+  const childStep = settings.indentation === "none" ? 0 : Math.max(8, Math.round(24 * metrics.indentScale));
+  /**
    * The rows of a container. `rowDrag`: how they drag (reorder with "Manual order", Pinned always; in project
-   * groupings, into groups and back); null leaves them still.
+   * groupings, into groups and back); null leaves them still. Children render beneath their parent, inside its
+   * block, so dragging a parent moves its family.
    */
   const renderRows = (
     rows: RowContainer,
     rowDrag: RowDrag | null,
     options: { outsideProject?: boolean; indent?: number } = {},
-  ) =>
-    rows.rows.map((row) => {
+  ) => {
+    const baseIndent = options.indent ?? metrics.rowIndent;
+    const draggable = rowDrag !== null && (rows.reorderable || rowDrag.movable);
+    const renderRow = (row: RowNode, scope: string): ReactNode => {
       const reference = refs.get(row.key);
       if (!reference) return null;
-      const draggable = rowDrag !== null && (rows.reorderable || rowDrag.movable);
+      const tree: RowTree | undefined = settings.showChildWorkspaces
+        ? {
+            depth: row.depth,
+            guides: row.guides,
+            last: row.last,
+            baseIndent,
+            step: childStep,
+            children:
+              row.children.length > 0
+                ? { collapsed: row.collapsed, urgent: row.childUrgent, onToggle: () => void toggle("workspaces", row.key) }
+                : null,
+          }
+        : undefined;
       const content = trackRow(
         <WorkspaceRow
           reference={reference}
@@ -873,14 +903,30 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
           theme={theme}
           settings={settings}
           outsideProject={options.outsideProject}
-          indent={options.indent}
+          indent={row.depth > 0 ? baseIndent + row.depth * childStep : options.indent}
+          tree={tree}
           pressProps={draggable ? pressProps : undefined}
           touch={touch}
           onMenu={openWorkspaceMenu}
         />,
         row.rowId,
       );
-      if (!rowDrag || !draggable) return <Fragment key={row.rowId}>{content}</Fragment>;
+      const childScope = element.children(row.rowId);
+      const children =
+        row.children.length > 0 && !row.collapsed ? (
+          <View onLayout={draggable ? drag.onLayout(childScope, element.row(row.rowId)) : undefined}>
+            {row.children.map((child) => renderRow(child, childScope))}
+          </View>
+        ) : null;
+      if (!rowDrag || !draggable)
+        return children ? (
+          <View key={row.rowId}>
+            {content}
+            {children}
+          </View>
+        ) : (
+          <Fragment key={row.rowId}>{content}</Fragment>
+        );
       const home = rowDrag.groupId !== null ? model.homeProjectOf(row.key) : null;
       const item: DragItem = {
         kind: "row",
@@ -889,6 +935,8 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
         containerId: rows.id,
         reorder: rows.reorderable,
         ...rowDrag,
+        // Children reorder among their siblings only.
+        scope,
         home: home && model.projects.has(home) ? element.project(home) : null,
       };
       return (
@@ -897,15 +945,18 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
           drag={drag}
           lifted={drag.isDragging(item)}
           raised={drag.raised(element.row(row.rowId))}
-          onLayout={drag.onLayout(element.row(row.rowId), rowDrag.scope)}
+          onLayout={drag.onLayout(element.row(row.rowId), scope)}
           theme={theme}
         >
           <DragHandle drag={drag} item={item}>
             {content}
           </DragHandle>
+          {children}
         </DragBlock>
       );
-    });
+    };
+    return rows.rows.map((row) => renderRow(row, rowDrag?.scope ?? ""));
+  };
   /** A group's own rows (workspaces placed in it), above its subgroups and projects. */
   const renderGroupRows = (node: GroupNode, parent: string) => {
     const rows = node.rows;

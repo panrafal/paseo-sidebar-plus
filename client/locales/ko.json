@@ -120,7 +120,9 @@
     "runningAgents_one": "에이전트 {{count}}개 실행 중",
     "runningAgents_other": "에이전트 {{count}}개 실행 중",
     "stack": "스택의 풀 리퀘스트 {{position}}/{{size}}",
-    "host": "호스트 {{name}}"
+    "host": "호스트 {{name}}",
+    "expandChildren": "{{name}}의 하위 워크스페이스 표시",
+    "collapseChildren": "{{name}}의 하위 워크스페이스 숨기기"
   },
   "pinned": {
     "title": "고정됨",
@@ -275,7 +277,8 @@
     "on": "켜기",
     "hostDisplay": "호스트 표시",
     "iconAndName": "아이콘 + 이름",
-    "projectName": "프로젝트 이름"
+    "projectName": "프로젝트 이름",
+    "showChildWorkspaces": "하위 워크스페이스 표시"
   },
   "bulkArchive": {
     "title": "{{name}}의 워크스페이스 보관",
