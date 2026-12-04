@@ -12,6 +12,7 @@ import { HoverFill, useHoverReveal } from "./hover-reveal";
 import { LIST_INSET } from "../shared/display-settings";
 import { UrgentDot } from "./urgent-status";
 import { useT } from "./i18n";
+import type { MenuAnchor } from "./popover-menu";
 import { useContextMenu } from "./web";
 
 /**
@@ -590,6 +591,7 @@ export function GroupHeader({
   count,
   onToggle,
   onMenu,
+  menuOpen = false,
   onEdit,
   status = null,
   tight = false,
@@ -608,7 +610,10 @@ export function GroupHeader({
   /** Shown while collapsed: the most urgent workspace status inside the group. */
   status?: WorkspaceIndicator | null;
   onToggle(): void;
-  onMenu(): void;
+  /** Opens the group menu, anchored to the ⋮ button or the right-click position. */
+  onMenu(anchor: MenuAnchor | null): void;
+  /** The group's menu is open: the heading stays highlighted with its ⋮ showing. */
+  menuOpen?: boolean;
   /** Opens the group editor (name, color, icon); double click. */
   onEdit(): void;
   /** Long-press handling for the heading (drag arming on touch). */
@@ -622,7 +627,7 @@ export function GroupHeader({
   lineHeight: number;
 }) {
   const t = useT();
-  const reveal = useHoverReveal();
+  const reveal = useHoverReveal(menuOpen);
   const contextMenuRef = useContextMenu(onMenu);
   // The first click already toggled: toggle back, then edit.
   const onPress = useDoublePress(onToggle, touch ? null : () => {

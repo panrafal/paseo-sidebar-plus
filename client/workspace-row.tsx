@@ -2,7 +2,7 @@ import type { PluginTheme } from "@getpaseo/plugin";
 import type { PluginSidebarViewProps, WorkspaceRef } from "@getpaseo/plugin/client";
 import { usePaseo, useWorkspace } from "@getpaseo/plugin/client";
 import { Icon, TextInput, useToast } from "@getpaseo/plugin/client/ui";
-import { memo, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, Text, type TextStyle, View } from "react-native";
 import { type DensityMetrics, type DisplaySettings, LIST_INSET, ROW_FIELDS, type RowField, densityMetrics, fieldsOnLine } from "../shared/display-settings";
 import { CountChip } from "./count-chip";
@@ -16,8 +16,10 @@ import { useRunningAgentCount } from "./running-agents";
 import { useServiceFieldValues } from "./service-fields";
 import { STATUS_SLOT_SIZE, StatusIndicator } from "./status-indicator";
 import { lastActivityText, selectSnapshotFields, snapshotFieldText, useMinuteNow } from "./snapshot-fields";
+import { type MenuAnchor, measureAnchor } from "./popover-menu";
+import { useRowMenu } from "./row-menu";
 import { useContextMenu } from "./web";
-import type { WorkspaceActionsPage } from "./workspace-actions";
+import type { WorkspaceMenuRequest } from "./workspace-actions";
 
 type Navigation = PluginSidebarViewProps["navigation"];
 
@@ -91,17 +93,20 @@ function RowButton({
   size: number;
   lineHeight: number;
   marginRight?: number;
-  onPress(): void;
+  /** `anchor`: the button in window coordinates, for the menu it opens. */
+  onPress(anchor: MenuAnchor | null): void;
   theme: PluginTheme;
 }) {
   useClearOnUnmount(reveal, part);
+  const ref = useRef<View>(null);
   return (
     <View style={{ height: lineHeight, justifyContent: "center", marginRight }}>
       <Pressable
+        ref={ref}
         accessibilityRole="button"
         accessibilityLabel={label}
         {...reveal?.handlers(part)}
-        onPress={onPress}
+        onPress={() => measureAnchor(ref.current, onPress)}
         hitSlop={4}
         style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({
           width: size,
@@ -217,14 +222,21 @@ export const WorkspaceRow = memo(function WorkspaceRow({
    * last activity and there is no one-click archive (a near miss on the ⋮ would archive).
    */
   touch: boolean;
-  /** Opens the workspace ⋮ actions menu, on its first page or straight on a page (the archive confirmation). */
-  onMenu(reference: WorkspaceRef, page?: WorkspaceActionsPage): void;
+  /**
+   * Opens the workspace ⋮ actions menu, on its first page or straight on a page (the archive confirmation),
+   * anchored to the pressed button or the right-click position.
+   */
+  onMenu(request: WorkspaceMenuRequest): void;
 }) {
   const t = useT();
   const paseo = usePaseo();
   const toast = useToast();
-  const reveal = useHoverReveal();
   const [editingTitle, setEditingTitle] = useState(false);
+  // The menu's Rename (pointer layouts) edits the title in place, as a double click does.
+  const startRename = useCallback(() => setEditingTitle(true), []);
+  const rowMenu = useRowMenu(startRename);
+  // While its menu is open the row keeps its actions and hover fill: the popover covers the row.
+  const reveal = useHoverReveal(rowMenu.menuOpen);
   const titleSource = settings.title;
   const workspace = useWorkspace(reference, (item) => ({
     title: item.title ?? item.name,
@@ -267,7 +279,9 @@ export const WorkspaceRow = memo(function WorkspaceRow({
   const lastActivity = settings.showLastActivity && snapshot ? lastActivityText(snapshot, now, t) : null;
   const runningAgents = useRunningAgentCount(reference, settings.showRunningAgents);
   const archiving = workspace?.archiving ?? false;
-  const contextMenuRef = useContextMenu(archiving ? null : () => onMenu(reference));
+  const openMenu = (page: WorkspaceMenuRequest["page"], anchor: MenuAnchor | null) =>
+    onMenu({ reference, page, anchor, owner: rowMenu.id });
+  const contextMenuRef = useContextMenu(archiving ? null : (anchor) => openMenu("menu", anchor));
   /**
    * Pointer layouts: a double click on the row renames it in place when the row shows the title or name
    * (a branch is not renamed here). The first click opens the workspace at once, as a single click does.
@@ -394,7 +408,7 @@ export const WorkspaceRow = memo(function WorkspaceRow({
                 reveal={reveal}
                 size={buttonSize}
                 lineHeight={metrics.primaryLineHeight}
-                onPress={() => onMenu(reference, "archive")}
+                onPress={(anchor) => openMenu("archive", anchor)}
                 theme={theme}
               />
             )}
@@ -407,7 +421,7 @@ export const WorkspaceRow = memo(function WorkspaceRow({
               lineHeight={metrics.primaryLineHeight}
               // Centered on the heading ⋮ buttons' column, whatever its size.
               marginRight={HEADING_MENU_CENTER - PADDING - buttonSize / 2}
-              onPress={() => onMenu(reference)}
+              onPress={(anchor) => openMenu("menu", anchor)}
               theme={theme}
             />
           </View>

@@ -122,7 +122,8 @@
   },
   "pinned": {
     "title": "Pinned",
-    "edit": "Edit Pinned"
+    "edit": "Edit Pinned",
+    "editEllipsis": "Edit Pinned…"
   },
   "empty": {
     "title": "No workspaces match",
@@ -172,8 +173,6 @@
   },
   "move": {
     "title": "Move {{name}}",
-    "projectFallback": "Move project",
-    "subgroupFallback": "Move subgroup",
     "makeTopLevel": "Make top-level group"
   },
   "editor": {

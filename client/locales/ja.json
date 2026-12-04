@@ -122,7 +122,8 @@
   },
   "pinned": {
     "title": "ピン留め",
-    "edit": "ピン留めを編集"
+    "edit": "ピン留めを編集",
+    "editEllipsis": "ピン留めを編集…"
   },
   "empty": {
     "title": "一致するワークスペースはありません",
@@ -172,8 +173,6 @@
   },
   "move": {
     "title": "{{name}} を移動",
-    "projectFallback": "プロジェクトを移動",
-    "subgroupFallback": "サブグループを移動",
     "makeTopLevel": "トップレベルのグループにする"
   },
   "editor": {

@@ -1,8 +1,10 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import { Icon } from "@getpaseo/plugin/client/ui";
+import { useRef } from "react";
 import { Pressable, View } from "react-native";
 import { CountChip, CountColumn } from "./count-chip";
 import { type HoverReveal, useClearOnUnmount } from "./hover-reveal";
+import { type MenuAnchor, measureAnchor } from "./popover-menu";
 
 /**
  * Size of a heading's trailing icon buttons (+ and ⋮). Matches the view header buttons, so with the
@@ -19,7 +21,8 @@ export interface HeadingAction {
   readonly id: string;
   readonly icon: string;
   readonly label: string;
-  onPress(): void;
+  /** `anchor`: the button in window coordinates, so a menu can open against it. */
+  onPress(anchor: MenuAnchor | null): void;
 }
 
 /** A heading's trailing icon button. Reports its hover and focus to the heading, whose hover-out it fires on web. */
@@ -35,12 +38,14 @@ function HeadingButton({
   theme: PluginTheme;
 }) {
   useClearOnUnmount(reveal, action.id);
+  const ref = useRef<View>(null);
   return (
     <Pressable
+      ref={ref}
       accessibilityRole="button"
       accessibilityLabel={action.label}
       {...reveal?.handlers(action.id)}
-      onPress={action.onPress}
+      onPress={() => measureAnchor(ref.current, action.onPress)}
       style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({
         width: HEADING_BUTTON,
         height: HEADING_BUTTON,

@@ -44,9 +44,11 @@ import {
 } from "./group-editor";
 import { type MessageKey, useT } from "./i18n";
 import { useGroups } from "./groups";
-import { GroupMenuModal } from "./group-menu";
-import { MoveGroupModal, MoveProjectModal, type ProjectTarget } from "./move-project";
-import { ProjectMenuModal, type ProjectMenuTarget } from "./project-menu";
+import { GroupMenu } from "./group-menu";
+import type { ProjectTarget } from "./move-project";
+import { ActionMenu, type MenuAnchor, MenuItem } from "./popover-menu";
+import { ProjectMenu, type ProjectMenuTarget } from "./project-menu";
+import { RowMenuContext, RowMenuStore } from "./row-menu";
 import { BulkArchiveModal } from "./bulk-archive";
 import { applyStoredOrder, moveKey } from "../shared/pinned-order";
 import { usePinnedOrder } from "./pinned-order";
@@ -54,7 +56,7 @@ import { useWorkspaceOrder } from "./workspace-order";
 import { UrgentDot, mostUrgent, useWorkspaceIndicators } from "./urgent-status";
 import { indicatorColor } from "./status-indicator";
 import { type FilterOptions, ViewOptionsHeader } from "./view-options";
-import { WorkspaceActionsModal, type WorkspaceActionsPage } from "./workspace-actions";
+import { WorkspaceActionsMenu, type WorkspaceMenuRequest } from "./workspace-actions";
 import { WorkspaceDescriptorFeed } from "./workspace-descriptors";
 import { WorkspaceRow } from "./workspace-row";
 import { SearchBox } from "./search-box";
@@ -177,6 +179,7 @@ function ProjectHeader({
   onOpenTop,
   onNewWorkspace,
   onMenu,
+  menuOpen,
   onEdit,
   pressProps,
   touch,
@@ -207,7 +210,10 @@ function ProjectHeader({
   onOpenTop: (() => void) | null;
   /** Starts Paseo's new workspace flow for the project; null hides the + button. */
   onNewWorkspace: (() => void) | null;
-  onMenu(): void;
+  /** Opens the project menu, anchored to the ⋮ button or the right-click position. */
+  onMenu(anchor: MenuAnchor | null): void;
+  /** The project's menu is open: the heading stays highlighted with its buttons showing. */
+  menuOpen: boolean;
   /** Opens the project's appearance editor (icon and color); double click. */
   onEdit(): void;
   /** Long-press handling for the heading (drag arming on touch). */
@@ -221,7 +227,7 @@ function ProjectHeader({
   lineHeight: number;
 }) {
   const t = useT();
-  const reveal = useHoverReveal();
+  const reveal = useHoverReveal(menuOpen);
   const contextMenuRef = useContextMenu(onMenu);
   /** Nothing to open (empty project or all rows pinned) falls back to plain toggling, chevron included. */
   const openMode = onOpenTop ? openTopMode : "off";
@@ -452,7 +458,8 @@ function ShowMoreRow({
 
 /**
  * The Pinned section heading: collapse chevron, Sidebar+ icon, title (tinted by its color), count, and a
- * ⋮ button that opens the Pinned icon and color editor (see `HeadingTrailing`). Right-click (web) opens it too.
+ * ⋮ button (see `HeadingTrailing`): a menu with the Pinned icon and color editor on pointer layouts, the
+ * editor itself on touch. Right-click (web) opens it too.
  */
 function PinnedHeader({
   appearance,
@@ -460,6 +467,7 @@ function PinnedHeader({
   count,
   onToggle,
   onMenu,
+  menuOpen,
   touch,
   iconFold,
   theme,
@@ -470,7 +478,10 @@ function PinnedHeader({
   collapsed: boolean;
   count: number;
   onToggle(): void;
-  onMenu(): void;
+  /** Opens the Pinned menu, anchored to the ⋮ button or the right-click position. */
+  onMenu(anchor: MenuAnchor | null): void;
+  /** The Pinned menu is open: the heading stays highlighted with its ⋮ showing. */
+  menuOpen: boolean;
   /** Touch layout: no hover, so the count and ⋮ always show. */
   touch: boolean;
   /** "Show icons instead of arrows": the Pinned icon takes the chevron's slot (see `HeadingFold`). */
@@ -480,7 +491,7 @@ function PinnedHeader({
   lineHeight: number;
 }) {
   const t = useT();
-  const reveal = useHoverReveal();
+  const reveal = useHoverReveal(menuOpen);
   const contextMenuRef = useContextMenu(onMenu);
   return (
     <Pressable
@@ -673,17 +684,30 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
     setNewGroupParentId(parentId);
     setEditing(null);
   };
-  const [movingGroup, setMovingGroup] = useState<Group | null>(null);
-  const [moving, setMoving] = useState<ProjectTarget | null>(null);
   const [archivingMany, setArchivingMany] = useState<ProjectTarget | null>(null);
   const [projectMenu, setProjectMenu] = useState<ProjectMenuTarget | null>(null);
   const [groupMenuId, setGroupMenuId] = useState<string | null>(null);
-  /** The workspace whose ⋮ actions modal is open, and the page it opened on. */
-  const [menuFor, setMenuFor] = useState<{ reference: WorkspaceRef; page: WorkspaceActionsPage } | null>(null);
+  const [pinnedMenuOpen, setPinnedMenuOpen] = useState(false);
+  /**
+   * Where the open menu hangs from (one menu is open at a time). Kept after closing, so a sheet's Back
+   * (bulk archive) reopens the project menu where it was.
+   */
+  const [menuAnchor, setMenuAnchor] = useState<MenuAnchor | null>(null);
+  /** The workspace whose ⋮ actions menu is open, the page it opened on, and the row it opened from. */
+  const [menuFor, setMenuFor] = useState<WorkspaceMenuRequest | null>(null);
+  const rowMenus = useMemo(() => new RowMenuStore(), []);
   const openWorkspaceMenu = useCallback(
-    (reference: WorkspaceRef, page: WorkspaceActionsPage = "menu") => setMenuFor({ reference, page }),
-    [],
+    (request: WorkspaceMenuRequest) => {
+      setMenuAnchor(request.anchor);
+      setMenuFor(request);
+      rowMenus.setOwner(request.owner);
+    },
+    [rowMenus],
   );
+  const closeWorkspaceMenu = () => {
+    setMenuFor(null);
+    rowMenus.setOwner(null);
+  };
   /** The heading whose Sidebar+ icon and color are being edited, or null when the editor is closed. */
   const [editingAppearance, setEditingAppearance] = useState<{ kind: "project"; project: ProjectTarget } | { kind: "pinned" } | null>(null);
   const {
@@ -1166,7 +1190,11 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
         openTopMode={settings.openTopWorkspaceOn}
         onOpenTop={onOpenTop}
         onNewWorkspace={projectRef ? () => navigation.openProject(projectRef) : null}
-        onMenu={() => setProjectMenu({ key, title, ref: projectRef })}
+        onMenu={(anchor) => {
+          setMenuAnchor(anchor);
+          setProjectMenu({ key, title, ref: projectRef });
+        }}
+        menuOpen={projectMenu?.key === key}
         onEdit={() => setEditingAppearance({ kind: "project", project: { key, title } })}
         pressProps={pressProps}
         touch={touch}
@@ -1295,7 +1323,11 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
             status={collapsed ? mostUrgent(members.flatMap((project) => project.items), indicators) : null}
             tight={index === 0}
             onToggle={() => void toggle("groups", subgroup.id)}
-            onMenu={() => setGroupMenuId(subgroup.id)}
+            onMenu={(anchor) => {
+              setMenuAnchor(anchor);
+              setGroupMenuId(subgroup.id);
+            }}
+            menuOpen={groupMenuId === subgroup.id}
             onEdit={() => setEditing(subgroup)}
             pressProps={pressProps}
             touch={touch}
@@ -1343,7 +1375,11 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
             count={allMembers.length}
             status={collapsed ? mostUrgent(allMembers.flatMap((project) => project.items), indicators) : null}
             onToggle={() => void toggle("groups", group.id)}
-            onMenu={() => setGroupMenuId(group.id)}
+            onMenu={(anchor) => {
+              setMenuAnchor(anchor);
+              setGroupMenuId(group.id);
+            }}
+            menuOpen={groupMenuId === group.id}
             onEdit={() => setEditing(group)}
             pressProps={pressProps}
             touch={touch}
@@ -1392,230 +1428,238 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
             void collapseControls.setAllCollapsed(shownTargets, value);
           }}
         />
-        <View ref={viewportRef} collapsable={false} style={{ flex: 1 }}>
-          <ScrollView
-            ref={drag.scrollRef}
-            style={{ flex: 1 }}
-            // Always there, pills shown or not, so the list does not jump when they appear. Padding sits
-            // after the last row, so rows keep their content offsets (drag geometry and jump measurement).
-            contentContainerStyle={{ paddingBottom: jumpPillsClearance(metrics.secondaryLineHeight) }}
-            scrollEnabled={!drag.locked}
-            scrollEventThrottle={16}
-            onScroll={(event) => {
-              drag.onScroll(event);
-              const offset = event.nativeEvent.contentOffset.y;
-              jump.onScroll(offset);
-              latestJump.onScroll(offset);
-            }}
-            onLayout={(event) => {
-              drag.onViewportLayout(event);
-              jump.remeasure();
-              latestJump.remeasure();
-              const view = event.nativeEvent.layout.width;
-              setListWidths((current) => (current.view === view ? current : { ...current, view }));
-            }}
-            onContentSizeChange={(width, height) => {
-              drag.onContentSizeChange(width, height);
-              jump.remeasure();
-              latestJump.remeasure();
-            }}
-          >
-            {/* Measures the content width, which excludes the scrollbar gutter. */}
-            <View
-              onLayout={(event) => {
-                const content = event.nativeEvent.layout.width;
-                setListWidths((current) => (current.content === content ? current : { ...current, content }));
+        <RowMenuContext.Provider value={rowMenus}>
+          <View ref={viewportRef} collapsable={false} style={{ flex: 1 }}>
+            <ScrollView
+              ref={drag.scrollRef}
+              style={{ flex: 1 }}
+              // Always there, pills shown or not, so the list does not jump when they appear. Padding sits
+              // after the last row, so rows keep their content offsets (drag geometry and jump measurement).
+              contentContainerStyle={{ paddingBottom: jumpPillsClearance(metrics.secondaryLineHeight) }}
+              scrollEnabled={!drag.locked}
+              scrollEventThrottle={16}
+              onScroll={(event) => {
+                drag.onScroll(event);
+                const offset = event.nativeEvent.contentOffset.y;
+                jump.onScroll(offset);
+                latestJump.onScroll(offset);
               }}
-            />
-            {filtered && unfiltered.length > 0 && grouped.length === 0 ? (
-              <FilterEmptyState
-                onClear={() => {
-                  setQuery("");
-                  if (filtersActive) void clearFilters();
-                }}
-                theme={theme}
-              />
-            ) : null}
-            {pinned.length > 0 ? (
+              onLayout={(event) => {
+                drag.onViewportLayout(event);
+                jump.remeasure();
+                latestJump.remeasure();
+                const view = event.nativeEvent.layout.width;
+                setListWidths((current) => (current.view === view ? current : { ...current, view }));
+              }}
+              onContentSizeChange={(width, height) => {
+                drag.onContentSizeChange(width, height);
+                jump.remeasure();
+                latestJump.remeasure();
+              }}
+            >
+              {/* Measures the content width, which excludes the scrollbar gutter. */}
               <View
-                onLayout={drag.onPinnedSectionLayout}
-                style={drag.dragging?.kind === "pinned" ? { paddingBottom: 4, zIndex: 10 } : { paddingBottom: 4 }}
-              >
-                <View style={drag.dragging ? undefined : stickyStyle(0, surface, STICKY_SECTION_Z)}>
-                  <PinnedHeader
-                    appearance={pinnedAppearance}
-                    collapsed={pinnedCollapsed}
-                    count={pinned.length}
-                    onToggle={() => void togglePinned()}
-                    onMenu={() => setEditingAppearance({ kind: "pinned" })}
-                    touch={touch}
-                    iconFold={settings.iconInsteadOfChevron}
-                    theme={theme}
-                    fontSize={metrics.primaryFontSize}
-                    lineHeight={metrics.primaryLineHeight}
-                  />
-                </View>
-                {pinnedCollapsed ? null : (
-                  <>
-                    <View onLayout={drag.onPinnedListLayout}>
-                      {pinned.map((reference) => {
-                        const item: DragItem = { kind: "pinned", key: reference.key };
-                        return (
-                          <DragBlock
-                            key={reference.key}
-                            drag={drag}
-                            lifted={drag.isDragging(item)}
-                            onLayout={drag.onPinnedLayout(reference.key)}
-                            theme={theme}
-                          >
-                            <DragHandle drag={drag} item={item}>
-                              {trackRow(
-                                <WorkspaceRow
-                                  reference={reference}
-                                  active={active.workspace?.key === reference.key}
-                                  navigation={navigation}
-                                  theme={theme}
-                                  settings={settings}
-                                  pinned
-                                  // Lines up with the chevrons of projects nested under a group.
-                                  indent={HEADING_INSET + nestIndent}
-                                  pressProps={pressProps}
-                                  touch={touch}
-                                  onMenu={openWorkspaceMenu}
-                                />,
-                                reference.key,
-                                {
-                                  active: activeSpot?.kind === "pinned" && reference.key === activeKey,
-                                  latest: latestSpot?.kind === "pinned" && reference.key === latestKey,
-                                },
-                              )}
-                            </DragHandle>
-                          </DragBlock>
-                        );
-                      })}
-                    </View>
-                  </>
-                )}
-              </View>
-            ) : null}
-            {sections}
-            {flatSections.map((section) => {
-              const collapsed = isCollapsed("sections", section.key);
-              const capped = cappedSections.get(section.key) ?? { visible: section.items, hidden: 0 };
-              return (
-                <View key={section.key}>
+                onLayout={(event) => {
+                  const content = event.nativeEvent.layout.width;
+                  setListWidths((current) => (current.content === content ? current : { ...current, content }));
+                }}
+              />
+              {filtered && unfiltered.length > 0 && grouped.length === 0 ? (
+                <FilterEmptyState
+                  onClear={() => {
+                    setQuery("");
+                    if (filtersActive) void clearFilters();
+                  }}
+                  theme={theme}
+                />
+              ) : null}
+              {pinned.length > 0 ? (
+                <View
+                  onLayout={drag.onPinnedSectionLayout}
+                  style={drag.dragging?.kind === "pinned" ? { paddingBottom: 4, zIndex: 10 } : { paddingBottom: 4 }}
+                >
                   <View style={drag.dragging ? undefined : stickyStyle(0, surface, STICKY_SECTION_Z)}>
-                    <SectionHeader
-                      title={section.title}
-                      indicator={section.indicator}
-                      collapsed={collapsed}
-                      count={section.items.length}
-                      onToggle={() => void toggle("sections", section.key)}
+                    <PinnedHeader
+                      appearance={pinnedAppearance}
+                      collapsed={pinnedCollapsed}
+                      count={pinned.length}
+                      onToggle={() => void togglePinned()}
+                      onMenu={(anchor) => {
+                        // Touch: the editor is the menu's only action, so the ⋮ opens it directly.
+                        if (touch) return setEditingAppearance({ kind: "pinned" });
+                        setMenuAnchor(anchor);
+                        setPinnedMenuOpen(true);
+                      }}
+                      menuOpen={pinnedMenuOpen}
                       touch={touch}
+                      iconFold={settings.iconInsteadOfChevron}
                       theme={theme}
                       fontSize={metrics.primaryFontSize}
                       lineHeight={metrics.primaryLineHeight}
                     />
                   </View>
-                  {collapsed ? null : (
+                  {pinnedCollapsed ? null : (
                     <>
-                      {capped.visible.map((reference) =>
-                        trackRow(
-                          <WorkspaceRow
-                            key={reference.key}
-                            reference={reference}
-                            active={active.workspace?.key === reference.key}
-                            navigation={navigation}
-                            theme={theme}
-                            settings={settings}
-                            touch={touch}
-                            onMenu={openWorkspaceMenu}
-                          />,
-                          reference.key,
-                          {
-                            active:
-                              activeSpot?.kind === "section" &&
-                              activeSpot.sectionKey === section.key &&
-                              reference.key === activeKey,
-                            latest:
-                              latestSpot?.kind === "section" &&
-                              latestSpot.sectionKey === section.key &&
-                              reference.key === latestKey,
-                          },
-                        ),
-                      )}
-                      {capped.hidden > 0 ? (
-                        <ShowMoreRow
-                          count={capped.hidden}
-                          onPress={() => reveal.revealSection(section.key)}
-                          theme={theme}
-                          metrics={metrics}
-                        />
-                      ) : null}
+                      <View onLayout={drag.onPinnedListLayout}>
+                        {pinned.map((reference) => {
+                          const item: DragItem = { kind: "pinned", key: reference.key };
+                          return (
+                            <DragBlock
+                              key={reference.key}
+                              drag={drag}
+                              lifted={drag.isDragging(item)}
+                              onLayout={drag.onPinnedLayout(reference.key)}
+                              theme={theme}
+                            >
+                              <DragHandle drag={drag} item={item}>
+                                {trackRow(
+                                  <WorkspaceRow
+                                    reference={reference}
+                                    active={active.workspace?.key === reference.key}
+                                    navigation={navigation}
+                                    theme={theme}
+                                    settings={settings}
+                                    pinned
+                                    // Lines up with the chevrons of projects nested under a group.
+                                    indent={HEADING_INSET + nestIndent}
+                                    pressProps={pressProps}
+                                    touch={touch}
+                                    onMenu={openWorkspaceMenu}
+                                  />,
+                                  reference.key,
+                                  {
+                                    active: activeSpot?.kind === "pinned" && reference.key === activeKey,
+                                    latest: latestSpot?.kind === "pinned" && reference.key === latestKey,
+                                  },
+                                )}
+                              </DragHandle>
+                            </DragBlock>
+                          );
+                        })}
+                      </View>
                     </>
                   )}
                 </View>
-              );
-            })}
-            <View onLayout={drag.onUngroupedLayout} style={drag.containsDragged(null) ? { zIndex: 10 } : undefined}>
-              {ungrouped.map((project, index) => renderProject(project, index, null, multiHost))}
-              {drag.dragging?.kind === "project" && drag.dragging.groupId !== null && ungrouped.length === 0 ? (
-                // Drop zone for ungrouping when no project is ungrouped yet.
-                <View
-                  style={{
-                    minHeight: metrics.rowMinHeight,
-                    marginLeft: metrics.rowIndent,
-                    marginRight: 12,
-                    marginTop: 16,
-                    marginBottom: 4,
-                    borderRadius: 6,
-                    borderWidth: 1,
-                    borderStyle: "dashed",
-                    borderColor: theme.colors.border,
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
-                  <Text style={{ color: theme.colors.foregroundMuted, fontSize: metrics.secondaryFontSize, lineHeight: metrics.secondaryLineHeight }}>
-                    {t("common.ungrouped")}
-                  </Text>
-                </View>
               ) : null}
-            </View>
-            <DropIndicator drag={drag} theme={theme} />
-          </ScrollView>
-          {showActiveJump || showLatestJump ? (
-            <JumpPills
-              actions={[
-                ...(showActiveJump
-                  ? [
-                      {
-                        id: "active",
-                        label: t("jump.label"),
-                        accessibilityLabel: t("jump.a11y"),
-                        direction: activeCollapsed ? null : jump.offscreen,
-                        onPress: () => jumpTo(jump, activeCollapsed),
-                      },
-                    ]
-                  : []),
-                ...(showLatestJump
-                  ? [
-                      {
-                        id: "latest",
-                        label: t("jump.latestLabel"),
-                        accessibilityLabel: t("jump.latestA11y"),
-                        direction: latestCollapsed || latestCappedBy ? null : latestJump.offscreen,
-                        onPress: () => jumpTo(latestJump, latestCollapsed, latestCappedBy),
-                      },
-                    ]
-                  : []),
-              ]}
-              theme={theme}
-              fontSize={metrics.secondaryFontSize}
-              lineHeight={metrics.secondaryLineHeight}
-            />
-          ) : null}
-        </View>
+              {sections}
+              {flatSections.map((section) => {
+                const collapsed = isCollapsed("sections", section.key);
+                const capped = cappedSections.get(section.key) ?? { visible: section.items, hidden: 0 };
+                return (
+                  <View key={section.key}>
+                    <View style={drag.dragging ? undefined : stickyStyle(0, surface, STICKY_SECTION_Z)}>
+                      <SectionHeader
+                        title={section.title}
+                        indicator={section.indicator}
+                        collapsed={collapsed}
+                        count={section.items.length}
+                        onToggle={() => void toggle("sections", section.key)}
+                        touch={touch}
+                        theme={theme}
+                        fontSize={metrics.primaryFontSize}
+                        lineHeight={metrics.primaryLineHeight}
+                      />
+                    </View>
+                    {collapsed ? null : (
+                      <>
+                        {capped.visible.map((reference) =>
+                          trackRow(
+                            <WorkspaceRow
+                              key={reference.key}
+                              reference={reference}
+                              active={active.workspace?.key === reference.key}
+                              navigation={navigation}
+                              theme={theme}
+                              settings={settings}
+                              touch={touch}
+                              onMenu={openWorkspaceMenu}
+                            />,
+                            reference.key,
+                            {
+                              active:
+                                activeSpot?.kind === "section" &&
+                                activeSpot.sectionKey === section.key &&
+                                reference.key === activeKey,
+                              latest:
+                                latestSpot?.kind === "section" &&
+                                latestSpot.sectionKey === section.key &&
+                                reference.key === latestKey,
+                            },
+                          ),
+                        )}
+                        {capped.hidden > 0 ? (
+                          <ShowMoreRow
+                            count={capped.hidden}
+                            onPress={() => reveal.revealSection(section.key)}
+                            theme={theme}
+                            metrics={metrics}
+                          />
+                        ) : null}
+                      </>
+                    )}
+                  </View>
+                );
+              })}
+              <View onLayout={drag.onUngroupedLayout} style={drag.containsDragged(null) ? { zIndex: 10 } : undefined}>
+                {ungrouped.map((project, index) => renderProject(project, index, null, multiHost))}
+                {drag.dragging?.kind === "project" && drag.dragging.groupId !== null && ungrouped.length === 0 ? (
+                  // Drop zone for ungrouping when no project is ungrouped yet.
+                  <View
+                    style={{
+                      minHeight: metrics.rowMinHeight,
+                      marginLeft: metrics.rowIndent,
+                      marginRight: 12,
+                      marginTop: 16,
+                      marginBottom: 4,
+                      borderRadius: 6,
+                      borderWidth: 1,
+                      borderStyle: "dashed",
+                      borderColor: theme.colors.border,
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    <Text style={{ color: theme.colors.foregroundMuted, fontSize: metrics.secondaryFontSize, lineHeight: metrics.secondaryLineHeight }}>
+                      {t("common.ungrouped")}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+              <DropIndicator drag={drag} theme={theme} />
+            </ScrollView>
+            {showActiveJump || showLatestJump ? (
+              <JumpPills
+                actions={[
+                  ...(showActiveJump
+                    ? [
+                        {
+                          id: "active",
+                          label: t("jump.label"),
+                          accessibilityLabel: t("jump.a11y"),
+                          direction: activeCollapsed ? null : jump.offscreen,
+                          onPress: () => jumpTo(jump, activeCollapsed),
+                        },
+                      ]
+                    : []),
+                  ...(showLatestJump
+                    ? [
+                        {
+                          id: "latest",
+                          label: t("jump.latestLabel"),
+                          accessibilityLabel: t("jump.latestA11y"),
+                          direction: latestCollapsed || latestCappedBy ? null : latestJump.offscreen,
+                          onPress: () => jumpTo(latestJump, latestCollapsed, latestCappedBy),
+                        },
+                      ]
+                    : []),
+                ]}
+                theme={theme}
+                fontSize={metrics.secondaryFontSize}
+                lineHeight={metrics.secondaryLineHeight}
+              />
+            ) : null}
+          </View>
+        </RowMenuContext.Provider>
         <GroupEditorModal
           open={editing !== undefined}
           group={editing ?? null}
@@ -1623,12 +1667,14 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
           onClose={() => setEditing(undefined)}
           theme={theme}
         />
-        <GroupMenuModal
+        <GroupMenu
           group={menuGroup}
           parent={menuGroupParent}
           subgroupCount={menuGroup && !menuGroupParent ? subgroupsOf(groupsDoc, menuGroup.id).length : 0}
           projectKeys={menuGroupProjects}
           collapse={collapseControls}
+          anchor={menuAnchor}
+          touch={touch}
           onEdit={(group) => {
             setGroupMenuId(null);
             setEditing(group);
@@ -1637,23 +1683,21 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
             setGroupMenuId(null);
             newGroup(group.id);
           }}
-          onMove={(group) => {
-            setGroupMenuId(null);
-            setMovingGroup(group);
-          }}
           onClose={() => setGroupMenuId(null)}
           theme={theme}
         />
-        <ProjectMenuModal
+        <ProjectMenu
           project={projectMenu}
+          anchor={menuAnchor}
+          touch={touch}
           onNewWorkspace={(reference) => navigation.openProject(reference)}
           onEdit={(target) => {
             setProjectMenu(null);
             setEditingAppearance({ kind: "project", project: target });
           }}
-          onMove={(target) => {
+          onNewGroup={() => {
             setProjectMenu(null);
-            setMoving(target);
+            newGroup();
           }}
           onArchiveMany={(target) => {
             setProjectMenu(null);
@@ -1662,19 +1706,24 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
           onClose={() => setProjectMenu(null)}
           theme={theme}
         />
-        <MoveProjectModal
-          project={moving}
-          onBack={(target) => {
-            setMoving(null);
-            setProjectMenu({ ...target, ref: projectRefs.get(target.key) ?? null });
-          }}
-          onClose={() => setMoving(null)}
-          onNewGroup={() => {
-            setMoving(null);
-            newGroup();
-          }}
+        <ActionMenu
+          open={pinnedMenuOpen}
+          touch={touch}
+          anchor={menuAnchor}
+          title={t("pinned.title")}
+          onClose={() => setPinnedMenuOpen(false)}
           theme={theme}
-        />
+        >
+          <MenuItem
+            label={t("pinned.editEllipsis")}
+            icon="Pencil"
+            onPress={() => {
+              setPinnedMenuOpen(false);
+              setEditingAppearance({ kind: "pinned" });
+            }}
+            theme={theme}
+          />
+        </ActionMenu>
         <BulkArchiveModal
           project={archivingMany}
           activeKey={activeKey}
@@ -1684,15 +1733,6 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
             setProjectMenu({ ...target, ref: projectRefs.get(target.key) ?? null });
           }}
           onClose={() => setArchivingMany(null)}
-          theme={theme}
-        />
-        <MoveGroupModal
-          group={movingGroup}
-          onBack={(group) => {
-            setMovingGroup(null);
-            setGroupMenuId(group.id);
-          }}
-          onClose={() => setMovingGroup(null)}
           theme={theme}
         />
         <AppearanceEditorModal
@@ -1716,10 +1756,23 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
           onClose={() => setEditingAppearance(null)}
           theme={theme}
         />
-        <WorkspaceActionsModal
+        <WorkspaceActionsMenu
           reference={menuFor?.reference ?? null}
           initialPage={menuFor?.page}
-          onClose={() => setMenuFor(null)}
+          anchor={menuFor?.anchor ?? null}
+          touch={touch}
+          onRenameInline={
+            // Pointer layouts edit the row title in place, as a double click does; a row titled by its
+            // branch (or touch) renames on a page of the menu.
+            menuFor && !touch && settings.title !== "branch"
+              ? () => {
+                  const owner = menuFor.owner;
+                  // After the popover has gone and handed focus back, or the editor would lose it at once.
+                  setTimeout(() => rowMenus.requestRename(owner), 0);
+                }
+              : null
+          }
+          onClose={closeWorkspaceMenu}
           theme={theme}
         />
       </View>

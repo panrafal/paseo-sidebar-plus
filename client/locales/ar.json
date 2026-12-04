@@ -134,7 +134,8 @@
   },
   "pinned": {
     "title": "المثبّتة",
-    "edit": "تعديل المثبّتة"
+    "edit": "تعديل المثبّتة",
+    "editEllipsis": "تعديل المثبّتة…"
   },
   "empty": {
     "title": "لا توجد مساحات عمل مطابقة",
@@ -184,8 +185,6 @@
   },
   "move": {
     "title": "نقل {{name}}",
-    "projectFallback": "نقل المشروع",
-    "subgroupFallback": "نقل المجموعة الفرعية",
     "makeTopLevel": "جعلها مجموعة رئيسية"
   },
   "editor": {

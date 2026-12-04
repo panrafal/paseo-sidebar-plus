@@ -9,7 +9,7 @@ import type { ProjectTarget } from "./move-project";
 import { selectPullRequestFields } from "./pull-request-fields";
 import { useMinuteNow } from "./snapshot-fields";
 import { StatusIndicator } from "./status-indicator";
-import { BackButton } from "./workspace-actions";
+import { BackButton } from "./popover-menu";
 import { descriptorKey, useDescriptorLookup } from "./workspace-descriptors";
 
 type Snapshot = PluginWorkspaceSnapshot;

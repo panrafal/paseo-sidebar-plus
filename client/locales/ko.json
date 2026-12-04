@@ -122,7 +122,8 @@
   },
   "pinned": {
     "title": "고정됨",
-    "edit": "고정 항목 편집"
+    "edit": "고정 항목 편집",
+    "editEllipsis": "고정 항목 편집…"
   },
   "empty": {
     "title": "일치하는 워크스페이스 없음",
@@ -172,8 +173,6 @@
   },
   "move": {
     "title": "{{name}} 이동",
-    "projectFallback": "프로젝트 이동",
-    "subgroupFallback": "하위 그룹 이동",
     "makeTopLevel": "최상위 그룹으로 만들기"
   },
   "editor": {

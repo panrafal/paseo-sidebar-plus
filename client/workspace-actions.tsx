@@ -1,15 +1,37 @@
 import type { PluginTheme, PluginWorkspaceSnapshot } from "@getpaseo/plugin";
 import type { WorkspaceRef } from "@getpaseo/plugin/client";
 import { usePaseo, useWorkspace, useWorkspaces } from "@getpaseo/plugin/client";
-import { Icon, Modal, TextInput, copyText, useToast } from "@getpaseo/plugin/client/ui";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Icon, copyText, useToast } from "@getpaseo/plugin/client/ui";
+import { useEffect, useMemo, useState } from "react";
+import { Text, View } from "react-native";
 import { Button } from "./group-editor";
 import { useT } from "./i18n";
+import {
+  ActionMenu,
+  type MenuAnchor,
+  MenuBlock,
+  MenuConfirm,
+  MenuError,
+  MenuItem,
+  MenuSeparator,
+  MenuTextField,
+  menuRowMetrics,
+  useMenuPresentation,
+} from "./popover-menu";
 
 type Page = "menu" | "rename" | "labels" | "archive";
-/** Pages the modal can open on: the menu, or straight on the archive confirmation (a row's archive button). */
+/** Pages the menu can open on: the menu, or straight on the archive confirmation (a row's archive button). */
 export type WorkspaceActionsPage = Extract<Page, "menu" | "archive">;
+
+/** A row asking for its ⋮ menu. */
+export interface WorkspaceMenuRequest {
+  readonly reference: WorkspaceRef;
+  readonly page: WorkspaceActionsPage;
+  /** The pressed button or the right-click position; null centers the popover. */
+  readonly anchor: MenuAnchor | null;
+  /** The row instance that asked (see `RowMenuStore`). */
+  readonly owner: string;
+}
 
 interface MenuTarget {
   title: string;
@@ -53,111 +75,27 @@ function errorText(error: unknown): string {
 
 const byLabel = (workspace: PluginWorkspaceSnapshot) => workspace.labels;
 
-export function MenuItem({
-  label,
-  icon,
-  onPress,
-  theme,
-  disabled = false,
-  trailing,
-  role = "button",
-  checked,
-  danger = false,
-  iconColor,
-}: {
-  label: string;
-  icon: string | null;
-  onPress(): void;
-  theme: PluginTheme;
-  disabled?: boolean;
-  trailing?: ReactNode;
-  role?: "button" | "checkbox";
-  checked?: boolean;
-  /** Danger color for destructive actions. */
-  danger?: boolean;
-  /** Overrides the leading icon color. */
-  iconColor?: string;
-}) {
-  const color = danger ? theme.colors.statusDanger : theme.colors.foreground;
-  return (
-    <Pressable
-      accessibilityRole={role}
-      accessibilityLabel={label}
-      accessibilityState={role === "checkbox" ? { checked, disabled } : { disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({
-        minHeight: 36,
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 10,
-        paddingHorizontal: 10,
-        borderRadius: 8,
-        backgroundColor: pressed || hovered ? theme.colors.surface2 : "transparent",
-        opacity: disabled ? 0.5 : 1,
-      })}
-    >
-      {icon ? (
-        <View style={{ width: 18, alignItems: "center" }}>
-          <Icon name={icon} color={iconColor ?? (danger ? color : theme.colors.foregroundMuted)} size={14} />
-        </View>
-      ) : null}
-      <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, color, fontSize: 13, lineHeight: 18 }}>
-        {label}
-      </Text>
-      {trailing}
-    </Pressable>
-  );
-}
-
-/** Modal title back button (‹), as on the labels page. */
-export function BackButton({ onPress, theme }: { onPress(): void; theme: PluginTheme }) {
-  const t = useT();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={t("common.back")}
-      onPress={onPress}
-      hitSlop={8}
-      style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({
-        width: 24,
-        height: 24,
-        borderRadius: 6,
-        alignItems: "center",
-        justifyContent: "center",
-        backgroundColor: pressed || hovered ? theme.colors.surface2 : "transparent",
-      })}
-    >
-      <Icon name="ChevronLeft" color={theme.colors.foreground} size={16} />
-    </Pressable>
-  );
-}
-
-const inputStyle = (theme: PluginTheme) => ({
-  flex: 1,
-  minHeight: 34,
-  paddingHorizontal: 10,
-  borderRadius: 8,
-  borderWidth: 1,
-  borderColor: theme.colors.border,
-  backgroundColor: theme.colors.surface1,
-  color: theme.colors.foreground,
-  fontSize: 13,
-});
-
 /**
- * A workspace's ⋮ actions: copy path, copy branch name, rename, pin, labels, archive.
- * Rename, labels, and the archive confirmation open as pages inside the same modal.
- * `initialPage` "archive" opens on the confirmation, whose Cancel then closes the modal.
+ * A workspace's ⋮ actions: copy path, copy branch name, rename, pin, labels, archive. Labels and the archive
+ * confirmation open as pages inside the same menu (popover on pointer layouts, sheet on touch, see
+ * `ActionMenu`). Rename edits the row title in place on pointer layouts (`onRenameInline`), and is a page with
+ * a field otherwise. `initialPage` "archive" opens on the confirmation, whose Cancel then closes the menu.
  */
-export function WorkspaceActionsModal({
+export function WorkspaceActionsMenu({
   reference,
   initialPage = "menu",
+  anchor,
+  touch,
+  onRenameInline,
   onClose,
   theme,
 }: {
   reference: WorkspaceRef | null;
   initialPage?: WorkspaceActionsPage;
+  anchor: MenuAnchor | null;
+  touch: boolean;
+  /** Starts the row's inline title editor; null keeps rename as a page of the menu. */
+  onRenameInline: (() => void) | null;
   onClose(): void;
   theme: PluginTheme;
 }) {
@@ -254,170 +192,191 @@ export function WorkspaceActionsModal({
         : page === "archive"
           ? t("workspaceMenu.archiveTitle")
           : (target?.title ?? t("workspaceMenu.fallbackTitle"));
+  // The labels list goes back to the menu from its header; rename and archive have their own Back and Cancel.
+  const onBack = page === "labels" ? () => goTo("menu") : undefined;
 
   return (
-    <Modal
-      title={title}
-      icon={
-        page === "labels" ? (
-          <BackButton onPress={() => goTo("menu")} theme={theme} />
-        ) : undefined
-      }
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) onClose();
-      }}
-    >
-      <Modal.Content contentContainerStyle={{ paddingHorizontal: 12, paddingVertical: 12, gap: 2 }}>
-        {target && page === "menu" ? (
-          <>
+    <ActionMenu open={open} touch={touch} anchor={anchor} title={title} onBack={onBack} onClose={onClose} theme={theme}>
+      {target && page === "menu" ? (
+        <>
+          <MenuItem
+            label={t("common.copyPath")}
+            icon="Copy"
+            disabled={busy}
+            onPress={() => copy(target.directory, t("common.copiedPath"))}
+            theme={theme}
+          />
+          {target.branch ? (
             <MenuItem
-              label={t("common.copyPath")}
+              label={t("workspaceMenu.copyBranch")}
               icon="Copy"
               disabled={busy}
-              onPress={() => copy(target.directory, t("common.copiedPath"))}
+              onPress={() => copy(target.branch!, t("workspaceMenu.copiedBranch"))}
               theme={theme}
             />
-            {target.branch ? (
+          ) : null}
+          <MenuItem
+            label={t("workspaceMenu.rename")}
+            icon="Pencil"
+            disabled={busy}
+            onPress={() => {
+              if (onRenameInline) {
+                onClose();
+                onRenameInline();
+                return;
+              }
+              setDraft(target.title);
+              goTo("rename");
+            }}
+            theme={theme}
+          />
+          <MenuItem
+            label={target.pinned ? t("workspaceMenu.unpin") : t("workspaceMenu.pin")}
+            icon={target.pinned ? "PinOff" : "Pin"}
+            disabled={busy}
+            onPress={() => void run(() => handle().setPinned(!target.pinned), true)}
+            theme={theme}
+          />
+          <MenuItem
+            label={t("workspaceMenu.labels")}
+            icon="Tag"
+            disabled={busy}
+            onPress={() => goTo("labels")}
+            trailing={<Icon name="ChevronRight" color={theme.colors.foregroundMuted} size={14} />}
+            theme={theme}
+          />
+          <MenuSeparator theme={theme} />
+          <MenuItem label={t("workspaceMenu.archiveEllipsis")} icon="Archive" danger disabled={busy} onPress={() => goTo("archive")} theme={theme} />
+        </>
+      ) : null}
+
+      {target && page === "rename" ? (
+        <RenamePage
+          draft={draft}
+          placeholder={target.name}
+          busy={busy}
+          onChange={setDraft}
+          onSave={saveTitle}
+          onBack={() => goTo("menu")}
+          theme={theme}
+        />
+      ) : null}
+
+      {target && page === "labels" ? (
+        <>
+          <MenuTextField
+            value={query}
+            onChangeText={setQuery}
+            onSubmitEditing={submitQuery}
+            placeholder={t("workspaceMenu.labelSearch")}
+            accessibilityLabel={t("workspaceMenu.labelSearch")}
+            maxLength={64}
+            theme={theme}
+          />
+          {knownLabels.length === 0 && !canCreate ? <EmptyLabels theme={theme} /> : null}
+          {matches.map((label) => {
+            const assigned = target.labels.includes(label);
+            return (
               <MenuItem
-                label={t("workspaceMenu.copyBranch")}
-                icon="Copy"
+                key={label}
+                label={label}
+                icon={assigned ? "SquareCheck" : "Square"}
+                iconColor={assigned ? theme.colors.foreground : theme.colors.foregroundMuted}
+                role="checkbox"
+                checked={assigned}
                 disabled={busy}
-                onPress={() => copy(target.branch!, t("workspaceMenu.copiedBranch"))}
+                onPress={() => toggleLabel(label)}
                 theme={theme}
               />
-            ) : null}
+            );
+          })}
+          {canCreate ? (
             <MenuItem
-              label={t("workspaceMenu.rename")}
-              icon="Pencil"
+              label={t("workspaceMenu.createLabel", { name: search })}
+              icon="Plus"
               disabled={busy}
-              onPress={() => {
-                setDraft(target.title);
-                goTo("rename");
-              }}
+              onPress={() => createLabel(search)}
               theme={theme}
             />
-            <MenuItem
-              label={target.pinned ? t("workspaceMenu.unpin") : t("workspaceMenu.pin")}
-              icon={target.pinned ? "PinOff" : "Pin"}
-              disabled={busy}
-              onPress={() => void run(() => handle().setPinned(!target.pinned), true)}
-              theme={theme}
-            />
-            <MenuItem
-              label={t("workspaceMenu.labels")}
-              icon="Tag"
-              disabled={busy}
-              onPress={() => goTo("labels")}
-              trailing={<Icon name="ChevronRight" color={theme.colors.foregroundMuted} size={14} />}
-              theme={theme}
-            />
-            <MenuItem label={t("workspaceMenu.archiveEllipsis")} icon="Archive" danger disabled={busy} onPress={() => goTo("archive")} theme={theme} />
-          </>
-        ) : null}
+          ) : null}
+        </>
+      ) : null}
 
-        {target && page === "rename" ? (
-          <View style={{ gap: 12, paddingHorizontal: 8, paddingVertical: 4 }}>
-            <TextInput
-              value={draft}
-              onChangeText={setDraft}
-              onSubmitEditing={saveTitle}
-              placeholder={target.name}
-              placeholderTextColor={theme.colors.foregroundMuted}
-              maxLength={200}
-              autoFocus
-              selectTextOnFocus
-              accessibilityLabel={t("workspaceMenu.titleInput")}
-              style={inputStyle(theme)}
-            />
-            <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, lineHeight: 16 }}>
-              {t("workspaceMenu.renameHint")}
-            </Text>
-            <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 8 }}>
-              <Button label={t("common.back")} onPress={() => goTo("menu")} theme={theme} />
-              <Button label={t("common.save")} tone="primary" disabled={busy} onPress={saveTitle} theme={theme} />
-            </View>
-          </View>
-        ) : null}
+      {target && page === "archive" ? (
+        <MenuConfirm
+          message={t("workspaceMenu.archiveConfirm", { name: target.title })}
+          confirmLabel={t("workspaceMenu.archive")}
+          disabled={busy}
+          // Opened straight on this page: there is no menu to go back to.
+          onCancel={() => (initialPage === "archive" ? onClose() : goTo("menu"))}
+          onConfirm={() => void run(() => handle().archive(), true)}
+          theme={theme}
+        />
+      ) : null}
 
-        {target && page === "labels" ? (
-          <>
-            <View style={{ paddingBottom: 6 }}>
-              <TextInput
-                value={query}
-                onChangeText={setQuery}
-                onSubmitEditing={submitQuery}
-                placeholder={t("workspaceMenu.labelSearch")}
-                placeholderTextColor={theme.colors.foregroundMuted}
-                maxLength={64}
-                autoFocus
-                accessibilityLabel={t("workspaceMenu.labelSearch")}
-                // 1px border + 9px padding puts the text where row content starts (10px).
-                style={{ ...inputStyle(theme), paddingHorizontal: 9 }}
-              />
-            </View>
-            {knownLabels.length === 0 && !canCreate ? (
-              <Text
-                style={{ color: theme.colors.foregroundMuted, fontSize: 13, lineHeight: 18, paddingHorizontal: 10, paddingVertical: 8 }}
-              >
-                {t("workspaceMenu.noLabels")}
-              </Text>
-            ) : null}
-            {matches.map((label) => {
-              const assigned = target.labels.includes(label);
-              return (
-                <MenuItem
-                  key={label}
-                  label={label}
-                  icon={assigned ? "SquareCheck" : "Square"}
-                  iconColor={assigned ? theme.colors.foreground : theme.colors.foregroundMuted}
-                  role="checkbox"
-                  checked={assigned}
-                  disabled={busy}
-                  onPress={() => toggleLabel(label)}
-                  theme={theme}
-                />
-              );
-            })}
-            {canCreate ? (
-              <MenuItem
-                label={t("workspaceMenu.createLabel", { name: search })}
-                icon="Plus"
-                disabled={busy}
-                onPress={() => createLabel(search)}
-                theme={theme}
-              />
-            ) : null}
-          </>
-        ) : null}
+      <MenuError message={error} theme={theme} />
+    </ActionMenu>
+  );
+}
 
-        {target && page === "archive" ? (
-          <View style={{ gap: 12, paddingHorizontal: 8, paddingVertical: 4 }}>
-            <Text style={{ color: theme.colors.foreground, fontSize: 13, lineHeight: 18 }}>
-              {t("workspaceMenu.archiveConfirm", { name: target.title })}
-            </Text>
-            <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 8 }}>
-              <Button
-                label={t("common.cancel")}
-                // Opened straight on this page: there is no menu to go back to.
-                onPress={() => (initialPage === "archive" ? onClose() : goTo("menu"))}
-                theme={theme}
-              />
-              <Button
-                label={t("workspaceMenu.archive")}
-                tone="danger"
-                disabled={busy}
-                onPress={() => void run(() => handle().archive(), true)}
-                theme={theme}
-              />
-            </View>
-          </View>
-        ) : null}
+function EmptyLabels({ theme }: { theme: PluginTheme }) {
+  const t = useT();
+  const row = menuRowMetrics(useMenuPresentation());
+  return (
+    <Text
+      style={{
+        color: theme.colors.foregroundMuted,
+        fontSize: 13,
+        lineHeight: 18,
+        paddingHorizontal: row.marginHorizontal + row.paddingHorizontal,
+        paddingVertical: 6,
+      }}
+    >
+      {t("workspaceMenu.noLabels")}
+    </Text>
+  );
+}
 
-        {error ? (
-          <Text style={{ color: theme.colors.statusDanger, fontSize: 12, marginTop: 6, paddingHorizontal: 10 }}>{error}</Text>
-        ) : null}
-      </Modal.Content>
-    </Modal>
+/** Rename page (touch, or a row titled by its branch): the title field, a hint, Back and Save. */
+function RenamePage({
+  draft,
+  placeholder,
+  busy,
+  onChange,
+  onSave,
+  onBack,
+  theme,
+}: {
+  draft: string;
+  placeholder: string;
+  busy: boolean;
+  onChange(text: string): void;
+  onSave(): void;
+  onBack(): void;
+  theme: PluginTheme;
+}) {
+  const t = useT();
+  return (
+    <>
+      <MenuTextField
+        value={draft}
+        onChangeText={onChange}
+        onSubmitEditing={onSave}
+        placeholder={placeholder}
+        accessibilityLabel={t("workspaceMenu.titleInput")}
+        maxLength={200}
+        selectTextOnFocus
+        theme={theme}
+      />
+      <MenuBlock>
+        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, lineHeight: 16 }}>
+          {t("workspaceMenu.renameHint")}
+        </Text>
+        <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 8 }}>
+          <Button label={t("common.back")} onPress={onBack} theme={theme} />
+          <Button label={t("common.save")} tone="primary" disabled={busy} onPress={onSave} theme={theme} />
+        </View>
+      </MenuBlock>
+    </>
   );
 }

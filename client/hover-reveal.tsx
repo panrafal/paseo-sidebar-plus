@@ -30,11 +30,15 @@ const EMPTY: ReadonlySet<string> = new Set();
  * hovered while any part is. Keyboard focus (`:focus-visible` only, so a click does not leave the actions
  * showing) reveals too.
  *
+ * `held` keeps it revealed regardless (its menu is open): the popover covers the row, so the pointer leaving
+ * for the menu must not hide the button the menu hangs from. Hover state itself keeps tracking underneath, so
+ * nothing sticks once the menu closes.
+ *
  * Turning a part off waits for the next tick: moving from the row onto a button (hover, or Tab from the row to
  * its first button) ends one part before the next begins, and in between the buttons would unmount, flicker,
  * or lose the focus that is moving to them.
  */
-export function useHoverReveal(): HoverReveal {
+export function useHoverReveal(held = false): HoverReveal {
   const [active, setActive] = useState<ReadonlySet<string>>(EMPTY);
   const pending = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   useEffect(() => {
@@ -84,7 +88,8 @@ export function useHoverReveal(): HoverReveal {
     },
     [set],
   );
-  return useMemo(() => ({ revealed: active.size > 0, handlers, clear }), [active, handlers, clear]);
+  const revealed = held || active.size > 0;
+  return useMemo(() => ({ revealed, handlers, clear }), [revealed, handlers, clear]);
 }
 
 /**

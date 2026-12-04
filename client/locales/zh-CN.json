@@ -122,7 +122,8 @@
   },
   "pinned": {
     "title": "置顶",
-    "edit": "编辑置顶"
+    "edit": "编辑置顶",
+    "editEllipsis": "编辑置顶…"
   },
   "empty": {
     "title": "没有匹配的工作区",
@@ -172,8 +173,6 @@
   },
   "move": {
     "title": "移动 {{name}}",
-    "projectFallback": "移动项目",
-    "subgroupFallback": "移动子分组",
     "makeTopLevel": "设为顶级分组"
   },
   "editor": {

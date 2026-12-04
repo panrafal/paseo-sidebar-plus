@@ -122,7 +122,8 @@
   },
   "pinned": {
     "title": "Fijados",
-    "edit": "Editar Fijados"
+    "edit": "Editar Fijados",
+    "editEllipsis": "Editar Fijados…"
   },
   "empty": {
     "title": "Ningún espacio coincide",
@@ -172,8 +173,6 @@
   },
   "move": {
     "title": "Mover {{name}}",
-    "projectFallback": "Mover proyecto",
-    "subgroupFallback": "Mover subgrupo",
     "makeTopLevel": "Convertir en grupo principal"
   },
   "editor": {

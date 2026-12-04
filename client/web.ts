@@ -1,6 +1,7 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { Linking, Platform, type View, type ViewStyle } from "react-native";
+import type { MenuAnchor } from "./popover-menu";
 
 // This plugin typechecks without the DOM library. Declare only what this module uses.
 interface DomElement {
@@ -26,6 +27,9 @@ declare const window: {
 interface DomEvent {
   stopPropagation(): void;
   preventDefault(): void;
+  /** Pointer position in the viewport (mouse events). */
+  clientX?: number;
+  clientY?: number;
 }
 interface KeyEvent {
   key: string;
@@ -47,11 +51,11 @@ export function useEscapeKey(active: boolean, onEscape: () => void): void {
 
 /**
  * Web: right-clicking the element behind the returned callback ref runs `onOpen` (the item's ⋮ menu) instead
- * of the browser's context menu. React Native has no `onContextMenu` prop, so this listens on the DOM node
+ * of the browser's context menu, with the pointer position as the menu's anchor (a point). React Native has no `onContextMenu` prop, so this listens on the DOM node
  * react-native-web renders for the ref'd view (a `View` or `Pressable`). Native: a no-op ref; touch opens
  * menus by long-press or the ⋮ button. `onOpen` may change every render; the listener stays attached.
  */
-export function useContextMenu(onOpen: (() => void) | null): (node: View | null) => void {
+export function useContextMenu(onOpen: ((anchor: MenuAnchor | null) => void) | null): (node: View | null) => void {
   const latest = useRef(onOpen);
   latest.current = onOpen;
   const attached = useRef<ListenerTarget | null>(null);
@@ -60,7 +64,10 @@ export function useContextMenu(onOpen: (() => void) | null): (node: View | null)
     event.preventDefault();
     // A nested item (a row's PR badge) and its row would both open a menu.
     event.stopPropagation();
-    latest.current();
+    const { clientX, clientY } = event;
+    latest.current(
+      typeof clientX === "number" && typeof clientY === "number" ? { x: clientX, y: clientY, width: 0, height: 0 } : null,
+    );
   });
   return useCallback((node: View | null) => {
     if (!IS_WEB) return;
