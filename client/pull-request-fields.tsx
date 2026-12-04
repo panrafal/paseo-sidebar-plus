@@ -5,7 +5,8 @@ import { openExternalUrl } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { Pressable, Text, View } from "react-native";
 import { useRowRevealPart } from "./hover-reveal";
-import type { ChecksDisplay, RowField } from "../shared/display-settings";
+import type { ChecksDisplay } from "../shared/display-settings";
+import type { FieldSpec, RowFieldValues } from "./field-line";
 import { type Translate, useT } from "./i18n";
 import { type WorkspaceDescriptor, useWorkspaceDescriptor } from "./workspace-descriptors";
 
@@ -142,27 +143,32 @@ function checksBadgeSpec(theme: PluginTheme, data: PullRequestFieldData, t: Tran
   }
 }
 
-/** Checks badge in the chosen display mode; null when hidden or there are no checks. */
+/**
+ * Checks badge field in the chosen display mode; null when hidden or there are no checks. Fixed width; with
+ * icon and text, its icon-only form is the compact variant for a line that does not fit.
+ */
 function checksBadge(
   theme: PluginTheme,
   data: PullRequestFieldData,
   font: FieldFont,
   display: ChecksDisplay,
   t: Translate,
-): ReactNode {
+): FieldSpec | null {
   if (display === "none") return null;
   const spec = checksBadgeSpec(theme, data, t);
   if (!spec) return null;
-  return (
+  const badge = (withText: boolean) => (
     <View accessible accessibilityLabel={t("a11y.checks", { status: spec.text })}>
       <IconLabel
         icon={<Icon name={spec.icon} color={spec.color} size={font.fontSize} />}
-        label={display === "icon" ? null : spec.text}
+        label={withText ? spec.text : null}
         color={spec.color}
         font={font}
       />
     </View>
   );
+  if (display === "icon") return { content: badge(false), shrink: "none" };
+  return { content: badge(true), shrink: "none", compact: badge(false) };
 }
 
 /**
@@ -231,7 +237,7 @@ export function usePullRequestFieldValues(
   /** Secondary line font; icons are sized to its font size. */
   font: FieldFont,
   checksDisplay: ChecksDisplay,
-): Partial<Record<RowField, ReactNode>> | null {
+): Pick<RowFieldValues, "pullRequest" | "checks"> | null {
   const t = useT();
   const descriptor = useWorkspaceDescriptor(reference);
   const data = selectPullRequestFields(descriptor);
@@ -245,7 +251,10 @@ export function usePullRequestFieldValues(
     const summary: PullRequestFieldData = { number, url, state, checks, failedChecks };
     const badge = checksBadge(theme, summary, font, checksDisplay, t);
     return {
-      pullRequest: <PullRequestBadge number={number} url={url} state={state} theme={theme} font={font} />,
+      pullRequest: {
+        content: <PullRequestBadge number={number} url={url} state={state} theme={theme} font={font} />,
+        shrink: "none",
+      },
       checks: badge,
     };
   }, [theme, font, number, url, state, checks, failedChecks, checksDisplay, t]);

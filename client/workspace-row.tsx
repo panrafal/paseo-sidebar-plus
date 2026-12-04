@@ -2,10 +2,11 @@ import type { PluginTheme } from "@getpaseo/plugin";
 import type { PluginSidebarViewProps, WorkspaceRef } from "@getpaseo/plugin/client";
 import { useWorkspace } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
-import { Fragment, memo, type ReactNode, useMemo } from "react";
+import { memo, useMemo } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { type DensityMetrics, type DisplaySettings, LIST_INSET, ROW_FIELDS, type RowField, densityMetrics, fieldsOnLine } from "../shared/display-settings";
 import { CountChip } from "./count-chip";
+import { FieldLine, type RowFieldValues } from "./field-line";
 import { HoverFill, type HoverReveal, RowRevealContext, useClearOnUnmount, useHoverReveal } from "./hover-reveal";
 import { useT } from "./i18n";
 import { useLabelFieldValues } from "./label-fields";
@@ -18,12 +19,6 @@ import { useContextMenu } from "./web";
 import type { WorkspaceActionsPage } from "./workspace-actions";
 
 type Navigation = PluginSidebarViewProps["navigation"];
-
-/**
- * Rendered content per field. A missing or null entry means the field has nothing to show.
- * Strings render as muted line text; components render as-is and must style their own text.
- */
-export type RowFieldValues = Partial<Record<RowField, ReactNode | null>>;
 
 const EMPTY_VALUES: RowFieldValues = {};
 const DOT_GAP = 8;
@@ -61,53 +56,6 @@ function DiffStats({
       {deletions > 0 ? (
         <Text style={{ color: theme.colors.statusDanger, ...text }}>−{formatCount(deletions)}</Text>
       ) : null}
-    </View>
-  );
-}
-
-/**
- * A secondary line. Renders nothing when none of its fields has a value, so the row collapses.
- * A flex row with centered items (not one Text), so icon fields line up with text fields on every platform.
- * Only the last field shrinks (with an ellipsis when it is text); anything still too wide is clipped,
- * so the line is cut from the end like a single truncated Text. Weighted shrinking would ellipsize
- * earlier fields by fractions of a pixel.
- */
-function FieldLine({
-  fields,
-  values,
-  theme,
-  metrics,
-}: {
-  fields: RowField[];
-  values: RowFieldValues;
-  theme: PluginTheme;
-  metrics: DensityMetrics;
-}) {
-  const present = fields.filter((field) => values[field] != null && values[field] !== false && values[field] !== "");
-  if (present.length === 0) return null;
-  const text = {
-    color: theme.colors.foregroundMuted,
-    fontSize: metrics.secondaryFontSize,
-    lineHeight: metrics.secondaryLineHeight,
-  };
-  return (
-    <View style={{ flexDirection: "row", alignItems: "center", overflow: "hidden", paddingLeft: STATUS_SLOT_SIZE + DOT_GAP }}>
-      {present.map((field, index) => {
-        const value = values[field];
-        const shrink = index === present.length - 1 ? 1 : 0;
-        return (
-          <Fragment key={field}>
-            {index > 0 ? <Text style={[text, { flexShrink: 0 }]}>{" · "}</Text> : null}
-            {typeof value === "string" || typeof value === "number" ? (
-              <Text numberOfLines={1} style={[text, { flexShrink: shrink, minWidth: 0 }]}>
-                {value}
-              </Text>
-            ) : (
-              <View style={{ flexShrink: shrink, minWidth: 0 }}>{value}</View>
-            )}
-          </Fragment>
-        );
-      })}
     </View>
   );
 }
@@ -237,9 +185,12 @@ export const WorkspaceRow = memo(function WorkspaceRow({
   const values = useMemo<RowFieldValues>(() => {
     const text: RowFieldValues = snapshot ? snapshotFieldText(snapshot, now) : {};
     const diffStats =
-      additions > 0 || deletions > 0 ? (
-        <DiffStats additions={additions} deletions={deletions} theme={theme} metrics={metrics} />
-      ) : null;
+      additions > 0 || deletions > 0
+        ? {
+            content: <DiffStats additions={additions} deletions={deletions} theme={theme} metrics={metrics} />,
+            shrink: "none" as const,
+          }
+        : null;
     return { ...text, diffStats, ...labels, ...pullRequest, ...services, ...fieldValues };
   }, [snapshot, now, additions, deletions, theme, metrics, labels, pullRequest, services, fieldValues]);
   const lastActivity = settings.showLastActivity && snapshot ? lastActivityText(snapshot, now, t) : null;
@@ -361,8 +312,20 @@ export const WorkspaceRow = memo(function WorkspaceRow({
       </View>
       {/* Pressable fields (the PR badge) report their hover to the row, so hovering them keeps it highlighted. */}
       <RowRevealContext.Provider value={touch ? null : reveal}>
-        <FieldLine fields={pinned ? pinnedLine2(settings) : fieldsOnLine(settings, "line2")} values={values} theme={theme} metrics={metrics} />
-        <FieldLine fields={fieldsOnLine(settings, "line3")} values={values} theme={theme} metrics={metrics} />
+        <FieldLine
+          fields={pinned ? pinnedLine2(settings) : fieldsOnLine(settings, "line2")}
+          values={values}
+          paddingLeft={STATUS_SLOT_SIZE + DOT_GAP}
+          theme={theme}
+          metrics={metrics}
+        />
+        <FieldLine
+          fields={fieldsOnLine(settings, "line3")}
+          values={values}
+          paddingLeft={STATUS_SLOT_SIZE + DOT_GAP}
+          theme={theme}
+          metrics={metrics}
+        />
       </RowRevealContext.Provider>
     </Pressable>
   );
