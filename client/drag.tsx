@@ -179,6 +179,12 @@ const sameTarget = (a: DropTarget | null, b: DropTarget | null) =>
  */
 const FOLDED_EDGE = 0.3;
 const EXPANDED_EDGE = 0.25;
+/**
+ * The bottom strip of an expanded subgroup inserts after it in its parent group: with the subgroup last in its
+ * group, there is no next entry whose upper half would. (A top-level group has the next entry, or the space
+ * below the list.)
+ */
+const SUBGROUP_TAIL = 8;
 /** Fallback heading height before one is measured. */
 const HEADING_FALLBACK = 24;
 
@@ -350,6 +356,8 @@ export function useDragController({
             } else if (offset < heading * EXPANDED_EDGE) return { kind: "slot", groupId, index };
             return { kind: "group", groupId: entry.groupId };
           }
+          if (groupId !== null && pointer >= bounds.y + bounds.height - SUBGROUP_TAIL)
+            return { kind: "slot", groupId, index: index + 1 };
           const body = containerElement(entry.groupId);
           return body && inside(body, pointer)
             ? landing(entry.groupId, self, pointer, true)
