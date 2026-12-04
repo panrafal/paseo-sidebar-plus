@@ -42,7 +42,7 @@ import {
   useDragController,
 } from "./drag";
 import { useDisplaySettings } from "./display-settings";
-import type { Appearance } from "../shared/appearance";
+import { type Appearance, NO_APPEARANCE } from "../shared/appearance";
 import { useAppearance } from "./appearance";
 import {
   AppearanceEditorModal,
@@ -502,7 +502,9 @@ function PinnedHeader({
 /**
  * A status or label section heading, or a virtual group's (a sub-group of a group's included workspaces):
  * chevron, status dot or icon, title, the most urgent status while collapsed (virtual groups), and count.
- * A label section shows its label as a badge, as on the rows, in place of the icon and title.
+ * A label section shows its label as a badge, as on the rows, in place of the icon and title. With "Show
+ * icons instead of arrows" an icon takes the chevron's slot as on other headings (see `HeadingFold`); a status
+ * dot and a label badge are not icons and stay where they are, as a group's color dot does.
  */
 function SectionHeader({
   title,
@@ -515,6 +517,7 @@ function SectionHeader({
   onToggle,
   pressProps,
   touch,
+  iconFold,
   theme,
   fontSize,
   lineHeight,
@@ -534,12 +537,18 @@ function SectionHeader({
   pressProps?: { onLongPress?(): void; onPressOut?(): void; delayLongPress?: number };
   /** Touch layout: no hover highlight, and counts line up with the always-shown counts of other headings. */
   touch: boolean;
+  /** "Show icons instead of arrows": the icon takes the chevron's slot (see `HeadingFold`). */
+  iconFold: boolean;
   theme: PluginSidebarViewProps["theme"];
   fontSize: number;
   lineHeight: number;
 }) {
   const t = useT();
   const reveal = useHoverReveal();
+  /** The icon as an appearance (muted, no color), for the fold slot; null where the heading has no icon. */
+  const iconAppearance: Appearance | null =
+    label === null && !indicator ? { color: null, icon: { kind: "lucide", name: icon } } : null;
+  const foldsIcon = iconFold && iconAppearance !== null;
   return (
     <Pressable
       accessibilityRole="button"
@@ -562,7 +571,15 @@ function SectionHeader({
     >
       {/* Over the line and 4px around it, not the extra space above. */}
       <HoverFill visible={reveal.revealed} top={4} theme={theme} />
-      <Icon name={collapsed ? "ChevronRight" : "ChevronDown"} color={theme.colors.foregroundMuted} size={fontSize} />
+      <HeadingFold
+        collapsed={collapsed}
+        appearance={iconAppearance ?? NO_APPEARANCE}
+        iconFold={iconFold}
+        revealed={reveal.revealed}
+        touch={touch}
+        theme={theme}
+        fontSize={fontSize}
+      />
       {label !== null ? (
         <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center" }}>
           <LabelBadge name={label} hostId={null} theme={theme} fontSize={fontSize} lineHeight={lineHeight} accessible={false} />
@@ -573,7 +590,7 @@ function SectionHeader({
             <View style={{ width: fontSize, alignItems: "center" }}>
               <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: indicatorColor(theme, indicator) }} />
             </View>
-          ) : (
+          ) : foldsIcon ? null : (
             <Icon name={icon} color={theme.colors.foregroundMuted} size={fontSize} />
           )}
           <Text
@@ -1116,6 +1133,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
           onToggle={() => void toggle("sections", group.collapseId)}
           pressProps={reorderable ? pressProps : undefined}
           touch={touch}
+          iconFold={settings.iconInsteadOfChevron}
           theme={theme}
           fontSize={metrics.primaryFontSize}
           lineHeight={metrics.primaryLineHeight}
@@ -1526,6 +1544,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
                         count={rows.keys.length}
                         onToggle={() => void toggle("sections", section.key)}
                         touch={touch}
+                        iconFold={settings.iconInsteadOfChevron}
                         theme={theme}
                         fontSize={metrics.primaryFontSize}
                         lineHeight={metrics.primaryLineHeight}
