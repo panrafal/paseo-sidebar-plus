@@ -63,6 +63,9 @@ export type Group = z.output<typeof group>;
  * deleted group or an archived workspace are ignored, and dropped on the next write.
  * A group's `include` (default: off) makes it also list workspaces by rule (see `GroupInclude`); that is a view, not a
  * placement: they stay where they are too.
+ * `arrangement` holds the free order of each container (top level, group, subgroup) per project grouping: groups,
+ * projects and placed workspaces interleaved (see `shared/arrangement.ts`). Containers without one show the order
+ * the fields above give.
  */
 export const groupsSettings = defineSettings({
   id: "groups",
@@ -74,6 +77,7 @@ export const groupsSettings = defineSettings({
       membership: z.record(z.string(), z.string()).default({}),
       projectOrder: z.array(z.string()).default([]),
       workspaceMembership: z.record(z.string(), z.string()).default({}),
+      arrangement: z.record(z.string(), z.array(z.string())).default({}),
     })
     .refine((doc) => new Set(doc.groups.map((entry) => entry.id)).size === doc.groups.length, {
       message: "Group ids must be unique",

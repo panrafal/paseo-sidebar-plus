@@ -52,7 +52,7 @@ export function resolveEntry<T>(
 }
 
 /** A membership entry: a group that exists, or "ungrouped on purpose". Stale group ids read as no entry. */
-function membershipEntry(doc: GroupsDocument, key: string): Group | null | undefined {
+export function membershipEntry(doc: GroupsDocument, key: string): Group | null | undefined {
   if (!Object.hasOwn(doc.membership, key)) return undefined;
   const groupId = doc.membership[key];
   if (groupId === EXPLICITLY_UNGROUPED) return null;
