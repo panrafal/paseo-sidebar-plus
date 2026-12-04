@@ -20,7 +20,7 @@ import { useLabelFieldValues } from "./label-fields";
 import { usePullRequestFieldValues } from "./pull-request-fields";
 import { useRunningAgentCount } from "./running-agents";
 import { useServiceFieldValues } from "./service-fields";
-import { STATUS_SLOT_SIZE, StatusIndicator, doneDotTone, indicatorColor } from "./status-indicator";
+import { STATUS_SLOT_GAP, STATUS_SLOT_SIZE, StatusIndicator, doneDotTone, indicatorColor } from "./status-indicator";
 import { lastActivityText, selectSnapshotFields, snapshotFieldText, useMinuteNow } from "./snapshot-fields";
 import { type MenuAnchor, measureAnchor } from "./popover-menu";
 import { useRowMenu } from "./row-menu";
@@ -30,7 +30,7 @@ import type { WorkspaceMenuRequest } from "./workspace-actions";
 type Navigation = PluginSidebarViewProps["navigation"];
 
 const EMPTY_VALUES: RowFieldValues = {};
-const DOT_GAP = 8;
+const DOT_GAP = STATUS_SLOT_GAP;
 const PADDING = 12;
 /** Row action buttons (archive, ⋮): Paseo's 24px pointer controls, and a larger tap target on touch. */
 const BUTTON_POINTER = 24;

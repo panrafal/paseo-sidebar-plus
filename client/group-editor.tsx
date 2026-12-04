@@ -12,7 +12,7 @@ import { HeadingTrailing } from "./heading-actions";
 import { HoverFill, useHoverReveal } from "./hover-reveal";
 import { IncludeFields, includeErrors } from "./include-editor";
 import { LIST_INSET } from "../shared/display-settings";
-import { ROW_PROJECT_ICON_SIZE } from "./status-indicator";
+import { ROW_PROJECT_ICON_SIZE, STATUS_SLOT_GAP, STATUS_SLOT_SIZE } from "./status-indicator";
 import { useT } from "./i18n";
 import type { MenuAnchor } from "./popover-menu";
 import { useContextMenu } from "./web";
@@ -565,6 +565,17 @@ export function HeadingMark({
   return null;
 }
 
+/** Gap between the parts of a heading (fold slot, mark, title, trailing part). */
+export const HEADING_GAP = 6;
+
+/**
+ * Width of a heading's fold slot: a row's status slot. With `FOLD_SLOT_TRAIL` it ends where a row's status slot
+ * and gap end, so a heading's title starts where the titles of rows at its level start.
+ */
+export const FOLD_SLOT_WIDTH = STATUS_SLOT_SIZE;
+/** Extra space after the fold slot, on top of `HEADING_GAP`, so the two add up to a row's `STATUS_SLOT_GAP`. */
+const FOLD_SLOT_TRAIL = STATUS_SLOT_GAP - HEADING_GAP;
+
 /** Size of an icon in a heading's fold slot: at least a row's project icon, so headings read as large as rows. */
 export function foldIconSize(fontSize: number): number {
   return Math.max(ROW_PROJECT_ICON_SIZE, fontSize + 1);
@@ -577,10 +588,10 @@ export function foldIconSize(fontSize: number): number {
  * as a chevron next to it would undo the point of the option) and tapping the heading still folds it.
  * Headings without an icon keep the chevron.
  *
- * The slot is the chevron's width on every heading kind, with an icon or not, so titles line up across
- * headings and hovering never moves them. An icon is drawn at `foldIconSize` (wider than the chevron), centred
- * on the slot and spilling evenly into the inset and the gap; it fits the heading's line height, so the heading
- * keeps its height.
+ * The slot is a row's status slot wide (`FOLD_SLOT_WIDTH`) on every heading kind, with an icon or not, and is
+ * followed by a row's status gap, so titles line up across headings and with the rows at the heading's level,
+ * and hovering never moves them. An icon is drawn at `foldIconSize`, centred on the slot (spilling evenly into
+ * the inset and the gap where it is wider); it fits the heading's line height, so the heading keeps its height.
  */
 export function HeadingFold({
   collapsed,
@@ -607,12 +618,12 @@ export function HeadingFold({
   const showIcon = hasIcon && (touch || !revealed);
   const iconSize = foldIconSize(fontSize);
   return (
-    <View style={{ width: fontSize, alignItems: "center", justifyContent: "center" }}>
+    <View style={{ width: FOLD_SLOT_WIDTH, marginRight: FOLD_SLOT_TRAIL, alignItems: "center", justifyContent: "center" }}>
       {!showIcon ? (
         <Icon name={collapsed ? "ChevronRight" : "ChevronDown"} color={theme.colors.foregroundMuted} size={fontSize} />
       ) : (
         <View
-          style={{ width: iconSize, marginHorizontal: (fontSize - iconSize) / 2, alignItems: "center", justifyContent: "center" }}
+          style={{ width: iconSize, marginHorizontal: (FOLD_SLOT_WIDTH - iconSize) / 2, alignItems: "center", justifyContent: "center" }}
         >
           {appearance.icon ? (
             <GroupIconView icon={appearance.icon} color={groupColorValue(appearance.color, theme)} size={iconSize} />
@@ -698,7 +709,7 @@ export function GroupHeader({
       style={{
         flexDirection: "row",
         alignItems: "center",
-        gap: 6,
+        gap: HEADING_GAP,
         paddingLeft: LIST_INSET,
         paddingRight: 8,
         paddingTop: tight ? 4 : 16,

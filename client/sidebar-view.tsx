@@ -48,7 +48,9 @@ import { useAppearance } from "./appearance";
 import {
   AppearanceEditorModal,
   GroupEditorModal,
+  FOLD_SLOT_WIDTH,
   GroupHeader,
+  HEADING_GAP,
   HeadingFold,
   HeadingMark,
   foldIconSize,
@@ -80,7 +82,7 @@ import { moveKey } from "../shared/pinned-order";
 import { usePinnedOrder } from "./pinned-order";
 import { useWorkspaceOrder } from "./workspace-order";
 import { UrgentDot } from "./urgent-status";
-import { STATUS_TITLES, doneDotTone, indicatorColor } from "./status-indicator";
+import { STATUS_SLOT_GAP, STATUS_TITLES, doneDotTone, indicatorColor } from "./status-indicator";
 import { ViewOptionsHeader } from "./view-options";
 import { WorkspaceActionsMenu, type WorkspaceMenuRequest } from "./workspace-actions";
 import { WorkspaceDescriptorFeed, useDescriptorStore, usePullRequestIdentities } from "./workspace-descriptors";
@@ -95,8 +97,6 @@ import { stickyStyle, useContextMenu, useSurfaceBehind } from "./web";
 
 const DEFAULT_SETTINGS: DisplaySettings = displaySettings.schema.parse({});
 
-/** Gap between a heading's chevron and the next element. */
-const HEADING_GAP = 6;
 /** Stacking of stuck headings: a group (or Pinned, or a section) heading covers a project heading sliding under it. */
 const STICKY_SECTION_Z = 3;
 const STICKY_PROJECT_Z = 2;
@@ -836,10 +836,10 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
   const projectGrouping = isProjectGrouping(grouping);
   const metrics = useMemo(() => densityMetrics(settings), [settings]);
   /**
-   * Nested content shift. At large indentation a child's chevron lines up with its group's icon (after the
-   * group's chevron and gap); smaller indentation options shrink the step in proportion.
+   * Nested content shift. At large indentation a child's chevron lines up with its group's icon or title (after
+   * the group's fold slot and its gap); smaller indentation options shrink the step in proportion.
    */
-  const nestIndent = Math.round((metrics.primaryFontSize + HEADING_GAP) * metrics.indentScale);
+  const nestIndent = Math.round((FOLD_SLOT_WIDTH + STATUS_SLOT_GAP) * metrics.indentScale);
   /** The element a group's or subgroup's arranged entries (its own rows too) sit in. */
   const bodyElementOf = (node: GroupNode) =>
     node.parentId ? element.subgroupBody(node.group.id) : element.groupBody(node.group.id);

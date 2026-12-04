@@ -17,6 +17,9 @@ export const STATUS_TITLES: Record<WorkspaceIndicator, MessageKey> = {
 /** Width of the leading status slot on a workspace row; secondary lines indent by it. */
 export const STATUS_SLOT_SIZE = 16;
 
+/** Space between a row's leading status slot and its title; a heading's fold slot keeps the same space before its title. */
+export const STATUS_SLOT_GAP = 8;
+
 /** Size of the project icon in a row's leading slot; icons in a heading's fold slot are at least this large. */
 export const ROW_PROJECT_ICON_SIZE = 16;
 
