@@ -133,21 +133,29 @@ function TreeLines({ tree, metrics, theme }: { tree: RowTree; metrics: DensityMe
  * The status slot of a parent row: a chevron folding its children, in place of the status mark. The chevron
  * takes the row's own status color (needs input, failed, running, ready to review); while the children are
  * folded, a dot at its corner shows their most urgent status. Pressing it does not open the workspace.
+ *
+ * It reports its hover and focus to the row (`reveal`, pointer layouts): on web, moving onto a nested pressable
+ * ends the row's own hover, and where the chevron only shows while the row is hovered (rows outside their
+ * project, which show the project icon otherwise) it would vanish under the pointer before it could be clicked.
  */
 function ChildrenToggle({
   name,
   indicator,
   toggle,
   height,
+  reveal,
   theme,
 }: {
   name: string;
   indicator: WorkspaceIndicator;
   toggle: NonNullable<RowTree["children"]>;
   height: number;
+  /** The row's reveal state; absent on touch. */
+  reveal?: HoverReveal;
   theme: PluginTheme;
 }) {
   const t = useT();
+  useClearOnUnmount(reveal, "childrenToggle");
   const color = indicator === "done" ? theme.colors.foregroundMuted : indicatorColor(theme, indicator);
   const dot = toggle.collapsed ? toggle.urgent : null;
   return (
@@ -158,6 +166,7 @@ function ChildrenToggle({
         { status: t(`status.${indicator}`) },
       )}`}
       accessibilityState={{ expanded: !toggle.collapsed }}
+      {...reveal?.handlers("childrenToggle")}
       onPress={toggle.onToggle}
       hitSlop={4}
       style={{ width: STATUS_SLOT_SIZE, height, flexShrink: 0, alignItems: "center", justifyContent: "center" }}
@@ -564,6 +573,7 @@ export const WorkspaceRow = memo(function WorkspaceRow({
             indicator={workspace.indicator}
             toggle={tree.children}
             height={metrics.primaryLineHeight}
+            reveal={touch ? undefined : reveal}
             theme={theme}
           />
         ) : (
