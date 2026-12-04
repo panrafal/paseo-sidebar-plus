@@ -9,9 +9,11 @@ import { BUCKET_PREFIX_SEPARATOR } from "../shared/auto-include";
 import { CountChip } from "./count-chip";
 import { useDoublePress } from "./double-press";
 import { FieldLine, type RowFieldValues } from "./field-line";
-import { HoverFill, type HoverReveal, RowRevealContext, useClearOnUnmount, useHoverReveal } from "./hover-reveal";
+import { HOVER_FILL_OPACITY, HoverFill, type HoverReveal, RowRevealContext, useClearOnUnmount, useHoverReveal } from "./hover-reveal";
 import { useT } from "./i18n";
 import { useHostFieldValue } from "./host-field";
+import { type ProjectIconSource, ProjectStatusIcon, useRowSurface } from "./project-icon";
+import type { Appearance } from "../shared/appearance";
 import { useLabelFieldValues } from "./label-fields";
 import { usePullRequestFieldValues } from "./pull-request-fields";
 import { useRunningAgentCount } from "./running-agents";
@@ -176,6 +178,53 @@ function ChildrenToggle({
   );
 }
 
+/** The project a row names with its icon in the leading slot (rows shown outside their project's heading). */
+export interface RowProject {
+  readonly source: ProjectIconSource;
+  /** The project's Sidebar++ appearance: its icon replaces the default one. */
+  readonly appearance: Appearance;
+}
+
+/**
+ * The leading slot of a row outside its project's heading: the project's icon, with the workspace status as a
+ * dot at its corner (see `ProjectStatusIcon`), in place of the plain status mark.
+ */
+function ProjectSlot({
+  project,
+  indicator,
+  active,
+  hovered,
+  height,
+  theme,
+}: {
+  project: RowProject;
+  indicator: WorkspaceIndicator;
+  active: boolean;
+  hovered: boolean;
+  height: number;
+  theme: PluginTheme;
+}) {
+  const t = useT();
+  const surface = useRowSurface(theme);
+  const backdrop = active
+    ? { surface: theme.colors.surface2, overlay: null }
+    : { surface, overlay: hovered ? { color: theme.colors.foreground, opacity: HOVER_FILL_OPACITY } : null };
+  return (
+    <View
+      accessibilityLabel={t("a11y.status", { status: t(`status.${indicator}`) })}
+      style={{ width: STATUS_SLOT_SIZE, height, flexShrink: 0, alignItems: "center", justifyContent: "center" }}
+    >
+      <ProjectStatusIcon
+        project={project.source}
+        appearance={project.appearance}
+        indicator={indicator}
+        backdrop={backdrop}
+        theme={theme}
+      />
+    </View>
+  );
+}
+
 /** Line 2 of a row outside its project (Pinned, placed in a group): the project joins it when the project field is hidden. */
 function outsideProjectLine2(settings: DisplaySettings): RowField[] {
   if (settings.fields.project !== "hidden") return fieldsOnLine(settings, "line2");
@@ -315,6 +364,7 @@ export const WorkspaceRow = memo(function WorkspaceRow({
   indent,
   tree,
   titlePrefix = null,
+  project = null,
   pressProps,
   touch,
   onMenu,
@@ -337,6 +387,12 @@ export const WorkspaceRow = memo(function WorkspaceRow({
    * Display only: renaming edits the real title.
    */
   titlePrefix?: string | null;
+  /**
+   * Shown outside its project's heading (Pinned, placed in or included by a group, status and label sections):
+   * the project's icon leads the row, carrying the status dot. A parent row (child workspaces) shows its fold
+   * chevron there instead while hovered, and always on touch, where there is no hover to reveal it.
+   */
+  project?: RowProject | null;
   /** Long-press handling for the row (drag arming on touch). */
   pressProps?: { onLongPress?(): void; onPressOut?(): void; delayLongPress?: number };
   /**
@@ -466,6 +522,15 @@ export const WorkspaceRow = memo(function WorkspaceRow({
             {/* The smallest native spinner is 20pt; scale it to the status slot. */}
             <ActivityIndicator size="small" color={theme.colors.foregroundMuted} style={{ transform: [{ scale: 0.6 }] }} />
           </View>
+        ) : project && !(tree?.children && (touch || reveal.revealed)) ? (
+          <ProjectSlot
+            project={project}
+            indicator={workspace.indicator}
+            active={active}
+            hovered={!active && reveal.revealed}
+            height={metrics.primaryLineHeight}
+            theme={theme}
+          />
         ) : tree?.children ? (
           <ChildrenToggle
             name={workspace.label}

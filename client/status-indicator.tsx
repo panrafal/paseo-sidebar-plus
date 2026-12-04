@@ -74,7 +74,7 @@ const circle = {
 } as const;
 
 /** Running: a dot inside a track with a rotating quarter arc. */
-function StatusRing({ color }: { color: string }) {
+export function StatusRing({ color }: { color: string }) {
   useEffect(() => {
     acquireRing();
     return releaseRing;
@@ -94,7 +94,7 @@ function StatusRing({ color }: { color: string }) {
 }
 
 /** Needs input: a filled CircleAlert. The plugin Icon has no fill, so a disc sits under the glyph. */
-function NeedsInputAlert({ theme }: { theme: PluginTheme }) {
+export function NeedsInputAlert({ theme }: { theme: PluginTheme }) {
   const disc = ALERT_SIZE - 2;
   return (
     <View style={{ width: ALERT_SIZE, height: ALERT_SIZE, alignItems: "center", justifyContent: "center" }}>

@@ -1,6 +1,6 @@
 import type { PluginTheme, WorkspaceIndicator } from "@getpaseo/plugin";
 import { Icon, Modal, TextInput } from "@getpaseo/plugin/client/ui";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import type { HostColor } from "../shared/display-settings";
 import type { Appearance } from "../shared/appearance";
@@ -525,16 +525,19 @@ export function AppearanceEditorModal({
 }
 
 /**
- * A heading's leading mark, as on group headings: the icon, else a color dot, else nothing. Nothing either
- * when the icon shows in the fold slot instead (`iconFold`).
+ * A heading's leading mark, as on group headings: the icon, else the fallback icon (a project's default icon),
+ * else a color dot, else nothing. Nothing either when the icon shows in the fold slot instead (`iconFold`).
  */
 export function HeadingMark({
   appearance,
+  fallbackIcon = null,
   iconFold = false,
   theme,
   fontSize,
 }: {
   appearance: Appearance;
+  /** Shown where the appearance has no icon (a project's default icon), in place of the color dot. */
+  fallbackIcon?: ReactNode;
   /** "Show icons instead of arrows" is on: an icon goes to `HeadingFold`, not here. */
   iconFold?: boolean;
   theme: PluginTheme;
@@ -545,6 +548,7 @@ export function HeadingMark({
     if (iconFold) return null;
     return <GroupIconView icon={appearance.icon} color={color} size={fontSize + 1} />;
   }
+  if (fallbackIcon) return iconFold ? null : <>{fallbackIcon}</>;
   if (appearance.color) return <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }} />;
   return null;
 }
@@ -560,6 +564,7 @@ export function HeadingMark({
 export function HeadingFold({
   collapsed,
   appearance,
+  fallbackIcon = null,
   iconFold,
   revealed,
   touch,
@@ -568,6 +573,8 @@ export function HeadingFold({
 }: {
   collapsed: boolean;
   appearance: Appearance;
+  /** The icon where the appearance has none (a project's default icon); it takes the slot as a set icon would. */
+  fallbackIcon?: ReactNode;
   iconFold: boolean;
   /** The heading is hovered or keyboard-focused. */
   revealed: boolean;
@@ -576,14 +583,16 @@ export function HeadingFold({
   fontSize: number;
 }) {
   const chevron = <Icon name={collapsed ? "ChevronRight" : "ChevronDown"} color={theme.colors.foregroundMuted} size={fontSize} />;
-  if (!iconFold || !appearance.icon) return chevron;
+  if (!iconFold || (!appearance.icon && !fallbackIcon)) return chevron;
   const showIcon = touch || !revealed;
   return (
     <View style={{ width: fontSize + 1, alignItems: "center", justifyContent: "center" }}>
-      {showIcon ? (
+      {!showIcon ? (
+        chevron
+      ) : appearance.icon ? (
         <GroupIconView icon={appearance.icon} color={groupColorValue(appearance.color, theme)} size={fontSize + 1} />
       ) : (
-        chevron
+        fallbackIcon
       )}
     </View>
   );

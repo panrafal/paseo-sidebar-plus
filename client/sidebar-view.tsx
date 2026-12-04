@@ -57,6 +57,8 @@ import { type MessageKey, useT } from "./i18n";
 import { useGroups } from "./groups";
 import { HostAppearanceContext, useHostAppearanceResolver } from "./host-field";
 import { LabelBadge } from "./label-badge";
+import { DefaultProjectIcon, type ProjectIconSource, RowSurfaceContext } from "./project-icon";
+import { projectNameKey } from "../shared/project-identity";
 import { GroupMenu } from "./group-menu";
 import type { ProjectTarget } from "./move-project";
 import { ActionMenu, type MenuAnchor, MenuItem } from "./popover-menu";
@@ -72,7 +74,7 @@ import { indicatorColor } from "./status-indicator";
 import { ViewOptionsHeader } from "./view-options";
 import { WorkspaceActionsMenu, type WorkspaceMenuRequest } from "./workspace-actions";
 import { WorkspaceDescriptorFeed, useDescriptorStore, usePullRequestIdentities } from "./workspace-descriptors";
-import { type RowTree, WorkspaceRow } from "./workspace-row";
+import { type RowProject, type RowTree, WorkspaceRow } from "./workspace-row";
 import { SearchBox } from "./search-box";
 import { type JumpTracker, JumpPills, jumpPillsClearance, useJumpToRow } from "./jump-to-active";
 import { useSectionReveal } from "./reveal";
@@ -101,7 +103,8 @@ const STICKY_PROJECT_Z = 2;
 const HEADING_INSET = LIST_INSET;
 
 /**
- * A project heading: collapse chevron, Sidebar+ icon, name (tinted by its color), optional host tag, workspace count, then + (new workspace)
+ * A project heading: collapse chevron, Sidebar+ icon (else the project's default icon, as in Paseo's sidebar), name
+ * (tinted by its color), optional host tag, workspace count, then + (new workspace)
  * and ⋮ (menu) buttons: on hover in place of the count on pointer layouts, always on touch (see `HeadingTrailing`).
  * Right-click (web) opens the menu. A double click (pointer layouts) opens the appearance editor; when a click
  * toggles, the second click toggles back first, so the heading keeps the state it had.
@@ -109,6 +112,7 @@ const HEADING_INSET = LIST_INSET;
 function ProjectHeader({
   title,
   appearance,
+  projectIcon,
   hostTag,
   hostColor,
   hostFill,
@@ -133,6 +137,8 @@ function ProjectHeader({
   title: string;
   /** Sidebar+ icon and color for the project; none keeps the muted default. */
   appearance: Appearance;
+  /** The project, for its default icon where it has no Sidebar++ icon. */
+  projectIcon: ProjectIconSource;
   /** Host label shown after the name when projects span several hosts; null hides it. */
   hostTag: string | null;
   /** Host tag text, icon, and faded fill color. */
@@ -187,10 +193,12 @@ function ProjectHeader({
       ? t("a11y.openTopWorkspaceIn", { name: title })
       : t(collapsed ? "a11y.expandProject" : "a11y.collapseProject", { name: title });
   const foldLabel = t(collapsed ? "a11y.expandProject" : "a11y.collapseProject", { name: title });
+  const defaultIcon = <DefaultProjectIcon project={projectIcon} size={fontSize + 1} />;
   const chevron = (
     <HeadingFold
       collapsed={collapsed}
       appearance={appearance}
+      fallbackIcon={defaultIcon}
       iconFold={iconFold}
       revealed={reveal.revealed}
       touch={touch}
@@ -201,7 +209,7 @@ function ProjectHeader({
   /** Everything after the chevron: mark, title, host tag, status dot, count, and the row's own buttons. */
   const heading = (
     <>
-      <HeadingMark appearance={appearance} iconFold={iconFold} theme={theme} fontSize={fontSize} />
+      <HeadingMark appearance={appearance} fallbackIcon={defaultIcon} iconFold={iconFold} theme={theme} fontSize={fontSize} />
       <Text
         numberOfLines={1}
         style={{
@@ -923,6 +931,24 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
    * then share the leading column), else a step that grows with the indentation option.
    */
   const childStep = settings.indentation === "none" ? 0 : Math.max(8, Math.round(24 * metrics.indentScale));
+  const recordsByKey = useMemo(() => new Map(source.records.map((record) => [record.key, record])), [source.records]);
+  /**
+   * A row's project, for the icon that leads it outside its project's heading: the project node it belongs to in
+   * the project groupings (a merged project in "Project name"), else its own project; appearance resolves as on
+   * its heading, so a Sidebar++ icon set in either project grouping shows.
+   */
+  const rowProjectOf = (workspaceKey: string): RowProject | null => {
+    const record = recordsByKey.get(workspaceKey);
+    if (!record) return null;
+    const homeKey = model.homeProjectOf(workspaceKey);
+    const node = homeKey ? model.projects.get(homeKey) : undefined;
+    const nodeKey = node?.key ?? (grouping === "projectName" ? projectNameKey(record.projectName) : record.projectKey);
+    const fallbackKeys = node?.fallbackKeys ?? (grouping === "projectName" ? [record.projectKey] : [projectNameKey(record.projectName)]);
+    return {
+      source: { name: record.projectName, ref: projectRefs.get(node?.members[0]?.key ?? record.projectKey) ?? null },
+      appearance: projectAppearance(nodeKey, fallbackKeys),
+    };
+  };
   /**
    * The rows of a container. `rowDrag`: how they drag (reorder with "Manual order", Pinned always; in project
    * groupings, into groups and back); null leaves them still. Children render beneath their parent, inside its
@@ -931,7 +957,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
   const renderRows = (
     rows: RowContainer,
     rowDrag: RowDrag | null,
-    options: { outsideProject?: boolean; indent?: number } = {},
+    options: { outsideProject?: boolean; indent?: number; projectIcons?: boolean } = {},
   ) => {
     const baseIndent = options.indent ?? metrics.rowIndent;
     const draggable = rowDrag !== null && (rows.reorderable || rowDrag.movable);
@@ -962,6 +988,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
           indent={row.depth > 0 ? baseIndent + row.depth * childStep : options.indent}
           tree={tree}
           titlePrefix={row.titlePrefix}
+          project={options.projectIcons ? rowProjectOf(row.key) : null}
           pressProps={draggable ? pressProps : undefined}
           touch={touch}
           onMenu={openWorkspaceMenu}
@@ -1025,7 +1052,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
           rows,
           { scope, container: scope, movable: true, groupId: node.group.id },
           // The status dot lines up with the chevrons of the group's projects.
-          { outsideProject: true, indent: HEADING_INSET },
+          { outsideProject: true, indent: HEADING_INSET, projectIcons: true },
         )}
         {rows.hidden > 0 ? (
           <ShowMoreRow count={rows.hidden} onPress={() => reveal.revealSection(rows.id)} theme={theme} metrics={metrics} />
@@ -1045,7 +1072,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
     const plain = renderRows(
       auto.rows,
       { scope, container: scope, movable: false, groupId },
-      { outsideProject: true, indent: HEADING_INSET },
+      { outsideProject: true, indent: HEADING_INSET, projectIcons: true },
     );
     const plainOf = new Map(auto.rows.rows.map((row, index) => [row.key, plain[index]]));
     /** A virtual group: a heading that folds, then its rows; with "Manual order" it moves among the plain rows. */
@@ -1086,7 +1113,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
           {renderRows(
             group.rows,
             { scope: rowsScope, container: rowsScope, movable: false, groupId },
-            { outsideProject: true, indent: metrics.rowIndent },
+            { outsideProject: true, indent: metrics.rowIndent, projectIcons: true },
           )}
           {group.rows.hidden > 0 ? (
             <ShowMoreRow count={group.rows.hidden} onPress={() => reveal.revealSection(group.rows.id)} theme={theme} metrics={metrics} />
@@ -1157,6 +1184,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
       <ProjectHeader
         title={title}
         appearance={projectAppearance(key, project.fallbackKeys)}
+        projectIcon={{ name: title, ref: memberRefs[0] ?? null }}
         hostTag={model.multiHost ? hostLabel(project.hostId) : null}
         hostColor={hostColorValue(hostColor, theme)}
         hostFill={hostColor !== "none"}
@@ -1382,6 +1410,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
           }}
         />
         <HostAppearanceContext.Provider value={hostAppearance}>
+        <RowSurfaceContext.Provider value={surface}>
         <RowMenuContext.Provider value={rowMenus}>
           <View ref={viewportRef} collapsable={false} style={{ flex: 1 }}>
             <ScrollView
@@ -1459,6 +1488,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
                         { scope: element.pinnedList, container: element.pinnedList, movable: false, groupId: null },
                         {
                         outsideProject: true,
+                        projectIcons: true,
                         // Lines up with the chevrons of projects nested under a group.
                         indent: HEADING_INSET + nestIndent,
                         },
@@ -1492,7 +1522,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
                     </View>
                     {collapsed ? null : (
                       <>
-                        {renderRows(rows, null)}
+                        {renderRows(rows, null, { projectIcons: true })}
                         {rows.hidden > 0 ? (
                           <ShowMoreRow
                             count={rows.hidden}
@@ -1569,6 +1599,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
             ) : null}
           </View>
         </RowMenuContext.Provider>
+        </RowSurfaceContext.Provider>
         </HostAppearanceContext.Provider>
         <GroupEditorModal
           open={editing !== undefined}

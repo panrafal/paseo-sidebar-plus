@@ -118,6 +118,9 @@ export function useClearOnUnmount(reveal: HoverReveal | undefined, part: string)
  * sidebar is itself `surface1` or `surface2`; Paseo derives its hover the same way, one step toward the
  * foreground. The active row keeps its solid `surface2` and draws no fill.
  */
+/** Opacity of the foreground color in the hover fill. */
+export const HOVER_FILL_OPACITY = 0.06;
+
 export function HoverFill({
   visible,
   top = 0,
@@ -139,7 +142,7 @@ export function HoverFill({
         bottom: 0,
         left: 0,
         backgroundColor: theme.colors.foreground,
-        opacity: 0.06,
+        opacity: HOVER_FILL_OPACITY,
       }}
     />
   );
