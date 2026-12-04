@@ -4,17 +4,25 @@ import { usePaseo, useWorkspace } from "@getpaseo/plugin/client";
 import { Icon, TextInput, useToast } from "@getpaseo/plugin/client/ui";
 import { memo, useCallback, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, Text, type TextStyle, View } from "react-native";
-import { type DensityMetrics, type DisplaySettings, LIST_INSET, type RowField, densityMetrics, fieldsOnLine } from "../shared/display-settings";
+import {
+  type DensityMetrics,
+  type DisplaySettings,
+  LIST_INSET,
+  type ProjectDisplay,
+  type RowField,
+  densityMetrics,
+  fieldsOnLine,
+} from "../shared/display-settings";
 import { BUCKET_PREFIX_SEPARATOR } from "../shared/auto-include";
 import { CountChip } from "./count-chip";
 import { useDoublePress } from "./double-press";
-import { FIELD_MIN_EMS, FieldLine, type RowFieldValues } from "./field-line";
+import { FIELD_MIN_EMS, FieldLine, type FieldValue, type RowFieldValues } from "./field-line";
 import { groupColorValue } from "./group-editor";
 import { HoverFill, type HoverReveal, RowRevealContext, useClearOnUnmount, useHoverReveal } from "./hover-reveal";
-import { useT } from "./i18n";
+import { type Translate, useT } from "./i18n";
 import { sidebarColors } from "./fork-sdk";
 import { useHostFieldValue } from "./host-field";
-import { type ProjectIconSource, ProjectStatusIcon, useRowSurface } from "./project-icon";
+import { type ProjectIconSource, ProjectIconView, ProjectStatusIcon, useRowSurface } from "./project-icon";
 import type { Appearance } from "../shared/appearance";
 import { useLabelFieldValues } from "./label-fields";
 import { usePullRequestFieldValues } from "./pull-request-fields";
@@ -239,6 +247,66 @@ function ProjectSlot({
 }
 
 /**
+ * The project field as the "Project display" option asks: the name (in the project's Sidebar++ color, when it has
+ * one), the project's icon as the row's leading slot draws it, or both. The name shrinks with an ellipsis; the
+ * icon keeps its size, and is what icon + name falls back to on a line that does not fit. Without the project
+ * (`project` null) the name shows.
+ */
+function projectFieldSpec(
+  name: string,
+  project: RowProject | null,
+  display: ProjectDisplay,
+  theme: PluginTheme,
+  metrics: DensityMetrics,
+  t: Translate,
+): FieldValue {
+  const color = project?.appearance.color ? groupColorValue(project.appearance.color, theme) : null;
+  const label = (
+    <Text
+      numberOfLines={1}
+      style={{
+        flexShrink: 1,
+        color: color ?? theme.colors.foregroundMuted,
+        fontSize: metrics.secondaryFontSize,
+        lineHeight: metrics.secondaryLineHeight,
+      }}
+    >
+      {name}
+    </Text>
+  );
+  const minWidth = metrics.secondaryFontSize * FIELD_MIN_EMS;
+  if (!project || display === "name") return color ? { content: label, shrink: "ellipsis", minWidth } : name;
+  const icon = (
+    <ProjectIconView project={project.source} appearance={project.appearance} size={metrics.secondaryFontSize} theme={theme} />
+  );
+  const iconOnly = (
+    <View
+      accessible
+      accessibilityLabel={t("a11y.project", { name })}
+      style={{ height: metrics.secondaryLineHeight, justifyContent: "center" }}
+    >
+      {icon}
+    </View>
+  );
+  if (display === "icon") return { content: iconOnly, shrink: "none" };
+  return {
+    content: (
+      <View
+        accessible
+        accessibilityLabel={t("a11y.project", { name })}
+        style={{ flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 1, minWidth: 0 }}
+      >
+        {icon}
+        {label}
+      </View>
+    ),
+    shrink: "ellipsis",
+    minWidth,
+    compact: iconOnly,
+  };
+}
+
+/**
  * The fields a row shows on a line. The project field shows only where its setting places it, and only on rows
  * outside their project's heading: under the heading it would repeat the heading.
  */
@@ -460,7 +528,7 @@ export const WorkspaceRow = memo(function WorkspaceRow({
   const now = useMinuteNow();
   const additions = workspace?.additions ?? 0;
   const deletions = workspace?.deletions ?? 0;
-  const projectColorName = project?.appearance.color ?? null;
+  const projectDisplay = settings.projectDisplay;
   const values = useMemo<RowFieldValues>(() => {
     const text: RowFieldValues = snapshot ? snapshotFieldText(snapshot, now) : {};
     const diffStats =
@@ -470,27 +538,10 @@ export const WorkspaceRow = memo(function WorkspaceRow({
             shrink: "none" as const,
           }
         : null;
-    // The project field in the project's Sidebar++ color, when it has one (rows outside their project only).
-    const projectColor = projectColorName ? groupColorValue(projectColorName, theme) : null;
     const projectField: RowFieldValues =
-      projectColor && text.project && typeof text.project === "string"
-        ? {
-            project: {
-              content: (
-                <Text
-                  numberOfLines={1}
-                  style={{ flexShrink: 1, color: projectColor, fontSize: metrics.secondaryFontSize, lineHeight: metrics.secondaryLineHeight }}
-                >
-                  {text.project}
-                </Text>
-              ),
-              shrink: "ellipsis",
-              minWidth: metrics.secondaryFontSize * FIELD_MIN_EMS,
-            },
-          }
-        : {};
+      typeof text.project === "string" && text.project ? { project: projectFieldSpec(text.project, project, projectDisplay, theme, metrics, t) } : {};
     return { ...text, ...projectField, diffStats, ...host, ...labels, ...pullRequest, ...services, ...fieldValues };
-  }, [snapshot, now, additions, deletions, theme, metrics, host, labels, pullRequest, services, fieldValues, projectColorName]);
+  }, [snapshot, now, additions, deletions, theme, metrics, host, labels, pullRequest, services, fieldValues, project, projectDisplay, t]);
   const lastActivity = settings.showLastActivity && snapshot ? lastActivityText(snapshot, now, t) : null;
   const runningAgents = useRunningAgentCount(reference, settings.showRunningAgents);
   const archiving = workspace?.archiving ?? false;

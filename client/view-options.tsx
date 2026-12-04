@@ -5,6 +5,7 @@ import { Pressable, Text, View } from "react-native";
 import {
   type ChecksDisplay,
   type HostDisplay,
+  type ProjectDisplay,
   type DisplaySettings,
   type Grouping,
   type HostColor,
@@ -46,6 +47,12 @@ const CHECKS_DISPLAY_OPTIONS: readonly Option<ChecksDisplay>[] = [
 const HOST_DISPLAY_OPTIONS: readonly Option<HostDisplay>[] = [
   { label: "options.iconAndName", value: "iconAndName" },
   { label: "options.iconOnly", value: "icon" },
+];
+
+const PROJECT_DISPLAY_OPTIONS: readonly Option<ProjectDisplay>[] = [
+  { label: "options.iconAndName", value: "iconAndName" },
+  { label: "options.iconOnly", value: "icon" },
+  { label: "options.name", value: "name" },
 ];
 
 const TITLE_OPTIONS: readonly Option<TitleSource>[] = [
@@ -595,6 +602,16 @@ export function ViewOptionsHeader({
                     value={settings.checksDisplay}
                     onChange={(value) => void setOption("checksDisplay", value)}
                     disabled={disabled || (liveSettings ?? settings).fields.checks === "hidden"}
+                    theme={theme}
+                  />
+                </OptionRow>
+                <OptionRow label={t("options.projectDisplay")} theme={theme}>
+                  <Segmented
+                    label={t("options.projectDisplay")}
+                    options={PROJECT_DISPLAY_OPTIONS}
+                    value={settings.projectDisplay}
+                    onChange={(value) => void setOption("projectDisplay", value)}
+                    disabled={disabled || (liveSettings ?? settings).fields.project === "hidden"}
                     theme={theme}
                   />
                 </OptionRow>

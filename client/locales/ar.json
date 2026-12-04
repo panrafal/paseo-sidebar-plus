@@ -134,6 +134,7 @@
     "runningAgents_other": "{{count}} وكيل قيد التشغيل",
     "stack": "طلب السحب {{position}} من {{size}} في حزمته",
     "host": "المضيف {{name}}",
+    "project": "المشروع {{name}}",
     "expandChildren": "إظهار مساحات العمل الفرعية لـ {{name}}",
     "collapseChildren": "إخفاء مساحات العمل الفرعية لـ {{name}}"
   },
@@ -305,6 +306,7 @@
     "on": "تشغيل",
     "hostDisplay": "عرض المضيف",
     "iconAndName": "أيقونة + اسم",
+    "projectDisplay": "عرض المشروع",
     "projectName": "الاسم",
     "showChildWorkspaces": "تجميع مساحات العمل الفرعية"
   },

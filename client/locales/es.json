@@ -122,6 +122,7 @@
     "runningAgents_other": "{{count}} agentes en ejecución",
     "stack": "Pull request {{position}} de {{size}} en su pila",
     "host": "Host {{name}}",
+    "project": "Proyecto {{name}}",
     "expandChildren": "Mostrar los espacios hijos de {{name}}",
     "collapseChildren": "Ocultar los espacios hijos de {{name}}"
   },
@@ -281,6 +282,7 @@
     "on": "Sí",
     "hostDisplay": "Mostrar host",
     "iconAndName": "Icono + nombre",
+    "projectDisplay": "Mostrar proyecto",
     "projectName": "Nombre",
     "showChildWorkspaces": "Agrupar espacios hijos"
   },

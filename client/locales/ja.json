@@ -122,6 +122,7 @@
     "runningAgents_other": "{{count}}件のエージェントが実行中",
     "stack": "スタック内のプルリクエスト {{position}}/{{size}}",
     "host": "ホスト {{name}}",
+    "project": "プロジェクト {{name}}",
     "expandChildren": "{{name}} の子ワークスペースを表示",
     "collapseChildren": "{{name}} の子ワークスペースを非表示"
   },
@@ -281,6 +282,7 @@
     "on": "オン",
     "hostDisplay": "ホストの表示",
     "iconAndName": "アイコン + 名前",
+    "projectDisplay": "プロジェクトの表示",
     "projectName": "名前",
     "showChildWorkspaces": "子ワークスペースをまとめる"
   },

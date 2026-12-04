@@ -54,6 +54,10 @@ export type ChecksDisplay = (typeof CHECKS_DISPLAYS)[number];
 export const HOST_DISPLAYS = ["iconAndName", "icon"] as const;
 export type HostDisplay = (typeof HOST_DISPLAYS)[number];
 
+/** Project field: the project's icon and name, the icon only, or the name only. */
+export const PROJECT_DISPLAYS = ["iconAndName", "icon", "name"] as const;
+export type ProjectDisplay = (typeof PROJECT_DISPLAYS)[number];
+
 /**
  * Sidebar sections, as in Paseo's sidebar grouping: by project (with Sidebar+ groups), by project name (projects
  * with the same name on several hosts merged, with groups too), by status bucket, or one section per label
@@ -192,6 +196,8 @@ export const displaySettings = defineSettings({
     grouping: z.enum(GROUPINGS).default("project").catch("project"),
     checksDisplay: z.enum(CHECKS_DISPLAYS).default("iconAndText").catch("iconAndText"),
     hostDisplay: z.enum(HOST_DISPLAYS).default("iconAndName").catch("iconAndName"),
+    /** How the project field renders on its line; the name alone, tinted by the project's color, by default. */
+    projectDisplay: z.enum(PROJECT_DISPLAYS).default("name").catch("name"),
     // `catch`: a stored "manual" value from before Manual moved into the Order row falls back to the default.
     sort: z.enum(SORT_ORDERS).default("created").catch("created"),
     /** Drag workspaces into a saved order per project; workspaces not yet dragged keep their `sort` slot. */
