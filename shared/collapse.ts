@@ -24,4 +24,12 @@ export const collapseSettings = defineSettings({
 export type CollapseState = z.output<typeof collapseSettings.schema>;
 export type CollapseKind = "groups" | "projects" | "sections";
 
+/** Groups, projects, sections, and (when `pinned`) the Pinned section a bulk change applies to. */
+export interface CollapseTargets {
+  groups?: readonly string[];
+  projects?: readonly string[];
+  sections?: readonly string[];
+  pinned?: boolean;
+}
+
 export const EMPTY_COLLAPSE: CollapseState = collapseSettings.schema.parse({});

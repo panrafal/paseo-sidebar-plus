@@ -1,0 +1,206 @@
+import type { PluginWorkspaceSnapshot } from "@getpaseo/plugin";
+import { type WorkspaceRef, useHosts, useWorkspaces } from "@getpaseo/plugin/client";
+import { useMemo } from "react";
+import type { CollapseKind } from "../shared/collapse";
+import type { DisplaySettings } from "../shared/display-settings";
+import { type Filters, hasActiveFilters, resolveFilters } from "../shared/filters";
+import type { GroupsDocument } from "../shared/groups";
+import {
+  type ContainerId,
+  type FilterOptions,
+  type ListModel,
+  type WorkspaceRecord,
+  buildListModel,
+  filterOptionsOf,
+} from "../shared/list-model";
+
+type Snapshot = PluginWorkspaceSnapshot;
+
+/** The record fields of a snapshot, in a fixed order; JSON-encoded as the workspace's group key. */
+function recordFields(workspace: Snapshot) {
+  return [
+    workspace.ref.key,
+    workspace.id,
+    workspace.hostId,
+    workspace.project.key,
+    workspace.projectDisplayName,
+    workspace.labels,
+    workspace.title,
+    workspace.name,
+    workspace.branch,
+    workspace.parentWorkspace?.key ?? null,
+    workspace.pinnedAt,
+    workspace.createdAt,
+    workspace.lastPromptAt,
+    workspace.statusEnteredAt,
+    workspace.indicator,
+    workspace.background,
+  ] as const;
+}
+type RecordFields = ReturnType<typeof recordFields>;
+
+/**
+ * One group per workspace, keyed by the JSON of the fields the list is derived from. The SDK keeps a group's
+ * identity while its key and items stay the same, and the array's while every group does, so the list
+ * re-derives only when a structure-relevant field changes (not on diff stats, PR data, or agents).
+ */
+const byRecord = (workspace: Snapshot) => JSON.stringify(recordFields(workspace));
+
+const parsed = new WeakMap<object, WorkspaceRecord>();
+
+function parseRecord(key: string): WorkspaceRecord {
+  const [
+    workspaceKey,
+    id,
+    hostId,
+    projectKey,
+    projectName,
+    labels,
+    title,
+    name,
+    branch,
+    parentKey,
+    pinnedAt,
+    createdAt,
+    lastPromptAt,
+    statusEnteredAt,
+    indicator,
+    background,
+  ] = JSON.parse(key) as RecordFields;
+  return {
+    key: workspaceKey,
+    id,
+    hostId,
+    projectKey,
+    projectName,
+    labels,
+    title,
+    name,
+    branch,
+    parentKey,
+    pinnedAt,
+    createdAt,
+    lastPromptAt,
+    statusEnteredAt,
+    indicator,
+    background,
+  };
+}
+
+/** Every workspace as a plain record (snapshot order) and its ref by key. */
+export function useWorkspaceRecords(): { records: readonly WorkspaceRecord[]; refs: ReadonlyMap<string, WorkspaceRef> } {
+  const groups = useWorkspaces({ groupBy: byRecord });
+  return useMemo(() => {
+    const records: WorkspaceRecord[] = [];
+    const refs = new Map<string, WorkspaceRef>();
+    for (const group of groups) {
+      const reference = group.items[0];
+      if (!reference) continue;
+      let record = parsed.get(group);
+      if (!record) {
+        record = parseRecord(group.key);
+        parsed.set(group, record);
+      }
+      records.push(record);
+      refs.set(record.key, reference);
+    }
+    return { records, refs };
+  }, [groups]);
+}
+
+/** Records, refs, the filters as applied, and their choices: what the list model and the header need. */
+export interface ListSource {
+  readonly records: readonly WorkspaceRecord[];
+  readonly refs: ReadonlyMap<string, WorkspaceRef>;
+  readonly filters: Filters;
+  readonly filterOptions: FilterOptions;
+  readonly hostLabels: ReadonlyMap<string, string>;
+  readonly hostOrder: readonly string[];
+  /** Filters narrow the list. */
+  readonly filtersActive: boolean;
+}
+
+/** Every workspace as a record, and the stored filters resolved against what is available. */
+export function useListSource(settings: DisplaySettings, storedFilters: Filters): ListSource {
+  const hosts = useHosts();
+  const { records, refs } = useWorkspaceRecords();
+  const hostLabels = useMemo(() => new Map(hosts.map((host) => [host.serverId, host.label])), [hosts]);
+  const hostOrder = useMemo(() => hosts.map((host) => host.serverId), [hosts]);
+  return useMemo(() => {
+    const hostIds = new Set(hostOrder);
+    const activeHosts = storedFilters.hosts.filter((id) => hostIds.has(id));
+    const filterOptions = filterOptionsOf(records, settings.showBackground, activeHosts);
+    const filters = resolveFilters(storedFilters, {
+      hosts: hostIds,
+      projects: new Set(filterOptions.projects.map((project) => project.key)),
+      labels: new Set(filterOptions.labels.map((label) => label.key)),
+    });
+    return { records, refs, filters, filterOptions, hostLabels, hostOrder, filtersActive: hasActiveFilters(filters) };
+  }, [hostOrder, hostLabels, storedFilters, records, refs, settings.showBackground]);
+}
+
+export interface ListModelOptions {
+  settings: DisplaySettings;
+  /** Normalized search query. */
+  search: string;
+  groups: GroupsDocument;
+  workspaceOrders: Readonly<Record<string, readonly string[]>>;
+  pinnedOrder: readonly string[];
+  isCollapsed(kind: CollapseKind, id: string): boolean;
+  pinnedCollapsed: boolean;
+  isRevealed(containerId: ContainerId): boolean;
+  activeKey: string | null;
+  /** Section age cutoff in epoch ms, or null when off. */
+  cutoff: number | null;
+}
+
+/** Feeds the pure list model from the list source and the view's state. */
+export function useListModel(source: ListSource, options: ListModelOptions): ListModel {
+  const { settings, search } = options;
+  const filtered = search !== "" || source.filtersActive;
+  /** Section caps are off while searching or filtering, and never apply to status sections. */
+  const capOff = filtered || settings.grouping === "status";
+  const capCount = capOff ? 0 : settings.sectionRowLimit;
+  const capCutoff = capOff ? null : options.cutoff;
+  return useMemo(
+    () =>
+      buildListModel({
+        records: source.records,
+        grouping: settings.grouping,
+        sort: settings.sort,
+        manualOrder: settings.manualOrder,
+        showBackground: settings.showBackground,
+        showHosts: settings.showHosts,
+        hostOrder: source.hostOrder,
+        hostLabels: source.hostLabels,
+        filters: source.filters,
+        search,
+        groups: options.groups,
+        workspaceOrders: options.workspaceOrders,
+        pinnedOrder: options.pinnedOrder,
+        isCollapsed: options.isCollapsed,
+        pinnedCollapsed: options.pinnedCollapsed,
+        cap: { count: capCount, cutoff: capCutoff },
+        isRevealed: options.isRevealed,
+        activeKey: options.activeKey,
+      }),
+    [
+      source,
+      settings.grouping,
+      settings.sort,
+      settings.manualOrder,
+      settings.showBackground,
+      settings.showHosts,
+      search,
+      options.groups,
+      options.workspaceOrders,
+      options.pinnedOrder,
+      options.isCollapsed,
+      options.pinnedCollapsed,
+      capCount,
+      capCutoff,
+      options.isRevealed,
+      options.activeKey,
+    ],
+  );
+}

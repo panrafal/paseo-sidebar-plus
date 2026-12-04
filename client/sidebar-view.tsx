@@ -1,35 +1,28 @@
-import type { PluginWorkspaceSnapshot, WorkspaceIndicator } from "@getpaseo/plugin";
+import type { WorkspaceIndicator } from "@getpaseo/plugin";
 import type { PluginSidebarViewProps } from "@getpaseo/plugin/client";
-import { type WorkspaceRef, useHosts, useProjects, useWorkspaces } from "@getpaseo/plugin/client";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useHosts, useProjects } from "@getpaseo/plugin/client";
+import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { Platform, Pressable, ScrollView, Text, View } from "react-native";
-import { type DisplaySettings, LIST_INSET, type ProjectClickAction, type SortOrder, densityMetrics, displaySettings } from "../shared/display-settings";
+import { type DisplaySettings, LIST_INSET, type ProjectClickAction, densityMetrics, displaySettings } from "../shared/display-settings";
+import { mergeVisibleOrder, normalizeQuery } from "../shared/filters";
+import { type Group, parentOf, subgroupsOf } from "../shared/groups";
 import {
-  type Filters,
-  hasActiveFilters,
-  labelKey,
-  matchesFilters,
-  matchesSearch,
-  mergeVisibleOrder,
-  normalizeQuery,
-  resolveFilters,
-} from "../shared/filters";
-import {
-  type Group,
-  groupOfProject,
-  parentOf,
-  sortByProjectOrder,
-  subgroupsOf,
-  topGroupOfProject,
-  topLevelGroups,
-} from "../shared/groups";
+  type ContainerId,
+  type GroupNode,
+  PINNED_CONTAINER,
+  type ProjectNode,
+  type RowContainer,
+  projectContainerId,
+  sectionContainerId,
+} from "../shared/list-model";
+import type { CollapseTargets } from "../shared/collapse";
 import { type CollapseControls, useCollapse, useViewCollapse } from "./collapse";
 import { CountColumn } from "./count-chip";
 import { useDoublePress } from "./double-press";
 import { HEADING_BUTTON, HeadingTrailing } from "./heading-actions";
 import { HoverFill, useHoverReveal } from "./hover-reveal";
-import { DragBlock, DragHandle, type DragItem, type DropTarget, DropIndicator, dragPressProps, useDragController } from "./drag";
+import { DragBlock, DragHandle, type DragItem, type DropTarget, DropIndicator, dragPressProps, element, useDragController } from "./drag";
 import { useDisplaySettings } from "./display-settings";
 import type { Appearance } from "../shared/appearance";
 import { useAppearance } from "./appearance";
@@ -51,105 +44,33 @@ import { ActionMenu, type MenuAnchor, MenuItem } from "./popover-menu";
 import { ProjectMenu, type ProjectMenuTarget } from "./project-menu";
 import { RowMenuContext, RowMenuStore } from "./row-menu";
 import { BulkArchiveModal } from "./bulk-archive";
-import { applyStoredOrder, moveKey } from "../shared/pinned-order";
+import { moveKey } from "../shared/pinned-order";
 import { usePinnedOrder } from "./pinned-order";
 import { useWorkspaceOrder } from "./workspace-order";
-import { UrgentDot, mostUrgent, useWorkspaceIndicators } from "./urgent-status";
+import { UrgentDot } from "./urgent-status";
 import { indicatorColor } from "./status-indicator";
-import { type FilterOptions, ViewOptionsHeader } from "./view-options";
+import { ViewOptionsHeader } from "./view-options";
 import { WorkspaceActionsMenu, type WorkspaceMenuRequest } from "./workspace-actions";
 import { WorkspaceDescriptorFeed } from "./workspace-descriptors";
 import { WorkspaceRow } from "./workspace-row";
 import { SearchBox } from "./search-box";
 import { type JumpTracker, JumpPills, jumpPillsClearance, useJumpToRow } from "./jump-to-active";
 import { useSectionReveal } from "./reveal";
-import { useWorkspaceActivity } from "./workspace-activity";
 import { useMinuteNow } from "./snapshot-fields";
-import { type CappedSection, capSectionItems, cutoffOf } from "../shared/section-cap";
+import { cutoffOf } from "../shared/section-cap";
+import { useListModel, useListSource } from "./use-list-model";
 import { stickyStyle, useContextMenu, useSurfaceBehind } from "./web";
 
 const DEFAULT_SETTINGS: DisplaySettings = displaySettings.schema.parse({});
 
-type Snapshot = PluginWorkspaceSnapshot;
-
-/** Where a workspace's row renders: the Pinned section, a project (inside its groups), or a status/label section. */
-type WorkspaceSpot =
-  | { kind: "pinned" }
-  | { kind: "project"; projectKey: string; groupIds: string[] }
-  | { kind: "section"; sectionKey: string };
-
-/** Collapsed parents hiding a spot's row; the shape `expand` takes. */
-interface CollapsedParents {
-  groups?: string[];
-  projects?: string[];
-  sections?: string[];
-  pinned?: boolean;
-}
-
-function workspaceLabel(workspace: Snapshot): string {
-  return workspace.title ?? workspace.name;
-}
-
-/** Newest first; workspaces without the timestamp sort last. */
-function byTimeDesc(a: string | null, b: string | null): number {
-  const left = a ? Date.parse(a) : Number.NaN;
-  const right = b ? Date.parse(b) : Number.NaN;
-  if (Number.isNaN(left)) return Number.isNaN(right) ? 0 : 1;
-  if (Number.isNaN(right)) return -1;
-  return right - left;
-}
-
-const SORTERS: Record<SortOrder, (a: Snapshot, b: Snapshot) => number> = {
-  name: (a, b) => workspaceLabel(a).localeCompare(workspaceLabel(b)),
-  lastActivity: (a, b) => byTimeDesc(a.lastPromptAt, b.lastPromptAt) || SORTERS.name(a, b),
-  created: (a, b) => byTimeDesc(a.createdAt, b.createdAt) || SORTERS.name(a, b),
+/** Status section names, as in Paseo's sidebar (`sidebar.statusBucket.*`). */
+const STATUS_TITLES: Record<WorkspaceIndicator, MessageKey> = {
+  needs_input: "statusSection.needsInput",
+  failed: "statusSection.failed",
+  attention: "statusSection.readyToReview",
+  running: "statusSection.working",
+  done: "statusSection.done",
 };
-
-/**
- * Status section order and names, as in Paseo's sidebar (`STATUS_BUCKET_ORDER`, `sidebar.statusBucket.*`):
- * "Ready to review" ranks above "Working".
- */
-const STATUS_SECTIONS: readonly { readonly indicator: WorkspaceIndicator; readonly title: MessageKey }[] = [
-  { indicator: "needs_input", title: "statusSection.needsInput" },
-  { indicator: "failed", title: "statusSection.failed" },
-  { indicator: "attention", title: "statusSection.readyToReview" },
-  { indicator: "running", title: "statusSection.working" },
-  { indicator: "done", title: "statusSection.done" },
-];
-
-/** Paseo's status section row order: longest-standing status last, then project, then name. */
-const byStatusTime = (a: Snapshot, b: Snapshot) =>
-  byTimeDesc(a.statusEnteredAt, b.statusEnteredAt) ||
-  a.projectDisplayName.localeCompare(b.projectDisplayName) ||
-  a.name.localeCompare(b.name) ||
-  a.id.localeCompare(b.id);
-
-/** Section key for workspaces with no labels; real label keys are trimmed and never empty. */
-const UNLABELLED_SECTION = "unlabelled";
-const byStatusSection = (workspace: Snapshot) => workspace.indicator;
-/** One section per label (deduplicated by label key), or Unlabelled. */
-const byLabelSection = (workspace: Snapshot) => {
-  const sections = new Map<string, string>();
-  for (const name of workspace.labels) {
-    const key = labelKey(name);
-    if (key && !sections.has(key)) sections.set(key, name.trim());
-  }
-  // The view names this section at render time, in the app language.
-  if (sections.size === 0) return { key: UNLABELLED_SECTION, title: "" };
-  return [...sections].map(([key, title]) => ({ key: `label:${key}`, title }));
-};
-
-const groupByProject = (workspace: Snapshot) => ({
-  key: workspace.project.key,
-  title: workspace.projectDisplayName,
-});
-const hideBackground = (workspace: Snapshot) => !workspace.background;
-const matchNone = () => false;
-const byLabel = (workspace: Snapshot) => workspace.labels;
-const isPinned = (workspace: Snapshot) => workspace.pinnedAt != null;
-const isPinnedForeground = (workspace: Snapshot) => isPinned(workspace) && hideBackground(workspace);
-/** Pinned section order, as in Paseo's sidebar: most recently pinned first. */
-const byPinnedAt = (a: Snapshot, b: Snapshot) => byTimeDesc(a.pinnedAt, b.pinnedAt) || SORTERS.name(a, b);
 
 /** Gap between a heading's chevron and the next element. */
 const HEADING_GAP = 6;
@@ -658,6 +579,13 @@ function FilterEmptyState({ onClear, theme }: { onClear(): void; theme: PluginSi
   );
 }
 
+/** The reveal ("Show more") key of what a collapse toggle folds; collapsing drops its reveal. */
+function revealKeyOf(kind: "groups" | "projects" | "sections", id: string): ContainerId | null {
+  if (kind === "projects") return projectContainerId(id);
+  if (kind === "sections") return sectionContainerId(id);
+  return null;
+}
+
 export function SidebarPlusView({ active, navigation, theme, layout }: PluginSidebarViewProps) {
   const t = useT();
   /**
@@ -720,285 +648,90 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
   } = useAppearance();
   const hosts = useHosts();
   const hostAppearance = useHostAppearanceResolver(theme, settings.hostDisplay);
-  const backgroundWhere = settings.showBackground ? undefined : hideBackground;
-  const pinnedBackgroundWhere = settings.showBackground ? isPinned : isPinnedForeground;
-  /** Before filters: the filter options, "were there workspaces at all", and full orders for drags made while filtered. */
-  const unfiltered = useWorkspaces({ where: backgroundWhere, orderBy: SORTERS[settings.sort], groupBy: groupByProject });
-  const unfilteredPinned = useWorkspaces({ where: pinnedBackgroundWhere, orderBy: byPinnedAt });
-  const labelGroups = useWorkspaces({ where: backgroundWhere, groupBy: byLabel });
-  /** Labels in use, deduplicated across hosts by label key. */
-  const labelOptions = useMemo(() => {
-    const byKey = new Map<string, string>();
-    for (const group of labelGroups) {
-      const key = labelKey(group.key);
-      if (key && !byKey.has(key)) byKey.set(key, group.title ?? group.key);
-    }
-    return [...byKey].map(([key, name]) => ({ key, name })).sort((a, b) => a.name.localeCompare(b.name));
-  }, [labelGroups]);
-  const { filters, projectOptions } = useMemo(() => {
-    const hostIds = new Set(hosts.map((host) => host.serverId));
-    const activeHosts = storedFilters.hosts.filter((id) => hostIds.has(id));
-    // As in Paseo, the project choices are narrowed by the host filter.
-    const projectOptions: FilterOptions["projects"] = unfiltered
-      .map((project) => ({ key: String(project.key), title: project.title ?? String(project.key), hostId: project.items[0]?.hostId ?? "" }))
-      .filter((project) => activeHosts.length === 0 || activeHosts.includes(project.hostId))
-      .sort((a, b) => a.title.localeCompare(b.title));
-    const filters: Filters = resolveFilters(storedFilters, {
-      hosts: hostIds,
-      projects: new Set(projectOptions.map((project) => project.key)),
-      labels: new Set(labelOptions.map((label) => label.key)),
-    });
-    return { filters, projectOptions };
-  }, [hosts, storedFilters, unfiltered, labelOptions]);
-  const hostLabels = useMemo(() => new Map(hosts.map((host) => [host.serverId, host.label])), [hosts]);
-  const filtersActive = hasActiveFilters(filters);
+  const source = useListSource(settings, storedFilters);
+  const { filters, filterOptions, hostLabels } = source;
+  const filtersActive = source.filtersActive;
   /** Filters or a search narrow the list. */
   const filtered = filtersActive || searching;
   // While searching or filtered, every section with matches starts expanded; collapsing then is in memory only,
   // and the stored collapse state applies again, untouched, once the search and filters are cleared.
   const viewCollapse = useViewCollapse(collapse, filtered);
-  const matches = useMemo(
-    () =>
-      filtered
-        ? (workspace: Snapshot) =>
-            (!filtersActive || matchesFilters(workspace, filters)) &&
-            matchesSearch(workspace, search, hostLabels.get(workspace.hostId) ?? workspace.hostId)
-        : null,
-    [filtered, filtersActive, filters, search, hostLabels],
-  );
-  const where = useMemo(
-    () => (matches ? (workspace: Snapshot) => (!backgroundWhere || backgroundWhere(workspace)) && matches(workspace) : backgroundWhere),
-    [matches, backgroundWhere],
-  );
-  const pinnedWhere = useMemo(
-    () => (matches ? (workspace: Snapshot) => pinnedBackgroundWhere(workspace) && matches(workspace) : pinnedBackgroundWhere),
-    [matches, pinnedBackgroundWhere],
-  );
-  const grouped = useWorkspaces({ where, orderBy: SORTERS[settings.sort], groupBy: groupByProject });
-  const pinnedByTime = useWorkspaces({ where: pinnedWhere, orderBy: byPinnedAt });
-  /** Visible workspaces by last activity; the first item is the latest one. */
-  const latestOrder = useWorkspaces({ where, orderBy: SORTERS.lastActivity, groupBy: () => "latest" });
   const grouping = settings.grouping;
   const reveal = useSectionReveal(`${grouping}:${filtered}`);
   const now = useMinuteNow();
-  const activity = useWorkspaceActivity(settings.showBackground ? undefined : hideBackground);
-  /** Section caps are off while searching or filtering, and never apply to status sections. */
-  const capLimits = useMemo(
-    () => ({
-      count: filtered || grouping === "status" ? 0 : settings.sectionRowLimit,
-      cutoff: filtered || grouping === "status" ? null : cutoffOf(settings.sectionAgeLimitDays, now),
-    }),
-    [filtered, grouping, settings.sectionRowLimit, settings.sectionAgeLimitDays, now],
-  );
-  const activeKey = active.workspace?.key ?? null;
-  /** The open workspace always shows, even past a section's cap. */
-  const alwaysVisible = useMemo(() => new Set(activeKey ? [activeKey] : []), [activeKey]);
   /** Collapsing a section also drops its "Show more", so it opens capped again. */
   const collapseControls: CollapseControls = useMemo(
     () => ({
       ...viewCollapse,
       toggle: (kind, id) => {
-        if (!viewCollapse.isCollapsed(kind, id)) reveal.conceal(id);
+        const revealKey = revealKeyOf(kind, id);
+        if (revealKey && !viewCollapse.isCollapsed(kind, id)) reveal.conceal(revealKey);
         return viewCollapse.toggle(kind, id);
       },
       setCollapsed: (kind, ids, value) => {
-        if (value) for (const id of ids) reveal.conceal(id);
+        if (value)
+          for (const id of ids) {
+            const revealKey = revealKeyOf(kind, id);
+            if (revealKey) reveal.conceal(revealKey);
+          }
         return viewCollapse.setCollapsed(kind, ids, value);
       },
     }),
     [viewCollapse, reveal],
   );
   const { isCollapsed, toggle, pinnedCollapsed, togglePinned } = collapseControls;
-  /** Status or label sections; matches nothing in project grouping. */
-  const sectionGroups = useWorkspaces({
-    where: grouping === "project" ? matchNone : where,
-    orderBy: grouping === "status" ? byStatusTime : SORTERS[settings.sort],
-    groupBy: grouping === "status" ? byStatusSection : byLabelSection,
-  });
-  const indicators = useWorkspaceIndicators(settings.showBackground ? undefined : hideBackground);
+  const activeKey = active.workspace?.key ?? null;
   const { order: pinnedOrder, setOrder: setPinnedOrder } = usePinnedOrder();
-  const pinned = useMemo(
-    () => applyStoredOrder(pinnedByTime, pinnedOrder, (reference) => reference.key),
-    [pinnedByTime, pinnedOrder],
-  );
-  const manualSort = settings.manualOrder && grouping === "project";
   const { orders: workspaceOrders, setProjectOrder } = useWorkspaceOrder();
-  /**
-   * As in Paseo's sidebar, pinned workspaces move to the Pinned section and leave their project.
-   * The project stays even when all its workspaces are pinned. With "Manual order", each project's
-   * stored drag order applies first. While searching, projects whose matches are all pinned hide.
-   * Projects follow the stored project order (shared across devices); unlisted ones go last.
-   */
-  const projects = useMemo(() => {
-    const pinnedKeys = new Set(pinned.map((reference) => reference.key));
-    const ordered = sortByProjectOrder(grouped, groupsDoc.projectOrder, (project) => String(project.key));
-    if (pinnedKeys.size === 0 && !manualSort) return ordered;
-    const all = ordered.map((project) => {
-      const stored = manualSort ? workspaceOrders[String(project.key)] : undefined;
-      const ordered = stored ? applyStoredOrder(project.items, stored, (reference) => reference.key) : project.items;
-      const items = pinnedKeys.size > 0 ? ordered.filter((reference) => !pinnedKeys.has(reference.key)) : ordered;
-      return items === project.items ? project : { ...project, items: [...items] };
-    });
-    return searching ? all.filter((project) => project.items.length > 0) : all;
-  }, [grouped, groupsDoc.projectOrder, pinned, manualSort, workspaceOrders, searching]);
-  /**
-   * The rows each project shows with the cap applied. The view renders these, and drag targets use their
-   * keys, so a drop index matches what is on screen rather than the full list with hidden rows mixed in.
-   */
-  const cappedProjects = useMemo(() => {
-    const map = new Map<string, { items: readonly WorkspaceRef[]; keys: string[]; hidden: number }>();
-    for (const project of projects) {
-      const key = String(project.key);
-      const capped = capSectionItems(project.items, (reference) => reference.key, {
-        ...capLimits,
-        activity,
-        alwaysVisible,
-        revealed: reveal.has(key),
-      });
-      map.set(key, { items: capped.visible, keys: capped.visible.map((reference) => reference.key), hidden: capped.hidden });
-    }
-    return map;
-  }, [projects, capLimits, activity, alwaysVisible, reveal]);
-  /**
-   * As in Paseo, pinned workspaces stay in the Pinned section. Status sections follow Paseo's order;
-   * label sections are alphabetical with Unlabelled last. Empty sections are left out.
-   */
-  const flatSections = useMemo(() => {
-    if (grouping === "project") return [];
-    const pinnedKeys = new Set(pinned.map((reference) => reference.key));
-    const withItems = sectionGroups
-      .map((group) => ({ ...group, items: group.items.filter((reference) => !pinnedKeys.has(reference.key)) }))
-      .filter((group) => group.items.length > 0);
-    if (grouping === "status") {
-      return STATUS_SECTIONS.flatMap(({ indicator, title }) => {
-        const group = withItems.find((entry) => entry.key === indicator);
-        return group ? [{ key: `status:${indicator}`, title: t(title), indicator, items: group.items }] : [];
-      });
-    }
-    return withItems
-      .map((group) => ({
-        key: group.key,
-        title: group.key === UNLABELLED_SECTION ? t("common.unlabelled") : (group.title ?? group.key),
-        indicator: null,
-        items: group.items,
-      }))
-      .sort((a, b) =>
-        a.key === UNLABELLED_SECTION ? 1 : b.key === UNLABELLED_SECTION ? -1 : a.title.localeCompare(b.title),
-      );
-  }, [grouping, sectionGroups, pinned, t]);
-  /** The rows each flat section shows with the cap applied, keyed by section key. */
-  const cappedSections = useMemo(() => {
-    const map = new Map<string, CappedSection<WorkspaceRef>>();
-    for (const section of flatSections)
-      map.set(
-        section.key,
-        capSectionItems(section.items, (reference) => reference.key, {
-          ...capLimits,
-          activity,
-          alwaysVisible,
-          revealed: reveal.has(section.key),
-        }),
-      );
-    return map;
-  }, [flatSections, capLimits, activity, alwaysVisible, reveal]);
-  /** Full orders, before filters, so a drag made while filtered keeps the hidden items' places. */
-  const fullProjectOrder = (projectKey: string): string[] => {
-    const project = unfiltered.find((entry) => String(entry.key) === projectKey);
-    if (!project) return [];
-    const pinnedKeys = new Set(unfilteredPinned.map((reference) => reference.key));
-    const stored = workspaceOrders[projectKey];
-    const ordered = stored ? applyStoredOrder(project.items, stored, (reference) => reference.key) : project.items;
-    return ordered.map((reference) => reference.key).filter((key) => !pinnedKeys.has(key));
-  };
-  const fullPinnedOrder = () =>
-    applyStoredOrder(unfilteredPinned, pinnedOrder, (reference) => reference.key).map((reference) => reference.key);
-  /**
-   * Top-level groups show in project grouping only; while filtered or searching, groups without a matching
-   * project (directly or in a subgroup) are hidden.
-   */
-  const visibleGroups =
-    grouping !== "project"
-      ? []
-      : filtered
-        ? topLevelGroups(groupsDoc).filter((group) =>
-            projects.some((project) => topGroupOfProject(groupsDoc, String(project.key))?.id === group.id),
-          )
-        : topLevelGroups(groupsDoc);
-  /** A top-level group's subgroups as shown; while filtered or searching, subgroups without a matching project are hidden. */
-  const visibleSubgroups = (groupId: string): Group[] =>
-    filtered
-      ? subgroupsOf(groupsDoc, groupId).filter((subgroup) =>
-          projects.some((project) => groupOfProject(groupsDoc, String(project.key))?.id === subgroup.id),
-        )
-      : subgroupsOf(groupsDoc, groupId);
-  /** Displayed projects of a group, directly in it (not in its subgroups). */
-  const membersOf = (groupId: string) =>
-    projects.filter((project) => groupOfProject(groupsDoc, String(project.key))?.id === groupId);
-  /** Displayed projects of a top-level group, its subgroups included. */
-  const allMembersOf = (groupId: string) =>
-    projects.filter((project) => topGroupOfProject(groupsDoc, String(project.key))?.id === groupId);
-  /** Project keys are host-qualified, so every workspace in a project shares one host. */
-  const projectHost = (project: (typeof projects)[number]) => project.items[0]?.hostId ?? "";
-  const multiHost = settings.showHosts && new Set(projects.map(projectHost)).size > 1;
-  const ungrouped =
-    grouping === "project" ? projects.filter((project) => !groupOfProject(groupsDoc, String(project.key))) : [];
-  /** With several hosts, ungrouped projects cluster by host in configured order (unknown hosts last); sort is stable. */
-  if (multiHost) {
-    const order = new Map(hosts.map((host, index) => [host.serverId, index]));
-    const rank = (project: (typeof projects)[number]) => order.get(projectHost(project)) ?? Number.MAX_SAFE_INTEGER;
-    ungrouped.sort((a, b) => rank(a) - rank(b));
-  }
-  /** Displayed project keys of a group (null: ungrouped). */
-  const containerProjectKeys = (groupId: string | null): string[] =>
-    groupId === null
-      ? ungrouped.map((project) => String(project.key))
-      : projects
-          .map((project) => String(project.key))
-          .filter((key) => groupOfProject(groupsDoc, key)?.id === groupId);
-  /** Full project order, before filters, keeping stored keys of projects not listed now (an offline host). */
-  const fullProjectsOrder = (): string[] => {
-    const stored = new Set(groupsDoc.projectOrder);
-    const fresh = sortByProjectOrder(unfiltered, groupsDoc.projectOrder, (project) => String(project.key))
-      .map((project) => String(project.key))
-      .filter((key) => !stored.has(key));
-    return [...groupsDoc.projectOrder, ...fresh];
-  };
+  const model = useListModel(source, {
+    settings,
+    search,
+    groups: groupsDoc,
+    workspaceOrders,
+    pinnedOrder,
+    isCollapsed,
+    pinnedCollapsed,
+    isRevealed: reveal.has,
+    activeKey,
+    cutoff: cutoffOf(settings.sectionAgeLimitDays, now),
+  });
+  const { refs } = source;
+  /** Rows of each draggable rows block (`RowDragItem.scope`), as rendered. */
+  const rowScopes = useMemo(() => {
+    const scopes = new Map<string, string[]>();
+    if (model.pinned) scopes.set(element.pinnedList, model.pinned.rows.rows.map((row) => row.rowId));
+    for (const project of model.projects.values())
+      scopes.set(element.project(project.key), project.rows.rows.map((row) => row.rowId));
+    return scopes;
+  }, [model]);
   const drag = useDragController({
-    groupIds: visibleGroups.map((group) => group.id),
-    subgroupIds: (groupId) =>
-      isCollapsed("groups", groupId) ? [] : visibleSubgroups(groupId).map((subgroup) => subgroup.id),
+    groupIds: model.groups.map((group) => group.group.id),
+    subgroupIds: (groupId) => {
+      const node = model.groupNodes.get(groupId);
+      return !node || node.collapsed ? [] : node.subgroups.map((subgroup) => subgroup.group.id);
+    },
     parentOf: (groupId) => {
       const group = groupsDoc.groups.find((entry) => entry.id === groupId);
       return group ? (parentOf(groupsDoc, group)?.id ?? null) : null;
     },
-    pinnedKeys: pinned.map((reference) => reference.key),
-    projectKeys: containerProjectKeys,
-    workspaceKeys: (projectKey) => cappedProjects.get(projectKey)?.keys ?? [],
+    projectKeys: (groupId) => [...model.projectKeysOf(groupId)],
+    rowIds: (scope) => rowScopes.get(scope) ?? [],
     onDrop: (item: DragItem, target: DropTarget) => {
-      if (item.kind === "workspace" && target.kind === "position") {
-        // Saves the displayed order (pinned rows excluded), which also drops archived workspaces.
-        const keys = cappedProjects.get(item.projectKey)?.keys ?? [];
-        void setProjectOrder(
-          item.projectKey,
-          mergeVisibleOrder(fullProjectOrder(item.projectKey), moveKey(keys, item.key, target.index)),
-        );
+      if (item.kind === "row" && target.kind === "position") {
+        const rows = model.containers.get(item.containerId);
+        if (!rows) return;
+        // Saves the displayed order into the full one, which also drops archived workspaces.
+        const keys = rows.rows.map((row) => row.key);
+        const next = mergeVisibleOrder(model.fullOrderOf(rows.id), moveKey(keys, item.key, target.index));
+        if (rows.id === PINNED_CONTAINER) void setPinnedOrder(next);
+        else if (rows.orderKey) void setProjectOrder(rows.orderKey, next);
       }
-      if (item.kind === "pinned" && target.kind === "position") {
-        const keys = pinned.map((reference) => reference.key);
-        void setPinnedOrder(mergeVisibleOrder(fullPinnedOrder(), moveKey(keys, item.key, target.index)));
-      }
-      if (item.kind === "group" && target.kind === "position") {
-        // The index is among visible groups; place the group among all groups, hidden ones keeping their places.
-        const visibleIds = visibleGroups.map((group) => group.id);
-        const merged = mergeVisibleOrder(
-          groupsDoc.groups.map((group) => group.id),
-          moveKey(visibleIds, item.id, target.index),
-        );
-        void reorderGroup(item.id, merged.indexOf(item.id));
-      }
-      if (item.kind === "subgroup" && target.kind === "position") {
-        // The index is among the parent's visible subgroups; hidden groups keep their places.
-        const visibleIds = visibleSubgroups(item.parentId).map((group) => group.id);
+      if ((item.kind === "group" || item.kind === "subgroup") && target.kind === "position") {
+        // The index is among the visible siblings; place the group among all groups, hidden ones keeping their places.
+        const visibleIds =
+          item.kind === "group"
+            ? model.groups.map((group) => group.group.id)
+            : (model.groupNodes.get(item.parentId)?.subgroups ?? []).map((group) => group.group.id);
         const merged = mergeVisibleOrder(
           groupsDoc.groups.map((group) => group.id),
           moveKey(visibleIds, item.id, target.index),
@@ -1007,108 +740,19 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
       }
       if (item.kind === "project" && target.kind === "position") {
         // The index is among the displayed siblings; their slots in the full order take the new order.
-        const keys = containerProjectKeys(item.groupId);
-        void setProjectsOrder(mergeVisibleOrder(fullProjectsOrder(), moveKey(keys, item.key, target.index)));
+        const keys = model.projectKeysOf(item.groupId);
+        void setProjectsOrder(mergeVisibleOrder(model.fullProjectOrder, moveKey(keys, item.key, target.index)));
       }
       if (item.kind === "project" && target.kind === "group") void moveProject(item.key, target.groupId);
     },
   });
   const pressProps = dragPressProps(drag);
-  /**
-   * Where a workspace's row renders (the first label section in label grouping); null when it is not listed.
-   * Used for the open workspace and for the latest one.
-   */
-  const spotOf = useMemo(
-    () =>
-      (key: string | null): WorkspaceSpot | null => {
-        if (!key) return null;
-        if (pinned.some((reference) => reference.key === key)) return { kind: "pinned" };
-        if (grouping === "project") {
-          const project = projects.find((entry) => entry.items.some((reference) => reference.key === key));
-          if (!project) return null;
-          const projectKey = String(project.key);
-          // The project's group and, for a subgroup, its parent group.
-          const group = groupOfProject(groupsDoc, projectKey);
-          const parent = group ? parentOf(groupsDoc, group) : null;
-          return { kind: "project", projectKey, groupIds: [group, parent].flatMap((entry) => (entry ? [entry.id] : [])) };
-        }
-        const section = flatSections.find((entry) => entry.items.some((reference) => reference.key === key));
-        return section ? { kind: "section", sectionKey: section.key } : null;
-      },
-    [pinned, grouping, projects, groupsDoc, flatSections],
-  );
-  const activeSpot = spotOf(activeKey);
-  /** Every section the list shows now, for the header's collapse-all button. */
-  const shownTargets = useMemo(() => {
-    const pinnedShowing = pinned.length > 0;
-    // Sections own their rows in label and status grouping, so a bulk action there leaves the
-    // projects' own fold state alone: switching back to project grouping must look unchanged.
-    if (grouping !== "project")
-      return {
-        groups: [],
-        projects: [],
-        sections: flatSections.map((section) => section.key),
-        pinned: pinnedShowing,
-      };
-    return {
-      // Subgroups too: expanding a group must not leave a folded subgroup inside it. Only shown ones, so a
-      // search does not fold subgroups it hides.
-      groups: visibleGroups.flatMap((group) => [group.id, ...visibleSubgroups(group.id).map((subgroup) => subgroup.id)]),
-      projects: projects.map((project) => String(project.key)),
-      sections: [],
-      pinned: pinnedShowing,
-    };
-  }, [grouping, visibleGroups, groupsDoc, projects, filtered, flatSections, pinned]);
-  /**
-   * What the list draws at its top level: groups and ungrouped projects, or status and label sections.
-   * Folded groups hide their projects, so those do not decide whether everything on screen is folded.
-   */
-  const topLevel = useMemo(
-    () =>
-      grouping === "project"
-        ? [
-            ...visibleGroups.map((group) => ({ kind: "groups" as const, id: group.id })),
-            ...ungrouped.map((project) => ({ kind: "projects" as const, id: String(project.key) })),
-          ]
-        : flatSections.map((section) => ({ kind: "sections" as const, id: section.key })),
-    [grouping, visibleGroups, ungrouped, flatSections],
-  );
-  const pinnedShowing = pinned.length > 0;
-  /** True when every section on screen is folded: the header button then expands instead. */
-  const allCollapsed =
-    (topLevel.length > 0 || pinnedShowing) &&
-    topLevel.every((entry) => isCollapsed(entry.kind, entry.id)) &&
-    (!pinnedShowing || pinnedCollapsed);
-  /** The most recently prompted workspace on display. */
-  const latestRef = latestOrder[0]?.items[0] ?? null;
-  const latestKey = latestRef?.key ?? null;
-  const latestSpot = spotOf(latestKey);
-  /** Collapsed parents hiding a spot's row. */
-  const collapsedParents = (spot: WorkspaceSpot | null): CollapsedParents | null => {
-    if (!spot) return null;
-    if (spot.kind === "pinned") return pinnedCollapsed ? { pinned: true } : null;
-    if (spot.kind === "section")
-      return isCollapsed("sections", spot.sectionKey) ? { sections: [spot.sectionKey] } : null;
-    const groups = spot.groupIds.filter((id) => isCollapsed("groups", id));
-    const projectIds = isCollapsed("projects", spot.projectKey) ? [spot.projectKey] : [];
-    return groups.length > 0 || projectIds.length > 0 ? { groups, projects: projectIds } : null;
-  };
-  const activeCollapsed = collapsedParents(activeSpot);
-  const latestCollapsed = collapsedParents(latestSpot);
-  /** The project or section key whose cap hides the latest row behind "Show more"; null when it is not capped out. */
-  const latestCappedBy = ((): string | null => {
-    if (!latestKey || !latestSpot) return null;
-    if (latestSpot.kind === "project")
-      return cappedProjects.get(latestSpot.projectKey)?.keys.includes(latestKey) === false ? latestSpot.projectKey : null;
-    if (latestSpot.kind === "section") {
-      const capped = cappedSections.get(latestSpot.sectionKey);
-      return capped && !capped.visible.some((reference) => reference.key === latestKey) ? latestSpot.sectionKey : null;
-    }
-    return null;
-  })();
+  const activePlacement = model.placementOf(activeKey);
+  const latestKey = model.latestKey;
+  const latestPlacement = model.placementOf(latestKey);
   const viewportRef = useRef<View>(null);
-  const jump = useJumpToRow(drag.scrollRef, viewportRef, activeKey);
-  const latestJump = useJumpToRow(drag.scrollRef, viewportRef, latestKey);
+  const jump = useJumpToRow(drag.scrollRef, viewportRef, activePlacement?.rowId ?? null);
+  const latestJump = useJumpToRow(drag.scrollRef, viewportRef, latestPlacement?.rowId ?? null);
   /** Stuck headings take the sidebar's own background so rows scroll out of sight under them. */
   const surface = useSurfaceBehind(viewportRef, theme);
   /** Project headings inside a group stick just below the stuck group heading. */
@@ -1117,56 +761,103 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
   const [listWidths, setListWidths] = useState({ view: 0, content: 0 });
   const scrollbarGutter = listWidths.content > 0 ? Math.max(0, listWidths.view - listWidths.content) : 0;
   const showActiveJump =
-    activeSpot !== null && drag.dragging === null && (activeCollapsed !== null || jump.offscreen !== null);
+    activePlacement !== null && drag.dragging === null && (activePlacement.collapsed !== null || jump.offscreen !== null);
   const showLatestJump =
     latestKey !== null &&
     latestKey !== activeKey &&
-    latestSpot !== null &&
+    latestPlacement !== null &&
     drag.dragging === null &&
-    (latestCollapsed !== null || latestCappedBy !== null || latestJump.offscreen !== null);
+    (latestPlacement.collapsed !== null || latestPlacement.cappedBy !== null || latestJump.offscreen !== null);
   /** Expands collapsed parents and reveals a capped section first, then scrolls once the row renders. */
-  const jumpTo = (tracker: JumpTracker, collapsed: CollapsedParents | null, cappedBy: string | null = null) => {
+  const jumpTo = (tracker: JumpTracker, collapsed: CollapseTargets | null, cappedBy: string | null = null) => {
     if (collapsed || cappedBy) {
       tracker.jump(true);
       if (cappedBy) reveal.revealSection(cappedBy);
       if (collapsed) void viewCollapse.expand(collapsed);
     } else tracker.jump(false);
   };
-  /** Wraps a tracked workspace row so its position can be measured for a jump. */
-  const trackRow = (node: ReactNode, key: string, tracked: { active: boolean; latest: boolean }) => {
-    if (!tracked.active && !tracked.latest) return node;
+  /** Wraps a tracked row instance so its position can be measured for a jump. */
+  const trackRow = (node: ReactNode, rowId: string) => {
     let content: ReactNode = node;
-    if (tracked.latest)
+    if (latestPlacement?.rowId === rowId)
       content = (
         <View ref={latestJump.rowRef} collapsable={false} onLayout={latestJump.remeasure}>
           {content}
         </View>
       );
-    if (tracked.active)
+    if (activePlacement?.rowId === rowId)
       content = (
         <View ref={jump.rowRef} collapsable={false} onLayout={jump.remeasure}>
           {content}
         </View>
       );
-    return <View key={key}>{content}</View>;
+    return content;
   };
   const allProjects = useProjects();
   /** Workspace groups are keyed by the project ref key. */
   const projectRefs = useMemo(() => new Map(allProjects.map((reference) => [reference.key, reference])), [allProjects]);
   const metrics = useMemo(() => densityMetrics(settings), [settings]);
   const hostLabel = (hostId: string) => hostLabels.get(hostId) ?? hostId;
-  const renderProject = (
-    project: (typeof projects)[number],
-    index: number,
-    groupId: string | null,
-    showHost = false,
-  ) => {
-    const key = String(project.key);
-    const title = project.title ?? key;
-    const collapsed = isCollapsed("projects", key);
-    const capped = cappedProjects.get(key) ?? { items: project.items, keys: [], hidden: 0 };
+  /**
+   * Nested content shift. At large indentation a child's chevron lines up with its group's icon (after the
+   * group's chevron and gap); smaller indentation options shrink the step in proportion.
+   */
+  const nestIndent = Math.round((metrics.primaryFontSize + HEADING_GAP) * metrics.indentScale);
+  /**
+   * The rows of a container. `scope`: the layout element the rows sit in, when they can be dragged (a
+   * reorder, "Manual order"; Pinned always); null leaves them still.
+   */
+  const renderRows = (rows: RowContainer, scope: string | null, options: { pinned?: boolean; indent?: number } = {}) =>
+    rows.rows.map((row) => {
+      const reference = refs.get(row.key);
+      if (!reference) return null;
+      const content = trackRow(
+        <WorkspaceRow
+          reference={reference}
+          active={activeKey === row.key}
+          navigation={navigation}
+          theme={theme}
+          settings={settings}
+          pinned={options.pinned}
+          indent={options.indent}
+          pressProps={scope ? pressProps : undefined}
+          touch={touch}
+          onMenu={openWorkspaceMenu}
+        />,
+        row.rowId,
+      );
+      if (!scope) return <Fragment key={row.rowId}>{content}</Fragment>;
+      const item: DragItem = {
+        kind: "row",
+        rowId: row.rowId,
+        key: row.key,
+        containerId: rows.id,
+        scope,
+        reorder: rows.reorderable,
+      };
+      return (
+        <DragBlock
+          key={row.rowId}
+          drag={drag}
+          lifted={drag.isDragging(item)}
+          raised={drag.raised(element.row(row.rowId))}
+          onLayout={drag.onLayout(element.row(row.rowId), scope)}
+          theme={theme}
+        >
+          <DragHandle drag={drag} item={item}>
+            {content}
+          </DragHandle>
+        </DragBlock>
+      );
+    });
+  const renderProject = (project: ProjectNode, index: number, groupId: string | null) => {
+    const key = project.key;
+    const title = project.title;
+    const collapsed = project.collapsed;
+    const rows = project.rows;
     /** Top is the row nearest the project name: the first one the section shows, or the raw first when the age cap hides them all. */
-    const topRef = capped.items[0] ?? project.items[0] ?? null;
+    const topKey = rows.rows[0]?.key ?? rows.keys[0] ?? null;
+    const topRef = topKey ? (refs.get(topKey) ?? null) : null;
     const onOpenTop = topRef
       ? () => {
           navigation.openWorkspace(topRef);
@@ -1176,17 +867,17 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
       : null;
     const item: DragItem = { kind: "project", key, groupId };
     const projectRef = projectRefs.get(key) ?? null;
-    const rowDrag = manualSort;
+    const hostColor = settings.hostColors[project.hostId] ?? "accent";
     const header = (
       <ProjectHeader
         title={title}
         appearance={projectAppearance(key)}
-        hostTag={showHost ? hostLabel(projectHost(project)) : null}
-        hostColor={hostColorValue(settings.hostColors[projectHost(project)] ?? "accent", theme)}
-        hostFill={(settings.hostColors[projectHost(project)] ?? "accent") !== "none"}
+        hostTag={model.multiHost ? hostLabel(project.hostId) : null}
+        hostColor={hostColorValue(hostColor, theme)}
+        hostFill={hostColor !== "none"}
         collapsed={collapsed}
-        count={project.items.length}
-        status={collapsed ? mostUrgent(project.items, indicators) : null}
+        count={rows.keys.length}
+        status={collapsed ? project.urgent : null}
         tight={groupId !== null && index === 0}
         onToggle={() => void toggle("projects", key)}
         openTopMode={settings.openTopWorkspaceOn}
@@ -1206,48 +897,15 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
         lineHeight={metrics.primaryLineHeight}
       />
     );
-    const body = collapsed ? null : project.items.length === 0 ? (
+    const body = collapsed ? null : rows.keys.length === 0 ? (
       projectRef ? (
         <NewWorkspaceRow onPress={() => navigation.openProject(projectRef)} theme={theme} metrics={metrics} />
       ) : null
     ) : (
       <>
-        {capped.items.map((reference) => {
-          const row = (
-            <WorkspaceRow
-              key={reference.key}
-              reference={reference}
-              active={active.workspace?.key === reference.key}
-              navigation={navigation}
-              theme={theme}
-              settings={settings}
-              pressProps={rowDrag ? pressProps : undefined}
-              touch={touch}
-              onMenu={openWorkspaceMenu}
-            />
-          );
-          const tracked = {
-            active: activeSpot?.kind === "project" && activeSpot.projectKey === key && reference.key === activeKey,
-            latest: latestSpot?.kind === "project" && latestSpot.projectKey === key && reference.key === latestKey,
-          };
-          if (!rowDrag) return trackRow(row, reference.key, tracked);
-          const rowItem: DragItem = { kind: "workspace", key: reference.key, projectKey: key, groupId };
-          return (
-            <DragBlock
-              key={reference.key}
-              drag={drag}
-              lifted={drag.isDragging(rowItem)}
-              onLayout={drag.onWorkspaceLayout(reference.key)}
-              theme={theme}
-            >
-              <DragHandle drag={drag} item={rowItem}>
-                {trackRow(row, reference.key, tracked)}
-              </DragHandle>
-            </DragBlock>
-          );
-        })}
-        {capped.hidden > 0 ? (
-          <ShowMoreRow count={capped.hidden} onPress={() => reveal.revealSection(key)} theme={theme} metrics={metrics} />
+        {renderRows(rows, rows.reorderable ? element.project(key) : null)}
+        {rows.hidden > 0 ? (
+          <ShowMoreRow count={rows.hidden} onPress={() => reveal.revealSection(rows.id)} theme={theme} metrics={metrics} />
         ) : null}
       </>
     );
@@ -1256,11 +914,11 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
     const sticky = drag.dragging ? undefined : stickyStyle(groupId ? groupHeadingHeight : 0, surface, STICKY_PROJECT_Z);
     return (
       <DragBlock
-        key={project.key}
+        key={`project:${key}`}
         drag={drag}
         lifted={drag.isDragging(item)}
-        raised={drag.containsDraggedWorkspace(key)}
-        onLayout={drag.onProjectLayout(key)}
+        raised={drag.raised(element.project(key))}
+        onLayout={drag.onLayout(element.project(key), drag.projectParent(groupId))}
         theme={theme}
       >
         <DragHandle drag={drag} item={item} style={drag.isDragging(item) ? undefined : sticky}>
@@ -1298,31 +956,26 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
       </Text>
     </View>
   );
-  /**
-   * Nested content shift. At large indentation a child's chevron lines up with its group's icon (after the
-   * group's chevron and gap); smaller indentation options shrink the step in proportion.
-   */
-  const nestIndent = Math.round((metrics.primaryFontSize + HEADING_GAP) * metrics.indentScale);
   /** A subgroup inside its group body: heading (draggable among its siblings, not sticky yet), then its projects. */
-  const renderSubgroup = (subgroup: Group, parentId: string, index: number) => {
-    const members = membersOf(subgroup.id);
-    const collapsed = isCollapsed("groups", subgroup.id);
+  const renderSubgroup = (node: GroupNode, parentId: string, index: number) => {
+    const subgroup = node.group;
+    const collapsed = node.collapsed;
     const item: DragItem = { kind: "subgroup", id: subgroup.id, parentId };
     return (
       <DragBlock
         key={`subgroup:${subgroup.id}`}
         drag={drag}
         lifted={drag.isDragging(item)}
-        raised={drag.containsDragged(subgroup.id)}
-        onLayout={drag.onSubgroupLayout(subgroup.id)}
+        raised={drag.raised(element.subgroup(subgroup.id))}
+        onLayout={drag.onLayout(element.subgroup(subgroup.id), element.groupBody(parentId))}
         theme={theme}
       >
         <DragHandle drag={drag} item={item}>
           <GroupHeader
             group={subgroup}
             collapsed={collapsed}
-            count={members.length}
-            status={collapsed ? mostUrgent(members.flatMap((project) => project.items), indicators) : null}
+            count={node.count}
+            status={collapsed ? node.urgent : null}
             tight={index === 0}
             onToggle={() => void toggle("groups", subgroup.id)}
             onMenu={(anchor) => {
@@ -1339,9 +992,12 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
             lineHeight={metrics.primaryLineHeight}
           />
         </DragHandle>
-        {collapsed ? null : members.length > 0 ? (
-          <View onLayout={drag.onSubgroupBodyLayout(subgroup.id)} style={{ paddingLeft: nestIndent }}>
-            {members.map((project, memberIndex) => renderProject(project, memberIndex, subgroup.id, multiHost))}
+        {collapsed ? null : node.projects.length > 0 ? (
+          <View
+            onLayout={drag.onLayout(element.subgroupBody(subgroup.id), element.subgroup(subgroup.id))}
+            style={{ paddingLeft: nestIndent }}
+          >
+            {node.projects.map((project, memberIndex) => renderProject(project, memberIndex, subgroup.id))}
           </View>
         ) : (
           emptyGroup
@@ -1349,20 +1005,17 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
       </DragBlock>
     );
   };
-  const sections: ReactNode[] = visibleGroups.map((group) => {
-    const members = membersOf(group.id);
-    const subgroups = visibleSubgroups(group.id);
-    /** Counts and the status dot roll up through subgroups. */
-    const allMembers = allMembersOf(group.id);
-    const collapsed = isCollapsed("groups", group.id);
+  const groupSections: ReactNode[] = model.groups.map((node) => {
+    const group = node.group;
+    const collapsed = node.collapsed;
     const item: DragItem = { kind: "group", id: group.id };
     return (
       <DragBlock
         key={`group:${group.id}`}
         drag={drag}
         lifted={drag.isDragging(item)}
-        raised={drag.containsDragged(group.id)}
-        onLayout={drag.onGroupLayout(group.id)}
+        raised={drag.raised(element.group(group.id))}
+        onLayout={drag.onLayout(element.group(group.id), null)}
         theme={theme}
       >
         <DragHandle
@@ -1374,8 +1027,8 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
           <GroupHeader
             group={group}
             collapsed={collapsed}
-            count={allMembers.length}
-            status={collapsed ? mostUrgent(allMembers.flatMap((project) => project.items), indicators) : null}
+            count={node.count}
+            status={collapsed ? node.urgent : null}
             onToggle={() => void toggle("groups", group.id)}
             onMenu={(anchor) => {
               setMenuAnchor(anchor);
@@ -1391,11 +1044,11 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
             lineHeight={metrics.primaryLineHeight}
           />
         </DragHandle>
-        {collapsed ? null : members.length > 0 || subgroups.length > 0 ? (
+        {collapsed ? null : node.projects.length > 0 || node.subgroups.length > 0 ? (
           // Shift nested subgroups and projects so their chevron lines up with the group icon.
-          <View onLayout={drag.onGroupBodyLayout(group.id)} style={{ paddingLeft: nestIndent }}>
-            {subgroups.map((subgroup, index) => renderSubgroup(subgroup, group.id, index))}
-            {members.map((project, index) => renderProject(project, subgroups.length + index, group.id, multiHost))}
+          <View onLayout={drag.onLayout(element.groupBody(group.id), element.group(group.id))} style={{ paddingLeft: nestIndent }}>
+            {node.subgroups.map((subgroup, index) => renderSubgroup(subgroup, group.id, index))}
+            {node.projects.map((project, index) => renderProject(project, node.subgroups.length + index, group.id))}
           </View>
         ) : (
           emptyGroup
@@ -1405,9 +1058,13 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
   });
   const menuGroup = groupsDoc.groups.find((group) => group.id === groupMenuId) ?? null;
   const menuGroupParent = menuGroup ? parentOf(groupsDoc, menuGroup) : null;
-  const menuGroupProjects = menuGroup
-    ? (menuGroupParent ? membersOf(menuGroup.id) : allMembersOf(menuGroup.id)).map((project) => String(project.key))
+  const menuGroupNode = menuGroup ? model.groupNodes.get(menuGroup.id) : undefined;
+  const menuGroupProjects = menuGroupNode
+    ? menuGroupParent
+      ? menuGroupNode.projects.map((project) => project.key)
+      : [...menuGroupNode.allProjectKeys]
     : [];
+  const pinned = model.pinned;
   return (
     <WorkspaceDescriptorFeed hosts={hosts}>
       <View style={{ flex: 1 }}>
@@ -1415,7 +1072,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
           theme={theme}
           settings={settings}
           filters={filters}
-          filterOptions={{ projects: projectOptions, labels: labelOptions }}
+          filterOptions={filterOptions}
           onNewGroup={() => newGroup()}
           search={settings.showSearchField ? <SearchBox value={query} onChange={setQuery} theme={theme} /> : null}
           rightInset={scrollbarGutter}
@@ -1424,10 +1081,10 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
             reveal.resetAll();
             void collapse.setDefaultCollapsed(value);
           }}
-          allCollapsed={allCollapsed}
+          allCollapsed={model.allCollapsed}
           onSetAllCollapsed={(value) => {
             reveal.resetAll();
-            void collapseControls.setAllCollapsed(shownTargets, value);
+            void collapseControls.setAllCollapsed(model.shownTargets, value);
           }}
         />
         <HostAppearanceContext.Provider value={hostAppearance}>
@@ -1467,7 +1124,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
                   setListWidths((current) => (current.content === content ? current : { ...current, content }));
                 }}
               />
-              {filtered && unfiltered.length > 0 && grouped.length === 0 ? (
+              {model.empty ? (
                 <FilterEmptyState
                   onClear={() => {
                     setQuery("");
@@ -1476,16 +1133,16 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
                   theme={theme}
                 />
               ) : null}
-              {pinned.length > 0 ? (
+              {pinned ? (
                 <View
-                  onLayout={drag.onPinnedSectionLayout}
-                  style={drag.dragging?.kind === "pinned" ? { paddingBottom: 4, zIndex: 10 } : { paddingBottom: 4 }}
+                  onLayout={drag.onLayout(element.pinnedSection, null)}
+                  style={drag.raised(element.pinnedSection) ? { paddingBottom: 4, zIndex: 10 } : { paddingBottom: 4 }}
                 >
                   <View style={drag.dragging ? undefined : stickyStyle(0, surface, STICKY_SECTION_Z)}>
                     <PinnedHeader
                       appearance={pinnedAppearance}
                       collapsed={pinnedCollapsed}
-                      count={pinned.length}
+                      count={pinned.rows.keys.length}
                       onToggle={() => void togglePinned()}
                       onMenu={(anchor) => {
                         // Touch: the editor is the menu's only action, so the ⋮ opens it directly.
@@ -1502,60 +1159,31 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
                     />
                   </View>
                   {pinnedCollapsed ? null : (
-                    <>
-                      <View onLayout={drag.onPinnedListLayout}>
-                        {pinned.map((reference) => {
-                          const item: DragItem = { kind: "pinned", key: reference.key };
-                          return (
-                            <DragBlock
-                              key={reference.key}
-                              drag={drag}
-                              lifted={drag.isDragging(item)}
-                              onLayout={drag.onPinnedLayout(reference.key)}
-                              theme={theme}
-                            >
-                              <DragHandle drag={drag} item={item}>
-                                {trackRow(
-                                  <WorkspaceRow
-                                    reference={reference}
-                                    active={active.workspace?.key === reference.key}
-                                    navigation={navigation}
-                                    theme={theme}
-                                    settings={settings}
-                                    pinned
-                                    // Lines up with the chevrons of projects nested under a group.
-                                    indent={HEADING_INSET + nestIndent}
-                                    pressProps={pressProps}
-                                    touch={touch}
-                                    onMenu={openWorkspaceMenu}
-                                  />,
-                                  reference.key,
-                                  {
-                                    active: activeSpot?.kind === "pinned" && reference.key === activeKey,
-                                    latest: latestSpot?.kind === "pinned" && reference.key === latestKey,
-                                  },
-                                )}
-                              </DragHandle>
-                            </DragBlock>
-                          );
-                        })}
-                      </View>
-                    </>
+                    <View onLayout={drag.onLayout(element.pinnedList, element.pinnedSection)}>
+                      {renderRows(pinned.rows, element.pinnedList, {
+                        pinned: true,
+                        // Lines up with the chevrons of projects nested under a group.
+                        indent: HEADING_INSET + nestIndent,
+                      })}
+                    </View>
                   )}
                 </View>
               ) : null}
-              {sections}
-              {flatSections.map((section) => {
-                const collapsed = isCollapsed("sections", section.key);
-                const capped = cappedSections.get(section.key) ?? { visible: section.items, hidden: 0 };
+              {groupSections}
+              {model.sections.map((section) => {
+                const collapsed = section.collapsed;
+                const rows = section.rows;
+                const title = section.indicator
+                  ? t(STATUS_TITLES[section.indicator])
+                  : (section.label ?? t("common.unlabelled"));
                 return (
                   <View key={section.key}>
                     <View style={drag.dragging ? undefined : stickyStyle(0, surface, STICKY_SECTION_Z)}>
                       <SectionHeader
-                        title={section.title}
+                        title={title}
                         indicator={section.indicator}
                         collapsed={collapsed}
-                        count={section.items.length}
+                        count={rows.keys.length}
                         onToggle={() => void toggle("sections", section.key)}
                         touch={touch}
                         theme={theme}
@@ -1565,35 +1193,11 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
                     </View>
                     {collapsed ? null : (
                       <>
-                        {capped.visible.map((reference) =>
-                          trackRow(
-                            <WorkspaceRow
-                              key={reference.key}
-                              reference={reference}
-                              active={active.workspace?.key === reference.key}
-                              navigation={navigation}
-                              theme={theme}
-                              settings={settings}
-                              touch={touch}
-                              onMenu={openWorkspaceMenu}
-                            />,
-                            reference.key,
-                            {
-                              active:
-                                activeSpot?.kind === "section" &&
-                                activeSpot.sectionKey === section.key &&
-                                reference.key === activeKey,
-                              latest:
-                                latestSpot?.kind === "section" &&
-                                latestSpot.sectionKey === section.key &&
-                                reference.key === latestKey,
-                            },
-                          ),
-                        )}
-                        {capped.hidden > 0 ? (
+                        {renderRows(rows, null)}
+                        {rows.hidden > 0 ? (
                           <ShowMoreRow
-                            count={capped.hidden}
-                            onPress={() => reveal.revealSection(section.key)}
+                            count={rows.hidden}
+                            onPress={() => reveal.revealSection(rows.id)}
                             theme={theme}
                             metrics={metrics}
                           />
@@ -1603,9 +1207,12 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
                   </View>
                 );
               })}
-              <View onLayout={drag.onUngroupedLayout} style={drag.containsDragged(null) ? { zIndex: 10 } : undefined}>
-                {ungrouped.map((project, index) => renderProject(project, index, null, multiHost))}
-                {drag.dragging?.kind === "project" && drag.dragging.groupId !== null && ungrouped.length === 0 ? (
+              <View
+                onLayout={drag.onLayout(element.ungrouped, null)}
+                style={drag.raised(element.ungrouped) ? { zIndex: 10 } : undefined}
+              >
+                {model.ungrouped.map((project, index) => renderProject(project, index, null))}
+                {drag.dragging?.kind === "project" && drag.dragging.groupId !== null && model.ungrouped.length === 0 ? (
                   // Drop zone for ungrouping when no project is ungrouped yet.
                   <View
                     style={{
@@ -1633,25 +1240,25 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
             {showActiveJump || showLatestJump ? (
               <JumpPills
                 actions={[
-                  ...(showActiveJump
+                  ...(showActiveJump && activePlacement
                     ? [
                         {
                           id: "active",
                           label: t("jump.label"),
                           accessibilityLabel: t("jump.a11y"),
-                          direction: activeCollapsed ? null : jump.offscreen,
-                          onPress: () => jumpTo(jump, activeCollapsed),
+                          direction: activePlacement.collapsed ? null : jump.offscreen,
+                          onPress: () => jumpTo(jump, activePlacement.collapsed),
                         },
                       ]
                     : []),
-                  ...(showLatestJump
+                  ...(showLatestJump && latestPlacement
                     ? [
                         {
                           id: "latest",
                           label: t("jump.latestLabel"),
                           accessibilityLabel: t("jump.latestA11y"),
-                          direction: latestCollapsed || latestCappedBy ? null : latestJump.offscreen,
-                          onPress: () => jumpTo(latestJump, latestCollapsed, latestCappedBy),
+                          direction: latestPlacement.collapsed || latestPlacement.cappedBy ? null : latestJump.offscreen,
+                          onPress: () => jumpTo(latestJump, latestPlacement.collapsed, latestPlacement.cappedBy),
                         },
                       ]
                     : []),

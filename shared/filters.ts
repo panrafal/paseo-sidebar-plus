@@ -1,5 +1,20 @@
-import type { PluginWorkspaceSnapshot } from "@getpaseo/plugin";
 import { z } from "zod";
+
+/** What the filters read from a workspace. */
+export interface FilterSubject {
+  readonly hostId: string;
+  readonly projectKey: string;
+  readonly labels: readonly string[];
+}
+
+/** What the search reads from a workspace. */
+export interface SearchSubject {
+  readonly title: string | null;
+  readonly name: string;
+  readonly branch: string | null;
+  readonly projectName: string;
+  readonly labels: readonly string[];
+}
 
 /**
  * Sidebar filters, as in Paseo's sidebar (`stores/sidebar-view-store.ts`). Each list is an allowlist;
@@ -57,9 +72,9 @@ export function hasActiveFilters(filters: Filters): boolean {
 }
 
 /** Host, project, and label match; several selected labels include a workspace carrying any of them. */
-export function matchesFilters(workspace: PluginWorkspaceSnapshot, filters: Filters): boolean {
+export function matchesFilters(workspace: FilterSubject, filters: Filters): boolean {
   if (filters.hosts.length > 0 && !filters.hosts.includes(workspace.hostId)) return false;
-  if (filters.projects.length > 0 && !filters.projects.includes(workspace.project.key)) return false;
+  if (filters.projects.length > 0 && !filters.projects.includes(workspace.projectKey)) return false;
   if (filters.labels.length === 0) return true;
   const keys = new Set(workspace.labels.map(labelKey).filter(Boolean));
   return filters.labels.some((key) => (key === UNLABELLED_KEY ? keys.size === 0 : keys.has(key)));
@@ -86,8 +101,8 @@ export function normalizeQuery(query: string): string {
  * Case-insensitive substring match of a normalized query on title, name, branch, project, labels,
  * and host label. An empty query matches everything.
  */
-export function matchesSearch(workspace: PluginWorkspaceSnapshot, query: string, hostLabel: string): boolean {
+export function matchesSearch(workspace: SearchSubject, query: string, hostLabel: string): boolean {
   if (!query) return true;
-  const fields = [workspace.title, workspace.name, workspace.branch, workspace.projectDisplayName, hostLabel, ...workspace.labels];
+  const fields = [workspace.title, workspace.name, workspace.branch, workspace.projectName, hostLabel, ...workspace.labels];
   return fields.some((field) => field != null && field.toLowerCase().includes(query));
 }

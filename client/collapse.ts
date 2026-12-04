@@ -1,6 +1,8 @@
 import { useSettings } from "@getpaseo/plugin/client";
 import { useCallback, useMemo, useState } from "react";
-import { type CollapseKind, EMPTY_COLLAPSE, collapseSettings } from "../shared/collapse";
+import { type CollapseKind, type CollapseTargets, EMPTY_COLLAPSE, collapseSettings } from "../shared/collapse";
+
+export type { CollapseTargets };
 
 /** Collapse lookups and toggles; the view and the group menu need nothing else. */
 export interface CollapseControls {
@@ -14,14 +16,6 @@ export interface CollapseControls {
   expand(targets: CollapseTargets): Promise<boolean>;
   readonly pinnedCollapsed: boolean;
   togglePinned(): Promise<boolean>;
-}
-
-/** Groups, projects, sections, and (when `pinned`) the Pinned section a bulk change applies to. */
-export interface CollapseTargets {
-  groups?: readonly string[];
-  projects?: readonly string[];
-  sections?: readonly string[];
-  pinned?: boolean;
 }
 
 /**

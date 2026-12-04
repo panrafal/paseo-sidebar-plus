@@ -26,20 +26,32 @@ const isDomNode = (value: unknown): value is DomNode =>
 
 /**
  * What is being dragged: a group (reorder), a subgroup (reorder among its parent's subgroups), a project
- * (reorder within its group, subgroup, or ungrouped, or move to another group or subgroup), a pinned
- * workspace (reorder), or a workspace within its project (reorder, "Manual order" only).
- * A project's or workspace's `groupId` is the group or subgroup the project sits in directly.
+ * (reorder within its group, subgroup, or ungrouped, or move to another group or subgroup), or a workspace
+ * row (reorder among its siblings when its container keeps a manual order).
+ * A project's `groupId` is the group or subgroup the project sits in directly.
  */
 export type DragItem =
   | { kind: "group"; id: string }
   | { kind: "subgroup"; id: string; parentId: string }
   | { kind: "project"; key: string; groupId: string | null }
-  | { kind: "pinned"; key: string }
-  | { kind: "workspace"; key: string; projectKey: string; groupId: string | null };
+  | RowDragItem;
+
+/** A workspace row being dragged. Elements are layout ids (see `useDragController`). */
+export interface RowDragItem {
+  readonly kind: "row";
+  readonly rowId: string;
+  /** Workspace key. */
+  readonly key: string;
+  readonly containerId: string;
+  /** Element whose registered rows are this row's siblings (its container's rows block). */
+  readonly scope: string;
+  /** The row can be reordered among its siblings. */
+  readonly reorder: boolean;
+}
 
 /**
- * Where a drop lands: a new index for a group, subgroup, pinned workspace, workspace within its project, or
- * project within its group (or ungrouped), or a destination group or subgroup (null: ungrouped) for a project.
+ * Where a drop lands: a new index for a group, subgroup, project within its group (or ungrouped), or row
+ * among its siblings; or a destination group or subgroup (null: ungrouped) for a project.
  */
 export type DropTarget = { kind: "position"; index: number } | { kind: "group"; groupId: string | null };
 
@@ -68,16 +80,38 @@ export const DRAG_LONG_PRESS_MS = 350;
 const EDGE = 48;
 const MAX_SPEED = 14;
 
-const itemKey = (item: DragItem) =>
+/**
+ * Layout element ids. Every element registers its offset inside its parent element (null: the list content),
+ * so its position in content coordinates is the sum along its parent chain. An element's parent must be its
+ * direct parent view: react-native(-web) reports `onLayout` against it.
+ */
+export const element = {
+  group: (id: string) => `group:${id}`,
+  /** A group's body (subgroups and projects), inside `group`. */
+  groupBody: (id: string) => `body:${id}`,
+  /** A subgroup, inside its parent's `groupBody`. */
+  subgroup: (id: string) => `subgroup:${id}`,
+  /** A subgroup's body, inside `subgroup`. */
+  subgroupBody: (id: string) => `subgroupBody:${id}`,
+  /** A project block (heading and rows), inside a group or subgroup body, or `ungrouped`. */
+  project: (key: string) => `project:${key}`,
+  ungrouped: "ungrouped",
+  pinnedSection: "pinnedSection",
+  /** The Pinned rows block, inside `pinnedSection`. */
+  pinnedList: "pinnedList",
+  /** A row block, inside its container's rows block (a project block, `pinnedList`). */
+  row: (rowId: string) => `row:${rowId}`,
+};
+
+const itemElement = (item: DragItem): string =>
   item.kind === "group"
-    ? `g:${item.id}`
+    ? element.group(item.id)
     : item.kind === "subgroup"
-      ? `s:${item.id}`
+      ? element.subgroup(item.id)
       : item.kind === "project"
-        ? `p:${item.key}`
-        : item.kind === "pinned"
-          ? `w:${item.key}`
-          : `r:${item.key}`;
+        ? element.project(item.key)
+        : element.row(item.rowId);
+const itemKey = itemElement;
 const sameTarget = (a: DropTarget | null, b: DropTarget | null) =>
   a === b ||
   (a !== null &&
@@ -86,16 +120,15 @@ const sameTarget = (a: DropTarget | null, b: DropTarget | null) =>
     (a.kind === "position" ? a.index === (b as typeof a).index : a.groupId === (b as typeof a).groupId));
 
 /**
- * Drag state for the sidebar list. Positions come from `onLayout` (content coordinates of the ScrollView),
- * so the pointer is tracked as start position + drag distance + scroll since start.
+ * Drag state for the sidebar list. Positions come from `onLayout` (offsets inside each element's parent,
+ * see `element`), so the pointer is tracked as start position + drag distance + scroll since start.
  */
 export function useDragController({
   groupIds,
   subgroupIds,
   parentOf,
-  pinnedKeys,
   projectKeys,
-  workspaceKeys,
+  rowIds,
   onDrop,
 }: {
   /** Top-level group ids in display order. */
@@ -104,12 +137,10 @@ export function useDragController({
   subgroupIds(groupId: string): string[];
   /** The parent group id of a subgroup; null for a top-level group. */
   parentOf(groupId: string): string | null;
-  /** Draggable pinned workspace keys in display order. */
-  pinnedKeys: string[];
   /** Project keys directly in a group or subgroup (null: ungrouped) in display order. */
   projectKeys(groupId: string | null): string[];
-  /** Workspace keys of a project in display order (rows outside the Pinned section). */
-  workspaceKeys(projectKey: string): string[];
+  /** Row ids rendered in a rows block (`RowDragItem.scope`), in display order. */
+  rowIds(scope: string): readonly string[];
   onDrop(item: DragItem, target: DropTarget): void;
 }) {
   const scrollRef = useRef<ScrollView>(null);
@@ -117,30 +148,17 @@ export function useDragController({
   const [dragging, setDragging] = useState<DragItem | null>(null);
   const [armed, setArmed] = useState(false);
   const [target, setTarget] = useState<DropTarget | null>(null);
-  const live = useRef({ groupIds, subgroupIds, parentOf, pinnedKeys, projectKeys, workspaceKeys, onDrop });
-  live.current = { groupIds, subgroupIds, parentOf, pinnedKeys, projectKeys, workspaceKeys, onDrop };
+  const live = useRef({ groupIds, subgroupIds, parentOf, projectKeys, rowIds, onDrop });
+  live.current = { groupIds, subgroupIds, parentOf, projectKeys, rowIds, onDrop };
   const session = useRef<Session | null>(null);
   const armedRef = useRef(false);
   const layout = useRef({
-    groups: new Map<string, Span>(),
-    /** Group body offset inside its section. */
-    bodies: new Map<string, number>(),
-    /** Subgroup offset inside its parent group body. */
-    subgroups: new Map<string, Span>(),
-    /** Subgroup body offset inside the subgroup block. */
-    subgroupBodies: new Map<string, number>(),
-    /** Project offset inside its parent (a group or subgroup body, or the ungrouped zone). */
-    projects: new Map<string, Span>(),
+    /** Offset and height of each element inside its parent element. */
+    spans: new Map<string, Span>(),
+    /** Parent element of each element; null: the list content. */
+    parents: new Map<string, string | null>(),
     /** Handle (heading) height per item key. */
     headers: new Map<string, number>(),
-    ungrouped: { y: 0, height: 0 } as Span,
-    /** Pinned section, in content coordinates, and its rows container offset inside it. */
-    pinnedSection: 0,
-    pinnedList: 0,
-    /** Pinned row offset inside the rows container. */
-    pinned: new Map<string, Span>(),
-    /** Workspace row offset inside its project block. */
-    rows: new Map<string, Span>(),
     viewport: 0,
     content: 0,
     scrollY: 0,
@@ -174,25 +192,40 @@ export function useDragController({
       }
     };
 
-    const groupBodyTop = (groupId: string): number =>
-      (layout.groups.get(groupId)?.y ?? 0) + (layout.bodies.get(groupId) ?? 0);
+    /** An element's top in content coordinates. */
+    const topOf = (id: string): number => {
+      let top = 0;
+      let current: string | null | undefined = id;
+      const seen = new Set<string>();
+      while (current && !seen.has(current)) {
+        seen.add(current);
+        top += layout.spans.get(current)?.y ?? 0;
+        current = layout.parents.get(current);
+      }
+      return top;
+    };
 
-    /** A subgroup's top in content coordinates. */
-    const subgroupTop = (id: string, parentId: string): number =>
-      groupBodyTop(parentId) + (layout.subgroups.get(id)?.y ?? 0);
+    /** An element's bounds in content coordinates; null until it has reported layout. */
+    const boundsOf = (id: string): Span | null => {
+      const span = layout.spans.get(id);
+      return span ? { y: topOf(id), height: span.height } : null;
+    };
+
+    const register = (id: string, parent: string | null) => {
+      layout.parents.set(id, parent);
+      return (event: LayoutChangeEvent) => {
+        layout.parents.set(id, parent);
+        track(id, event, (y, height) => layout.spans.set(id, { y, height }));
+      };
+    };
 
     /** Top of the body holding a group's or subgroup's direct projects, in content coordinates. */
-    const containerTop = (groupId: string): number => {
-      const parentId = live.current.parentOf(groupId);
-      if (!parentId) return groupBodyTop(groupId);
-      return subgroupTop(groupId, parentId) + (layout.subgroupBodies.get(groupId) ?? 0);
-    };
-
-    const projectTop = (key: string, groupId: string | null): number => {
-      const own = layout.projects.get(key)?.y ?? 0;
-      if (!groupId) return layout.ungrouped.y + own;
-      return containerTop(groupId) + own;
-    };
+    const containerElement = (groupId: string | null): string =>
+      groupId === null
+        ? element.ungrouped
+        : live.current.parentOf(groupId)
+          ? element.subgroupBody(groupId)
+          : element.groupBody(groupId);
 
     /**
      * Ungrouped drop zone. When no ungrouped project is rendered, the bottom of the last group is
@@ -200,65 +233,42 @@ export function useDragController({
      * reachable instead of leaving a gap where no drop is detected at all.
      */
     const ungroupedBounds = (): Span | null => {
-      if (layout.ungrouped.height > 0) return layout.ungrouped;
+      const ungrouped = layout.spans.get(element.ungrouped);
+      if (ungrouped && ungrouped.height > 0) return ungrouped;
       const ids = live.current.groupIds;
-      const last = ids.length > 0 ? layout.groups.get(ids[ids.length - 1]) : null;
+      const last = ids.length > 0 ? boundsOf(element.group(ids[ids.length - 1])) : null;
       return last ? { y: last.y + last.height, height: 64 } : null;
     };
 
-    const itemTop = (item: DragItem): number => {
-      if (item.kind === "group") return layout.groups.get(item.id)?.y ?? 0;
-      if (item.kind === "subgroup") return subgroupTop(item.id, item.parentId);
-      if (item.kind === "pinned") return layout.pinnedSection + layout.pinnedList + (layout.pinned.get(item.key)?.y ?? 0);
-      if (item.kind === "workspace")
-        return projectTop(item.projectKey, item.groupId) + (layout.rows.get(item.key)?.y ?? 0);
-      return projectTop(item.key, item.groupId);
+    /** Index among `keys` (element ids, `self` excluded) whose midpoints lie above the pointer. */
+    const indexAt = (ids: readonly string[], self: string, pointer: number): number =>
+      ids.filter((id) => {
+        if (id === self) return false;
+        const bounds = boundsOf(id);
+        return bounds ? bounds.y + bounds.height / 2 < pointer : false;
+      }).length;
+
+    const position = (ids: readonly string[], self: string, pointer: number): DropTarget | null => {
+      const index = indexAt(ids, self, pointer);
+      return index === ids.indexOf(self) ? null : { kind: "position", index };
     };
 
     const computeTarget = (item: DragItem, pointer: number): DropTarget | null => {
-      if (item.kind === "workspace") {
-        const keys = live.current.workspaceKeys(item.projectKey);
-        const top = projectTop(item.projectKey, item.groupId);
-        const index = keys.filter((key) => {
-          if (key === item.key) return false;
-          const span = layout.rows.get(key);
-          return span ? top + span.y + span.height / 2 < pointer : false;
-        }).length;
-        return index === keys.indexOf(item.key) ? null : { kind: "position", index };
-      }
-      if (item.kind === "pinned") {
-        const keys = live.current.pinnedKeys;
-        const index = keys.filter((key) => {
-          if (key === item.key) return false;
-          const span = layout.pinned.get(key);
-          return span ? layout.pinnedSection + layout.pinnedList + span.y + span.height / 2 < pointer : false;
-        }).length;
-        return index === keys.indexOf(item.key) ? null : { kind: "position", index };
+      if (item.kind === "row") {
+        if (!item.reorder) return null;
+        return position(live.current.rowIds(item.scope).map(element.row), element.row(item.rowId), pointer);
       }
       if (item.kind === "subgroup") {
         // Only among the parent's subgroups: moving to another group stays in the menu.
-        const keys = live.current.subgroupIds(item.parentId);
-        const index = keys.filter((id) => {
-          if (id === item.id) return false;
-          const span = layout.subgroups.get(id);
-          return span ? subgroupTop(id, item.parentId) + span.height / 2 < pointer : false;
-        }).length;
-        return index === keys.indexOf(item.id) ? null : { kind: "position", index };
+        return position(live.current.subgroupIds(item.parentId).map(element.subgroup), element.subgroup(item.id), pointer);
       }
       const ids = live.current.groupIds;
-      if (item.kind === "group") {
-        const others = ids.filter((id) => id !== item.id);
-        const index = others.filter((id) => {
-          const span = layout.groups.get(id);
-          return span ? span.y + span.height / 2 < pointer : false;
-        }).length;
-        return index === ids.indexOf(item.id) ? null : { kind: "position", index };
-      }
+      if (item.kind === "group") return position(ids.map(element.group), element.group(item.id), pointer);
       // Nearest zone wins. Keying only on "pointer inside a group span" leaves dead gaps between
       // groups, above the first group, and in the ungrouped area, where a drop silently does nothing.
       const zones: { id: string | null; span: Span }[] = [];
       for (const id of ids) {
-        const span = layout.groups.get(id);
+        const span = boundsOf(element.group(id));
         if (span) zones.push({ id, span });
       }
       const ungrouped = ungroupedBounds();
@@ -278,22 +288,14 @@ export function useDragController({
       let destination: string | null = nearest.id;
       if (destination !== null) {
         // Over one of the group's subgroups (heading or body): that subgroup is the destination.
-        const parentId = destination;
-        for (const id of live.current.subgroupIds(parentId)) {
-          const span = layout.subgroups.get(id);
-          const top = subgroupTop(id, parentId);
-          if (span && pointer >= top && pointer < top + span.height) destination = id;
+        for (const id of live.current.subgroupIds(destination)) {
+          const span = boundsOf(element.subgroup(id));
+          if (span && pointer >= span.y && pointer < span.y + span.height) destination = id;
         }
       }
       if (destination === item.groupId) {
         // Within its own group (or ungrouped): reorder among the sibling projects.
-        const keys = live.current.projectKeys(item.groupId);
-        const index = keys.filter((key) => {
-          if (key === item.key) return false;
-          const span = layout.projects.get(key);
-          return span ? projectTop(key, item.groupId) + span.height / 2 < pointer : false;
-        }).length;
-        return index === keys.indexOf(item.key) ? null : { kind: "position", index };
+        return position(live.current.projectKeys(item.groupId).map(element.project), element.project(item.key), pointer);
       }
       return { kind: "group", groupId: destination };
     };
@@ -342,16 +344,15 @@ export function useDragController({
         grab = Math.min(Math.max(pageY - rect.top, 0), header);
       }
       // Web: a stuck group or project heading sits below its layout slot (the top of its block), so the
-      // grab point is measured from where it shows, not from `itemTop`. The drag turns sticking off, so
+      // grab point is measured from where it shows, not from the block top. The drag turns sticking off, so
       // the lifted block starts shifted by the same amount to stay under the pointer.
       let stuck = 0;
-      const blockKey = item.kind === "group" ? `group:${item.id}` : item.kind === "project" ? `project:${item.key}` : null;
-      const block = blockKey ? nodes.get(blockKey)?.node.getBoundingClientRect() : undefined;
+      const block = item.kind === "group" || item.kind === "project" ? nodes.get(key)?.node.getBoundingClientRect() : undefined;
       if (rect && block) stuck = Math.max(0, rect.top - block.top);
       session.current = {
         item,
         startScroll: layout.scrollY,
-        startPointer: itemTop(item) + stuck + grab,
+        startPointer: topOf(itemElement(item)) + stuck + grab,
         stuck,
         dy: 0,
         target: null,
@@ -374,6 +375,25 @@ export function useDragController({
       setDragging(null);
       setTarget(null);
       if (commit && s.target) live.current.onDrop(s.item, s.target);
+    };
+
+    /** Elements holding the dragged one: each must stack above its siblings while the drag runs. */
+    const raisedElements = new Set<string>();
+    if (dragging) {
+      let current = layout.parents.get(itemElement(dragging));
+      while (current && !raisedElements.has(current)) {
+        raisedElements.add(current);
+        current = layout.parents.get(current);
+      }
+    }
+
+    /** Top of the insertion line before sibling `index` (the dragged one excluded), in content coordinates. */
+    const insertionY = (ids: readonly string[], self: string, index: number): number | null => {
+      const others = ids.filter((id) => id !== self);
+      const before = others[index] === undefined ? null : boundsOf(others[index]);
+      if (before) return before.y;
+      const last = others.length > 0 ? boundsOf(others[others.length - 1]) : null;
+      return last ? last.y + last.height : null;
     };
 
     return {
@@ -407,102 +427,33 @@ export function useDragController({
       isDragging(item: DragItem): boolean {
         return dragging !== null && itemKey(dragging) === itemKey(item);
       },
-      /**
-       * A group or subgroup holding the dragged project, workspace, or subgroup (directly, or for a top-level
-       * group through a subgroup) must stack above its siblings too.
-       */
-      containsDragged(groupId: string | null): boolean {
-        if (dragging?.kind === "subgroup") return dragging.parentId === groupId;
-        if (dragging?.kind !== "project" && dragging?.kind !== "workspace") return false;
-        if (dragging.groupId === groupId) return true;
-        return groupId !== null && dragging.groupId !== null && live.current.parentOf(dragging.groupId) === groupId;
+      /** The element holds the dragged item (directly or further down): it stacks above its siblings. */
+      raised(id: string): boolean {
+        return raisedElements.has(id);
       },
-      /** A project whose workspace is being dragged must stack above its siblings too. */
-      containsDraggedWorkspace(projectKey: string): boolean {
-        return dragging?.kind === "workspace" && dragging.projectKey === projectKey;
-      },
-      /** Top of the insertion line for a group drop, in content coordinates. */
-      insertionY(index: number, draggedId: string): number | null {
-        const others = live.current.groupIds.filter((id) => id !== draggedId);
-        const before = others[index];
-        if (before) return (layout.groups.get(before)?.y ?? 0) + 6;
-        const last = layout.groups.get(others[others.length - 1] ?? "");
-        return last ? last.y + last.height : null;
-      },
-      /** Top of the insertion line for a subgroup drop among its parent's subgroups, in content coordinates. */
-      subgroupInsertionY(index: number, item: Extract<DragItem, { kind: "subgroup" }>): number | null {
-        const others = live.current.subgroupIds(item.parentId).filter((id) => id !== item.id);
-        const before = others[index];
-        if (before !== undefined && layout.subgroups.has(before)) return subgroupTop(before, item.parentId);
-        const last = others[others.length - 1];
-        const span = last === undefined ? undefined : layout.subgroups.get(last);
-        return span && last !== undefined ? subgroupTop(last, item.parentId) + span.height : null;
-      },
-      /** Top of the insertion line for a pinned workspace drop, in content coordinates. */
-      pinnedInsertionY(index: number, draggedKey: string): number | null {
-        const others = live.current.pinnedKeys.filter((key) => key !== draggedKey);
-        const before = layout.pinned.get(others[index] ?? "");
-        if (before) return layout.pinnedSection + layout.pinnedList + before.y;
-        const last = layout.pinned.get(others[others.length - 1] ?? "");
-        return last ? layout.pinnedSection + layout.pinnedList + last.y + last.height : null;
-      },
-      /** Top of the insertion line for a project drop within its group (or ungrouped), in content coordinates. */
-      projectInsertionY(index: number, item: Extract<DragItem, { kind: "project" }>): number | null {
-        const others = live.current.projectKeys(item.groupId).filter((key) => key !== item.key);
-        const before = others[index];
-        if (before !== undefined && layout.projects.has(before)) return projectTop(before, item.groupId);
-        const last = others[others.length - 1];
-        const span = last === undefined ? undefined : layout.projects.get(last);
-        return span && last !== undefined ? projectTop(last, item.groupId) + span.height : null;
-      },
-      /** Top of the insertion line for a workspace drop within its project, in content coordinates. */
-      workspaceInsertionY(index: number, item: Extract<DragItem, { kind: "workspace" }>): number | null {
-        const top = projectTop(item.projectKey, item.groupId);
-        const others = live.current.workspaceKeys(item.projectKey).filter((key) => key !== item.key);
-        const before = layout.rows.get(others[index] ?? "");
-        if (before) return top + before.y;
-        const last = layout.rows.get(others[others.length - 1] ?? "");
-        return last ? top + last.y + last.height : null;
+      /** Registers an element's layout; `parent` is the element it sits in directly (null: the list content). */
+      onLayout: register,
+      /** Top of the insertion line for a reorder drop, in content coordinates. */
+      insertionY(item: DragItem, index: number): number | null {
+        if (item.kind === "row") return insertionY(live.current.rowIds(item.scope).map(element.row), element.row(item.rowId), index);
+        if (item.kind === "subgroup")
+          return insertionY(live.current.subgroupIds(item.parentId).map(element.subgroup), element.subgroup(item.id), index);
+        if (item.kind === "project")
+          return insertionY(live.current.projectKeys(item.groupId).map(element.project), element.project(item.key), index);
+        const y = insertionY(live.current.groupIds.map(element.group), element.group(item.id), index);
+        // Group headings have space above them: the line sits a little inside it.
+        const others = live.current.groupIds.filter((id) => id !== item.id);
+        return y !== null && index < others.length ? y + 6 : y;
       },
       /** Bounds to highlight for a project drop, in content coordinates. */
       dropBounds(groupId: string | null): Span | null {
         if (groupId === null) return ungroupedBounds();
-        const parentId = live.current.parentOf(groupId);
-        if (!parentId) return layout.groups.get(groupId) ?? null;
-        const span = layout.subgroups.get(groupId);
-        return span ? { y: subgroupTop(groupId, parentId), height: span.height } : null;
+        return boundsOf(live.current.parentOf(groupId) ? element.subgroup(groupId) : element.group(groupId));
       },
-      onGroupLayout: (id: string) => (event: LayoutChangeEvent) =>
-        track(`group:${id}`, event, (y, height) => layout.groups.set(id, { y, height })),
-      onGroupBodyLayout: (id: string) => (event: LayoutChangeEvent) =>
-        track(`body:${id}`, event, (y) => layout.bodies.set(id, y)),
-      onSubgroupLayout: (id: string) => (event: LayoutChangeEvent) =>
-        track(`subgroup:${id}`, event, (y, height) => layout.subgroups.set(id, { y, height })),
-      onSubgroupBodyLayout: (id: string) => (event: LayoutChangeEvent) =>
-        track(`subgroupBody:${id}`, event, (y) => layout.subgroupBodies.set(id, y)),
-      onProjectLayout: (key: string) => (event: LayoutChangeEvent) =>
-        track(`project:${key}`, event, (y, height) => layout.projects.set(key, { y, height })),
+      /** The element holding a group's direct projects (null: ungrouped). */
+      projectParent: containerElement,
       onHeaderLayout: (item: DragItem) => (event: LayoutChangeEvent) =>
         track(`header:${itemKey(item)}`, event, (_y, height) => layout.headers.set(itemKey(item), height)),
-      onPinnedSectionLayout(event: LayoutChangeEvent) {
-        track("pinnedSection", event, (y) => {
-          layout.pinnedSection = y;
-        });
-      },
-      onPinnedListLayout(event: LayoutChangeEvent) {
-        track("pinnedList", event, (y) => {
-          layout.pinnedList = y;
-        });
-      },
-      onPinnedLayout: (key: string) => (event: LayoutChangeEvent) =>
-        track(`pinned:${key}`, event, (y, height) => layout.pinned.set(key, { y, height })),
-      onWorkspaceLayout: (key: string) => (event: LayoutChangeEvent) =>
-        track(`row:${key}`, event, (y, height) => layout.rows.set(key, { y, height })),
-      onUngroupedLayout(event: LayoutChangeEvent) {
-        track("ungrouped", event, (y, height) => {
-          layout.ungrouped = { y, height };
-        });
-      },
       onViewportLayout(event: LayoutChangeEvent) {
         layout.viewport = event.nativeEvent.layout.height;
       },
@@ -616,16 +567,7 @@ export function DropIndicator({ drag, theme }: { drag: DragController; theme: Pl
   const { dragging, target } = drag;
   if (!dragging || !target) return null;
   if (target.kind === "position") {
-    const y =
-      dragging.kind === "group"
-        ? drag.insertionY(target.index, dragging.id)
-        : dragging.kind === "subgroup"
-          ? drag.subgroupInsertionY(target.index, dragging)
-          : dragging.kind === "workspace"
-            ? drag.workspaceInsertionY(target.index, dragging)
-            : dragging.kind === "project"
-              ? drag.projectInsertionY(target.index, dragging)
-              : drag.pinnedInsertionY(target.index, dragging.key);
+    const y = drag.insertionY(dragging, target.index);
     if (y === null) return null;
     return (
       <View
@@ -642,7 +584,6 @@ export function DropIndicator({ drag, theme }: { drag: DragController; theme: Pl
       />
     );
   }
-  if (target.kind !== "group") return null;
   const bounds = drag.dropBounds(target.groupId);
   if (!bounds) return null;
   return (
