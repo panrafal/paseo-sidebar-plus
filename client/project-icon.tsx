@@ -3,6 +3,7 @@ import type { ProjectRef } from "@getpaseo/plugin/client";
 import { createContext, useContext } from "react";
 import { Text, View } from "react-native";
 import type { Appearance } from "../shared/appearance";
+import { ForkProjectIcon } from "./fork-sdk";
 import { GroupIconView, groupColorValue } from "./group-editor";
 import { NeedsInputAlert, StatusRing, indicatorColor } from "./status-indicator";
 
@@ -73,8 +74,12 @@ export function ProjectInitialIcon({ name, size }: { name: string; size: number 
   );
 }
 
-/** The project's icon where it has no Sidebar++ icon. */
+/**
+ * The project's icon where it has no Sidebar++ icon: Paseo's own project icon (the repo's image, or its
+ * initial square) when the app provides it and the project's ref is known, else the view's initial square.
+ */
 export function DefaultProjectIcon({ project, size }: { project: ProjectIconSource; size: number }) {
+  if (ForkProjectIcon && project.ref) return <ForkProjectIcon project={project.ref} size={size} />;
   return <ProjectInitialIcon name={project.name} size={size} />;
 }
 

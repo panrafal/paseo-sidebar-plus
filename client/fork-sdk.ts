@@ -1,5 +1,6 @@
 import * as sdkClient from "@getpaseo/plugin/client";
 import * as sdkUi from "@getpaseo/plugin/client/ui";
+import type { ProjectRef } from "@getpaseo/plugin/client";
 import type { ComponentType } from "react";
 
 /**
@@ -41,6 +42,7 @@ interface ForkClient {
 }
 
 interface ForkUi {
+  readonly ProjectIcon?: ComponentType<{ project: ProjectRef; size?: number }>;
   readonly HostIcon?: ComponentType<{ hostId: string; size?: number; color?: string }>;
 }
 
@@ -61,6 +63,12 @@ const sdkUseWorkspaceLabels = typeof client.useWorkspaceLabels === "function" ? 
 export const useWorkspaceLabelColors: () => readonly PluginWorkspaceLabel[] | null = sdkUseWorkspaceLabels
   ? () => sdkUseWorkspaceLabels() ?? null
   : () => null;
+
+/**
+ * Paseo's project icon, exactly as its sidebar draws it (the repo's image, else its colored initial square);
+ * null on a stock app.
+ */
+export const ForkProjectIcon: ForkUi["ProjectIcon"] | null = isComponent(ui.ProjectIcon) ? (ui.ProjectIcon ?? null) : null;
 
 /** Paseo's host glyph (the host's own icon and color unless `color` is given); null on a stock app. */
 export const ForkHostIcon: ForkUi["HostIcon"] | null = isComponent(ui.HostIcon) ? (ui.HostIcon ?? null) : null;
