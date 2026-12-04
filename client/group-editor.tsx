@@ -13,7 +13,6 @@ import { HoverFill, useHoverReveal } from "./hover-reveal";
 import { IncludeFields, includeErrors } from "./include-editor";
 import { LIST_INSET } from "../shared/display-settings";
 import { ROW_PROJECT_ICON_SIZE } from "./status-indicator";
-import { UrgentDot } from "./urgent-status";
 import { useT } from "./i18n";
 import type { MenuAnchor } from "./popover-menu";
 import { useContextMenu } from "./web";
@@ -732,9 +731,9 @@ export function GroupHeader({
       >
         {group.name}
       </Text>
-      {collapsed ? <UrgentDot indicator={status} theme={theme} /> : null}
       <HeadingTrailing
         count={count}
+        status={collapsed ? status : null}
         actions={[{ id: "menu", icon: "EllipsisVertical", label: t("a11y.groupActions", { name: group.name }), onPress: onMenu }]}
         touch={touch}
         reveal={reveal}

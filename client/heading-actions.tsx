@@ -2,9 +2,11 @@ import type { PluginTheme } from "@getpaseo/plugin";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { useRef } from "react";
 import { Pressable, View } from "react-native";
-import { CountChip, CountColumn } from "./count-chip";
+import type { WorkspaceIndicator } from "@getpaseo/plugin";
+import { CountChip, CountColumn, LEAD_SPACE } from "./count-chip";
 import { type HoverReveal, useClearOnUnmount } from "./hover-reveal";
 import { type MenuAnchor, measureAnchor } from "./popover-menu";
+import { UrgentDot } from "./urgent-status";
 
 /**
  * Size of a heading's trailing icon buttons (+ and ⋮). Matches the view header buttons, so with the
@@ -71,6 +73,9 @@ function HeadingButton({
  * focus, in place of the count, which then hides. The buttons keep their slot while hidden (transparent, still
  * focusable), so hovering never moves the title, and the count sits centered in the last button's column, the
  * same column on every heading. Touch layouts have no hover: count and buttons always show side by side.
+ *
+ * `status` (a collapsed heading's most urgent workspace status) shows as a dot right before the count, and
+ * hides with it on hover.
  */
 export function HeadingTrailing({
   count,
@@ -78,10 +83,13 @@ export function HeadingTrailing({
   touch,
   reveal,
   countColumn = true,
+  status = null,
   theme,
 }: {
   /** null: the heading shows no count. */
   count: number | null;
+  /** Status dot shown before the count; null shows none. */
+  status?: WorkspaceIndicator | null;
   actions: readonly HeadingAction[];
   touch: boolean;
   reveal: HoverReveal;
@@ -89,13 +97,16 @@ export function HeadingTrailing({
   countColumn?: boolean;
   theme: PluginTheme;
 }) {
+  const lead = status && count !== null ? <UrgentDot indicator={status} theme={theme} /> : undefined;
+  // The dot takes no layout space of its own: keep its room free before the trailing part.
+  const leadRoom = lead ? LEAD_SPACE : 0;
   if (touch)
     return (
-      <View style={{ flexDirection: "row", alignItems: "center", gap: BUTTON_GAP }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: BUTTON_GAP, marginLeft: leadRoom }}>
         {count === null ? null : countColumn ? (
-          <CountColumn count={count} theme={theme} />
+          <CountColumn count={count} lead={lead} theme={theme} />
         ) : (
-          <CountChip count={count} theme={theme} />
+          <CountChip count={count} lead={lead} theme={theme} />
         )}
         {actions.map((action) => (
           <HeadingButton key={action.id} action={action} visible theme={theme} />
@@ -103,7 +114,7 @@ export function HeadingTrailing({
       </View>
     );
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: BUTTON_GAP }}>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: BUTTON_GAP, marginLeft: leadRoom }}>
       {actions.map((action) => (
         <HeadingButton key={action.id} action={action} visible={reveal.revealed} reveal={reveal} theme={theme} />
       ))}
@@ -120,7 +131,7 @@ export function HeadingTrailing({
             justifyContent: "center",
           }}
         >
-          <CountChip count={count} theme={theme} />
+          <CountChip count={count} lead={lead} theme={theme} />
         </View>
       ) : null}
     </View>

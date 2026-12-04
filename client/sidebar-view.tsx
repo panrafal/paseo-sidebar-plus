@@ -26,7 +26,7 @@ import {
 import type { AutoGroupBy } from "../shared/groups";
 import type { CollapseKind, CollapseTargets } from "../shared/collapse";
 import { type CollapseControls, useCollapse, useViewCollapse } from "./collapse";
-import { CountColumn } from "./count-chip";
+import { CountColumn, LEAD_SPACE } from "./count-chip";
 import { useDoublePress } from "./double-press";
 import { HEADING_BUTTON, HeadingTrailing } from "./heading-actions";
 import { HoverFill, useHoverReveal } from "./hover-reveal";
@@ -255,9 +255,9 @@ function ProjectHeader({
           </Text>
         </View>
       ) : null}
-      {collapsed ? <UrgentDot indicator={status} theme={theme} /> : null}
       <HeadingTrailing
         count={count}
+        status={collapsed ? status : null}
         actions={[
           ...(onNewWorkspace
             ? [{ id: "new", icon: "Plus", label: t("a11y.newWorkspaceIn", { name: title }), onPress: onNewWorkspace }]
@@ -601,8 +601,14 @@ function SectionHeader({
           </Text>
         </>
       )}
-      {collapsed ? <UrgentDot indicator={status} theme={theme} /> : null}
-      <CountColumn count={count} theme={theme} />
+      {/* The status dot sits right before the count (its room kept free, as in `HeadingTrailing`). */}
+      <View style={{ marginLeft: collapsed && status ? LEAD_SPACE : 0 }}>
+        <CountColumn
+          count={count}
+          lead={collapsed && status ? <UrgentDot indicator={status} theme={theme} /> : undefined}
+          theme={theme}
+        />
+      </View>
     </Pressable>
   );
 }
