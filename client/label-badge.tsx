@@ -1,0 +1,91 @@
+import type { PluginTheme } from "@getpaseo/plugin";
+import { createContext, useContext } from "react";
+import { Text, View } from "react-native";
+import { useT } from "./i18n";
+
+/** A label's colors for the current theme: its name in `foreground` on a `tint` ground. */
+export interface LabelColor {
+  readonly foreground: string;
+  readonly tint: string;
+}
+
+/**
+ * Looks up a label's colors. `hostId` null: a list that spans hosts (filters, sections, the include editor),
+ * where one name can carry different colors on different hosts; the resolver picks one. Null when the color is
+ * unknown, so the badge stays neutral.
+ */
+export type LabelColorResolver = (hostId: string | null, name: string) => LabelColor | null;
+
+const NO_COLORS: LabelColorResolver = () => null;
+
+/** The view's label color resolver; label badges read it. Without a provider every badge is neutral. */
+export const LabelColorContext = createContext<LabelColorResolver>(NO_COLORS);
+
+/** How far the badge's ground extends past its name on each side, as in Paseo's label chip. */
+export const LABEL_BADGE_INSET = 6;
+/** Opacity of the neutral badge's ground: the foreground color, faint. */
+const NEUTRAL_GROUND_OPACITY = 0.08;
+
+/**
+ * A label as Paseo's sidebar draws it: its name in its own color on a translucent ground of the same hue,
+ * fully rounded, as tall as the text line (no vertical padding), no icon. Without color data the badge is
+ * neutral: muted text on a faint foreground ground. Shrinks with an ellipsis on a crowded line.
+ */
+export function LabelBadge({
+  name,
+  hostId,
+  theme,
+  fontSize,
+  lineHeight,
+  minWidth = 0,
+  accessible = true,
+}: {
+  name: string;
+  /** The host the label belongs to; null in lists that span hosts. */
+  hostId: string | null;
+  theme: PluginTheme;
+  fontSize: number;
+  lineHeight: number;
+  /** Smallest width on a crowded line. */
+  minWidth?: number;
+  /** Off where the badge sits inside an element that already names the label (a menu row, a choice). */
+  accessible?: boolean;
+}) {
+  const t = useT();
+  const color = useContext(LabelColorContext)(hostId, name);
+  return (
+    <View
+      accessible={accessible}
+      accessibilityLabel={accessible ? t("a11y.label", { name }) : undefined}
+      style={{
+        flexShrink: 1,
+        minWidth,
+        paddingHorizontal: LABEL_BADGE_INSET,
+        borderRadius: 999,
+        overflow: "hidden",
+        backgroundColor: color ? color.tint : "transparent",
+      }}
+    >
+      {color ? null : (
+        <View
+          pointerEvents="none"
+          style={{
+            position: "absolute",
+            top: 0,
+            right: 0,
+            bottom: 0,
+            left: 0,
+            backgroundColor: theme.colors.foreground,
+            opacity: NEUTRAL_GROUND_OPACITY,
+          }}
+        />
+      )}
+      <Text
+        numberOfLines={1}
+        style={{ color: color ? color.foreground : theme.colors.foregroundMuted, fontSize, lineHeight, flexShrink: 1 }}
+      >
+        {name}
+      </Text>
+    </View>
+  );
+}

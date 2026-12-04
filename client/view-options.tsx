@@ -35,6 +35,7 @@ import {
   filterSummary,
 } from "./form-controls";
 import { hostColorValue } from "./group-editor";
+import { LabelBadge } from "./label-badge";
 import { type MessageKey, type Translate, useT } from "./i18n";
 import { useEscapeKey } from "./web";
 
@@ -702,7 +703,9 @@ export function ViewOptionsHeader({
                           <FilterChoice
                             key={label.key}
                             label={label.name}
-                            icon="Tag"
+                            content={
+                              <LabelBadge name={label.name} hostId={null} theme={theme} fontSize={13} lineHeight={18} accessible={false} />
+                            }
                             selected={filters.labels.includes(label.key)}
                             onPress={() => void toggleFilter("labels", label.key)}
                             disabled={disabled}

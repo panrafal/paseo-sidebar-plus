@@ -1,6 +1,6 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import { Icon } from "@getpaseo/plugin/client/ui";
-import { useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { Animated, Easing, Platform, Pressable, Text, View } from "react-native";
 import { type MessageKey, useT } from "./i18n";
 
@@ -285,10 +285,11 @@ export function FilterDisclosure({
   );
 }
 
-/** One filter choice: optional leading icon, name, optional muted detail, and a check when selected. */
+/** One filter choice: optional leading icon, name (or `content`), optional muted detail, and a check when selected. */
 export function FilterChoice({
   label,
   icon,
+  content,
   detail,
   selected,
   onPress,
@@ -297,6 +298,8 @@ export function FilterChoice({
 }: {
   label: string;
   icon?: string;
+  /** Replaces the name text (a label badge); `label` still names the choice for assistive tech. */
+  content?: ReactNode;
   detail?: string;
   selected: boolean;
   onPress(): void;
@@ -319,9 +322,13 @@ export function FilterChoice({
       })}
     >
       {icon ? <Icon name={icon} color={theme.colors.foregroundMuted} size={13} /> : null}
-      <Text numberOfLines={1} style={{ flexShrink: 1, color: theme.colors.foreground, fontSize: 13 }}>
-        {label}
-      </Text>
+      {content !== undefined ? (
+        <View style={{ flexShrink: 1, minWidth: 0, flexDirection: "row", alignItems: "center" }}>{content}</View>
+      ) : (
+        <Text numberOfLines={1} style={{ flexShrink: 1, color: theme.colors.foreground, fontSize: 13 }}>
+          {label}
+        </Text>
+      )}
       <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, color: theme.colors.foregroundMuted, fontSize: 12 }}>
         {detail ?? ""}
       </Text>

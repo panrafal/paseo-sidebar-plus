@@ -5,6 +5,7 @@ import { Icon, copyText, useToast } from "@getpaseo/plugin/client/ui";
 import { useEffect, useMemo, useState } from "react";
 import { Text, View } from "react-native";
 import { Button } from "./group-editor";
+import { LabelBadge } from "./label-badge";
 import { MoveWorkspaceChoices } from "./move-project";
 import { useT } from "./i18n";
 import {
@@ -300,6 +301,9 @@ export function WorkspaceActionsMenu({
               <MenuItem
                 key={label}
                 label={label}
+                content={
+                  <LabelBadge name={label} hostId={target.hostId} theme={theme} fontSize={13} lineHeight={18} accessible={false} />
+                }
                 icon={assigned ? "SquareCheck" : "Square"}
                 iconColor={assigned ? theme.colors.foreground : theme.colors.foregroundMuted}
                 role="checkbox"

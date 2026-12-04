@@ -275,6 +275,7 @@ export function MenuItem({
   label,
   icon,
   leading,
+  content,
   onPress,
   theme,
   disabled = false,
@@ -290,6 +291,8 @@ export function MenuItem({
   icon: string | null;
   /** Replaces the leading icon (a group's icon or color dot). */
   leading?: ReactNode;
+  /** Replaces the label text (a label badge); `label` still names the row for assistive tech. */
+  content?: ReactNode;
   onPress(): void;
   theme: PluginTheme;
   disabled?: boolean;
@@ -328,9 +331,13 @@ export function MenuItem({
       })}
     >
       {leadingContent ? <View style={{ width: 18, alignItems: "center" }}>{leadingContent}</View> : null}
-      <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, color: labelColor ?? color, fontSize: 13, lineHeight: 18 }}>
-        {label}
-      </Text>
+      {content !== undefined ? (
+        <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center" }}>{content}</View>
+      ) : (
+        <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, color: labelColor ?? color, fontSize: 13, lineHeight: 18 }}>
+          {label}
+        </Text>
+      )}
       {trailing}
       {role === "radio" && checked ? <Icon name="Check" color={theme.colors.foreground} size={14} /> : null}
     </Pressable>

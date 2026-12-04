@@ -56,6 +56,7 @@ import {
 import { type MessageKey, useT } from "./i18n";
 import { useGroups } from "./groups";
 import { HostAppearanceContext, useHostAppearanceResolver } from "./host-field";
+import { LabelBadge } from "./label-badge";
 import { GroupMenu } from "./group-menu";
 import type { ProjectTarget } from "./move-project";
 import { ActionMenu, type MenuAnchor, MenuItem } from "./popover-menu";
@@ -494,10 +495,12 @@ function PinnedHeader({
 /**
  * A status or label section heading, or a virtual group's (a sub-group of a group's included workspaces):
  * chevron, status dot or icon, title, the most urgent status while collapsed (virtual groups), and count.
+ * A label section shows its label as a badge, as on the rows, in place of the icon and title.
  */
 function SectionHeader({
   title,
   indicator,
+  label = null,
   icon = "Tag",
   status = null,
   collapsed,
@@ -512,6 +515,8 @@ function SectionHeader({
   title: string;
   /** Status sections lead with their status dot; label sections and virtual groups with `icon`. */
   indicator: WorkspaceIndicator | null;
+  /** A label section's label name: drawn as its badge instead of the icon and plain title. */
+  label?: string | null;
   icon?: string;
   /** Shown while collapsed: the most urgent workspace status inside. */
   status?: WorkspaceIndicator | null;
@@ -551,19 +556,27 @@ function SectionHeader({
       {/* Over the line and 4px around it, not the extra space above. */}
       <HoverFill visible={reveal.revealed} top={4} theme={theme} />
       <Icon name={collapsed ? "ChevronRight" : "ChevronDown"} color={theme.colors.foregroundMuted} size={fontSize} />
-      {indicator ? (
-        <View style={{ width: fontSize, alignItems: "center" }}>
-          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: indicatorColor(theme, indicator) }} />
+      {label !== null ? (
+        <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center" }}>
+          <LabelBadge name={label} hostId={null} theme={theme} fontSize={fontSize} lineHeight={lineHeight} accessible={false} />
         </View>
       ) : (
-        <Icon name={icon} color={theme.colors.foregroundMuted} size={fontSize} />
+        <>
+          {indicator ? (
+            <View style={{ width: fontSize, alignItems: "center" }}>
+              <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: indicatorColor(theme, indicator) }} />
+            </View>
+          ) : (
+            <Icon name={icon} color={theme.colors.foregroundMuted} size={fontSize} />
+          )}
+          <Text
+            numberOfLines={1}
+            style={{ flex: 1, minWidth: 0, color: theme.colors.foregroundMuted, fontSize, lineHeight, fontWeight: "600" }}
+          >
+            {title}
+          </Text>
+        </>
       )}
-      <Text
-        numberOfLines={1}
-        style={{ flex: 1, minWidth: 0, color: theme.colors.foregroundMuted, fontSize, lineHeight, fontWeight: "600" }}
-      >
-        {title}
-      </Text>
       {collapsed ? <UrgentDot indicator={status} theme={theme} /> : null}
       <CountColumn count={count} theme={theme} />
     </Pressable>
@@ -1467,6 +1480,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
                       <SectionHeader
                         title={title}
                         indicator={section.indicator}
+                        label={section.label}
                         collapsed={collapsed}
                         count={rows.keys.length}
                         onToggle={() => void toggle("sections", section.key)}

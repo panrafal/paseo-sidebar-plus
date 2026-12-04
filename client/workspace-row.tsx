@@ -383,7 +383,7 @@ export const WorkspaceRow = memo(function WorkspaceRow({
   );
   const pullRequest = usePullRequestFieldValues(reference, theme, fieldFont, settings.checksDisplay);
   const services = useServiceFieldValues(reference, theme, fieldFont);
-  const labels = useLabelFieldValues(snapshot?.labels ?? null, theme, fieldFont);
+  const labels = useLabelFieldValues(snapshot?.labels ?? null, reference.hostId, theme, fieldFont);
   const host = useHostFieldValue(reference.hostId, fieldFont);
   const now = useMinuteNow();
   const additions = workspace?.additions ?? 0;

@@ -9,6 +9,7 @@ import type { AutoGroupBy, GroupInclude } from "../shared/groups";
 import type { IncludeChoices } from "../shared/list-model";
 import { FilterChoice, type Option, Segmented, SwitchRow, filterSummary } from "./form-controls";
 import { useT } from "./i18n";
+import { LabelBadge } from "./label-badge";
 
 type PickerKind = "hosts" | "projects" | "labels";
 
@@ -267,7 +268,14 @@ export function IncludeFields({
                 <FilterChoice
                   key={choice.key}
                   label={choice.label}
-                  icon={choice.key === UNLABELLED_KEY && openPicker.kind === "labels" ? "CircleDashed" : openPicker.icon}
+                  icon={
+                    openPicker.kind !== "labels" ? openPicker.icon : choice.key === UNLABELLED_KEY ? "CircleDashed" : undefined
+                  }
+                  content={
+                    openPicker.kind === "labels" && choice.key !== UNLABELLED_KEY ? (
+                      <LabelBadge name={choice.label} hostId={null} theme={theme} fontSize={13} lineHeight={18} accessible={false} />
+                    ) : undefined
+                  }
                   selected={openPicker.selected.includes(choice.key)}
                   onPress={() => onChange({ ...value, [openPicker.kind]: toggleEntry(openPicker.selected, choice.key) })}
                   disabled={false}

@@ -26,6 +26,11 @@ export interface FieldSpec {
    * field at its natural width. Must not be wider than `content`.
    */
   readonly compact?: ReactNode;
+  /**
+   * Chrome before the content's first letter (a label badge's ground). First on its line, the field hangs left
+   * by this much, so its text lands on the line's rail as Paseo's label chips do.
+   */
+  readonly leadingInset?: number;
 }
 
 /** A plain string renders as muted line text that shrinks with an ellipsis. */
@@ -212,11 +217,12 @@ export function FieldLine({
           <Fragment key={field}>
             {index > 0 ? separator : null}
             <View
-              style={
+              style={[
                 spec.shrink === "ellipsis" && !showCompact
                   ? { flexDirection: "row", alignItems: "center", flexShrink: 1, minWidth: minWidthOf(field, spec) }
-                  : fixed
-              }
+                  : fixed,
+                index === 0 && spec.leadingInset && !showCompact ? { marginLeft: -spec.leadingInset } : null,
+              ]}
             >
               {showCompact ? spec.compact : spec.content}
             </View>
