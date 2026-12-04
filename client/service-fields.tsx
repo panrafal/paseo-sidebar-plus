@@ -1,10 +1,10 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import type { WorkspaceRef } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Text, View } from "react-native";
 import { useT } from "./i18n";
-import { FIELD_MIN_EMS, type RowFieldValues } from "./field-line";
+import { FIELD_MIN_EMS, NaturalWidthProbe, type RowFieldValues, shrinkFloor } from "./field-line";
 import type { FieldFont } from "./pull-request-fields";
 
 const CHIP_GAP = 8;
@@ -37,22 +37,31 @@ function chipsKey(chips: readonly ServiceChipData[]): string {
 
 /**
  * Not pressable: a press falls through to the row and opens the workspace.
- * On a crowded line each chip shrinks on its own, its name cut with an ellipsis, down to `chipMinWidth`.
+ * On a crowded line each chip shrinks on its own, its name cut with an ellipsis, down to `chipMinWidth` (or its
+ * natural width when shorter: a short name is not padded out).
  */
 function ServiceChip({ chip, theme, font }: { chip: ServiceChipData; theme: PluginTheme; font: FieldFont }) {
   const t = useT();
   const color = chip.unhealthy ? theme.colors.statusDanger : theme.colors.statusSuccess;
   const label = chip.port !== null ? `${chip.name}:${chip.port}` : chip.name;
+  const [natural, setNatural] = useState<number | null>(null);
+  const text = { color, fontSize: font.fontSize, lineHeight: font.lineHeight };
   return (
     <View
       accessible
       accessibilityLabel={t(chip.unhealthy ? "a11y.serviceUnhealthy" : "a11y.service", { label })}
-      style={{ flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 1, minWidth: chipMinWidth(font) }}
+      style={{ flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 1, minWidth: shrinkFloor(chipMinWidth(font), natural) }}
     >
       <Icon name="Globe" color={color} size={font.fontSize} />
-      <Text numberOfLines={1} style={{ color, fontSize: font.fontSize, lineHeight: font.lineHeight, flexShrink: 1 }}>
+      <Text numberOfLines={1} style={{ ...text, flexShrink: 1 }}>
         {label}
       </Text>
+      <NaturalWidthProbe onWidth={(width) => setNatural((current) => (current !== null && Math.abs(current - width) < 0.5 ? current : width))}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+          <Icon name="Globe" color={color} size={font.fontSize} />
+          <Text style={text}>{label}</Text>
+        </View>
+      </NaturalWidthProbe>
     </View>
   );
 }

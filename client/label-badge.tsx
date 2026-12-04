@@ -1,6 +1,7 @@
 import type { PluginTheme } from "@getpaseo/plugin";
-import { createContext, useContext, useMemo } from "react";
+import { createContext, useContext, useMemo, useState } from "react";
 import { Text, View } from "react-native";
+import { NaturalWidthProbe, shrinkFloor } from "./field-line";
 import { useWorkspaceLabelColors } from "./fork-sdk";
 import { useT } from "./i18n";
 import { labelKey } from "../shared/filters";
@@ -55,7 +56,8 @@ const NEUTRAL_GROUND_OPACITY = 0.08;
 /**
  * A label as Paseo's sidebar draws it: its name in its own color on a translucent ground of the same hue,
  * fully rounded, as tall as the text line (no vertical padding), no icon. Without color data the badge is
- * neutral: muted text on a faint foreground ground. Shrinks with an ellipsis on a crowded line.
+ * neutral: muted text on a faint foreground ground. Shrinks with an ellipsis on a crowded line, down to
+ * `minWidth`, but is never wider than its name plus the ground's insets (a short label is not padded out).
  */
 export function LabelBadge({
   name,
@@ -79,13 +81,15 @@ export function LabelBadge({
 }) {
   const t = useT();
   const color = useContext(LabelColorContext)(hostId, name);
+  const [natural, setNatural] = useState<number | null>(null);
+  const textStyle = { color: color ? color.foreground : theme.colors.foregroundMuted, fontSize, lineHeight };
   return (
     <View
       accessible={accessible}
       accessibilityLabel={accessible ? t("a11y.label", { name }) : undefined}
       style={{
         flexShrink: 1,
-        minWidth,
+        minWidth: minWidth > 0 ? shrinkFloor(minWidth, natural === null ? null : natural + LABEL_BADGE_INSET * 2) : 0,
         paddingHorizontal: LABEL_BADGE_INSET,
         borderRadius: 999,
         overflow: "hidden",
@@ -106,12 +110,14 @@ export function LabelBadge({
           }}
         />
       )}
-      <Text
-        numberOfLines={1}
-        style={{ color: color ? color.foreground : theme.colors.foregroundMuted, fontSize, lineHeight, flexShrink: 1 }}
-      >
+      <Text numberOfLines={1} style={{ ...textStyle, flexShrink: 1 }}>
         {name}
       </Text>
+      {minWidth > 0 ? (
+        <NaturalWidthProbe onWidth={(width) => setNatural((current) => (current !== null && Math.abs(current - width) < 0.5 ? current : width))}>
+          <Text style={textStyle}>{name}</Text>
+        </NaturalWidthProbe>
+      ) : null}
     </View>
   );
 }

@@ -40,6 +40,37 @@ export type FieldValue = string | FieldSpec;
 /** Rendered content per field. A missing or null entry means the field has nothing to show. */
 export type RowFieldValues = Partial<Record<RowField, FieldValue | null>>;
 
+/**
+ * An invisible copy of `children` laid out at natural width (in a container wider than any line), reporting that
+ * width. For chips that shrink with an ellipsis down to a floor: the floor must never exceed the natural width,
+ * or a short chip ("Now") is padded out to it. Inert and hidden from assistive tech; place it inside the chip.
+ */
+export function NaturalWidthProbe({ onWidth, children }: { onWidth(width: number): void; children: ReactNode }) {
+  return (
+    <View
+      pointerEvents="none"
+      aria-hidden
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={{ position: "absolute", left: 0, top: 0, width: 10000, opacity: 0, flexDirection: "row" }}
+    >
+      <RowRevealContext.Provider value={null}>
+        <View onLayout={(event) => onWidth(event.nativeEvent.layout.width)} style={{ flexDirection: "row", alignItems: "center" }}>
+          {children}
+        </View>
+      </RowRevealContext.Provider>
+    </View>
+  );
+}
+
+/**
+ * A chip's floor on a crowded line: `floor`, but never above its natural width (`natural`, from a
+ * `NaturalWidthProbe`, null until measured), rounded up so a chip at its natural width keeps its last character.
+ */
+export function shrinkFloor(floor: number, natural: number | null): number {
+  return natural === null ? floor : Math.min(floor, Math.ceil(natural + 0.5));
+}
+
 /** Smallest width of an ellipsis field, in secondary font sizes: about an icon and two characters. */
 export const FIELD_MIN_EMS = 3;
 
@@ -174,17 +205,19 @@ export function FieldLine({
         }
       : value;
   const specs = present.map(({ field, value }) => ({ field, spec: specOf(value) }));
-  const measure = specs.some(({ spec }) => spec.compact !== undefined);
+  // Measured too when a field shrinks to a floor: the floor is capped at its natural width (see `minWidthOf`).
+  const measure = specs.some(({ spec }) => spec.compact !== undefined || (spec.shrink === "ellipsis" && (spec.minWidth ?? 0) > 0));
   // Unmeasured counts as fitting: the full variants show until every width is known.
   const readableMin = metrics.secondaryFontSize * READABLE_MIN_EMS;
   const plan = measure ? compactFields(specs, widths, naturalWidth, lineWidth, readableMin) : null;
   /**
    * The width an ellipsis field never shrinks below: once measured and not tight, its readable minimum (or its
-   * natural width when shorter), so a short host name is not cut while a long branch has room to give.
+   * natural width when shorter), so a short host name is not cut while a long branch has room to give. Never
+   * above its natural width once measured: a floor wider than the field would pad it with empty space.
    */
   const minWidthOf = (field: RowField, spec: FieldSpec): number => {
-    const floor = spec.minWidth ?? 0;
     const natural = widths[`full:${field}`];
+    const floor = shrinkFloor(spec.minWidth ?? 0, natural ?? null);
     if (!plan || plan.tight || natural === undefined) return floor;
     // Rounded up: measured widths are fractional and kept within half a pixel, so a field at exactly its
     // measured width could be a fraction short and cut its last character.
