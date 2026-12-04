@@ -4,7 +4,7 @@ import { usePaseo, useWorkspace } from "@getpaseo/plugin/client";
 import { Icon, TextInput, useToast } from "@getpaseo/plugin/client/ui";
 import { memo, useCallback, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, Text, type TextStyle, View } from "react-native";
-import { type DensityMetrics, type DisplaySettings, LIST_INSET, ROW_FIELDS, type RowField, densityMetrics, fieldsOnLine } from "../shared/display-settings";
+import { type DensityMetrics, type DisplaySettings, LIST_INSET, type RowField, densityMetrics, fieldsOnLine } from "../shared/display-settings";
 import { BUCKET_PREFIX_SEPARATOR } from "../shared/auto-include";
 import { CountChip } from "./count-chip";
 import { useDoublePress } from "./double-press";
@@ -225,10 +225,13 @@ function ProjectSlot({
   );
 }
 
-/** Line 2 of a row outside its project (Pinned, placed in a group): the project joins it when the project field is hidden. */
-function outsideProjectLine2(settings: DisplaySettings): RowField[] {
-  if (settings.fields.project !== "hidden") return fieldsOnLine(settings, "line2");
-  return ROW_FIELDS.filter((field) => field === "project" || settings.fields[field] === "line2");
+/**
+ * The fields a row shows on a line. The project field shows only where its setting places it, and only on rows
+ * outside their project's heading: under the heading it would repeat the heading.
+ */
+function rowFieldsOnLine(settings: DisplaySettings, line: "line2" | "line3", outside: boolean): RowField[] {
+  const fields = fieldsOnLine(settings, line);
+  return outside ? fields : fields.filter((field) => field !== "project");
 }
 
 /**
@@ -376,7 +379,7 @@ export const WorkspaceRow = memo(function WorkspaceRow({
   settings: DisplaySettings;
   /** Extra field content (for example from richer data feeds); overrides snapshot fields. */
   fieldValues?: RowFieldValues;
-  /** Outside its project (Pinned, or placed in a group): no project heading above, so the row names its project. */
+  /** Outside its project (Pinned, or placed in a group): no project heading above, so the project field may show (see `rowFieldsOnLine`). */
   outsideProject?: boolean;
   /** Left padding; defaults to the indentation setting, or the row padding outside a project. */
   indent?: number;
@@ -635,14 +638,14 @@ export const WorkspaceRow = memo(function WorkspaceRow({
       {/* Pressable fields (the PR badge) report their hover to the row, so hovering them keeps it highlighted. */}
       <RowRevealContext.Provider value={touch ? null : reveal}>
         <FieldLine
-          fields={outsideProject ? outsideProjectLine2(settings) : fieldsOnLine(settings, "line2")}
+          fields={rowFieldsOnLine(settings, "line2", outsideProject || project !== null)}
           values={values}
           paddingLeft={STATUS_SLOT_SIZE + DOT_GAP}
           theme={theme}
           metrics={metrics}
         />
         <FieldLine
-          fields={fieldsOnLine(settings, "line3")}
+          fields={rowFieldsOnLine(settings, "line3", outsideProject || project !== null)}
           values={values}
           paddingLeft={STATUS_SLOT_SIZE + DOT_GAP}
           theme={theme}
