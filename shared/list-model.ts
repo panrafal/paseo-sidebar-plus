@@ -1135,8 +1135,25 @@ export function buildListModel(input: ListModelInput): ListModel {
       if (!members) stackMembers.set(identity.stack.id, (members = new Map()));
       if (!members.has(identity.number)) members.set(identity.number, record);
     }
-    /** A stack bucket's heading (`#<base PR> <title>`, see `stackBucketTitle`); other buckets keep their name. */
+    /** Per PR (`PullRequestIdentity.pullRequest`, lowercased), its first listed workspace, for PR headings. */
+    const pullRequestMembers = new Map<string, WorkspaceRecord>();
+    for (const record of listed) {
+      const pullRequest = input.pullRequests.get(record.key)?.pullRequest?.toLowerCase();
+      if (pullRequest && !pullRequestMembers.has(pullRequest)) pullRequestMembers.set(pullRequest, record);
+    }
+    /**
+     * A stack bucket's heading (`#<base PR> <title>`, see `stackBucketTitle`); a PR bucket's by the same rule
+     * (`#<number> <PR title, else its first listed workspace's title>`); other buckets keep their name.
+     */
     const bucketName = (bucket: Bucket, identity: PullRequestIdentity | undefined): string => {
+      if (bucket.key.startsWith("pr:") && identity?.pullRequest && identity.number !== null) {
+        const record = pullRequestMembers.get(identity.pullRequest.toLowerCase());
+        const title = stackBucketTitle([identity.number], () => ({
+          pullRequestTitle: identity.title,
+          workspaceTitle: record ? labelOf(record) : "",
+        }));
+        return title ?? bucket.name;
+      }
       if (!bucket.key.startsWith("stack:") || !identity?.stack) return bucket.name;
       const members = stackMembers.get(identity.stack.id);
       const title = stackBucketTitle(identity.stack.members, (number) => {

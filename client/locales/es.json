@@ -353,7 +353,7 @@
     "branchPattern": "La rama coincide con",
     "patternHint": "Expresiones regulares, sin distinguir mayúsculas. Déjalas vacías para aceptar cualquier valor.",
     "invalidPattern": "No es una expresión regular válida: {{message}}",
-    "groupByPullRequestHint": "Solo se incluyen los espacios con pull request; sus espacios hijos los siguen. Los subgrupos de dos o más espacios tienen un encabezado; un espacio solo muestra el nombre del subgrupo antes de su título.",
+    "groupByPullRequestHint": "Solo se incluyen los espacios con pull request; sus espacios hijos los siguen. Una pull request de una pila se une al subgrupo de su pila; las demás tienen el suyo propio. Los subgrupos de dos o más espacios tienen un encabezado; un espacio solo muestra el número de su pull request antes de su título.",
     "groupByStackHint": "Solo se incluyen los espacios cuyo pull request está en una pila; sus espacios hijos los siguen. Los subgrupos de dos o más espacios tienen un encabezado; un espacio solo muestra el nombre del subgrupo antes de su título.",
     "groupByNameHint": "Se nombra con el primer grupo de captura del patrón del título; si no, con el de la rama; si no, con el título exacto. Si un patrón tiene un grupo de captura, solo se incluyen los espacios de los que capturó algo; sus espacios hijos los siguen."
   },

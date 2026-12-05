@@ -180,12 +180,19 @@ function firstCapture(pattern: RegExp | null, text: string | null): string | nul
   return captured !== undefined && captured.trim() !== "" ? captured.trim() : null;
 }
 
+/** A PR stack's bucket: keyed by the stack id, named with its PR numbers until the list titles it. */
+const stackBucket = (stack: NonNullable<PullRequestIdentity["stack"]>): Bucket => ({
+  key: `stack:${stack.id}`,
+  name: stackBucketName(stack.members),
+});
+
 /**
  * The bucket a workspace falls into under a group's `groupBy`; null when it has none, and then (any mode but
- * "none") the group does not include it on its own (see `qualifiesForGroupBy`). Pull request: its PR; PR stack: its
- * PR's stack. "Name": capture group 1 of the title pattern when it has one and it took part, else of the branch
- * pattern; when neither pattern has a capture group, the exact display title (every workspace has one). When a
- * pattern has a capture group but none captured, there is no bucket.
+ * "none") the group does not include it on its own (see `qualifiesForGroupBy`). Pull request: its PR's stack when
+ * the PR is in one, else its PR (so stacks and PRs mix in one list); PR stack: its PR's stack only. "Name": capture
+ * group 1 of the title pattern when it has one and it took part, else of the branch pattern; when neither pattern
+ * has a capture group, the exact display title (every workspace has one). When a pattern has a capture group but
+ * none captured, there is no bucket.
  */
 export function bucketOf(
   subject: IncludeSubject,
@@ -195,11 +202,12 @@ export function bucketOf(
 ): Bucket | null {
   switch (groupBy) {
     case "pullRequest":
-      return identity?.pullRequest && identity.number !== null
-        ? { key: `pr:${identity.pullRequest.toLowerCase()}`, name: `#${identity.number}` }
-        : null;
+      if (!identity?.pullRequest || identity.number === null) return null;
+      return identity.stack
+        ? stackBucket(identity.stack)
+        : { key: `pr:${identity.pullRequest.toLowerCase()}`, name: `#${identity.number}` };
     case "pullRequestStack":
-      return identity?.stack ? { key: `stack:${identity.stack.id}`, name: stackBucketName(identity.stack.members) } : null;
+      return identity?.stack ? stackBucket(identity.stack) : null;
     case "name": {
       const captured = firstCapture(rule.title, displayTitleOf(subject)) ?? firstCapture(rule.branch, subject.branch);
       if (captured === null && (hasCaptureGroup(rule.title) || hasCaptureGroup(rule.branch))) return null;
@@ -227,9 +235,10 @@ export function qualifiesForGroupBy(
 
 /**
  * The prefix a lone workspace of a bucket shows before its title; null when the title already starts with it. A
- * stack's lone visible member shows its own PR number (`#1952`), as under PR grouping, not the stack's name.
+ * lone workspace of a PR or stack bucket shows its own PR number (`#1952`), not the bucket's heading.
  */
 export function bucketPrefix(bucket: Bucket, subject: IncludeSubject, identity?: PullRequestIdentity): string | null {
-  const name = bucket.key.startsWith("stack:") && identity?.number != null ? `#${identity.number}` : bucket.name;
+  const pullRequestBucket = bucket.key.startsWith("stack:") || bucket.key.startsWith("pr:");
+  const name = pullRequestBucket && identity?.number != null ? `#${identity.number}` : bucket.name;
   return displayTitleOf(subject).toLowerCase().startsWith(name.toLowerCase()) ? null : name;
 }

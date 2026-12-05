@@ -694,6 +694,10 @@ const VIRTUAL_GROUP_ICONS: Record<AutoGroupBy, string> = {
   name: "Hash",
 };
 
+/** A virtual group's icon: a PR stack's (also under "Pull request", which groups stacks too), else its mode's. */
+const virtualGroupIcon = (groupBy: AutoGroupBy, bucketKey: string): string =>
+  bucketKey.startsWith("stack:") ? VIRTUAL_GROUP_ICONS.pullRequestStack : VIRTUAL_GROUP_ICONS[groupBy];
+
 /**
  * The boundary between a group's arranged content and the workspaces it includes automatically: a thin line in
  * the tree lines' grey, from the content's leading inset, with some space above and below.
@@ -1396,7 +1400,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
         <SectionHeader
           title={group.name}
           indicator={null}
-          icon={VIRTUAL_GROUP_ICONS[node.group.include.groupBy]}
+          icon={virtualGroupIcon(node.group.include.groupBy, group.key)}
           status={group.collapsed ? group.urgent : null}
           collapsed={group.collapsed}
           count={group.rows.keys.length}
