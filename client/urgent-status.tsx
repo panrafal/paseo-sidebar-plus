@@ -1,16 +1,20 @@
 import type { PluginTheme, WorkspaceIndicator } from "@getpaseo/plugin";
-import { View } from "react-native";
 import { useT } from "./i18n";
 import { indicatorColor } from "./status-indicator";
 
-/** Status dot shown on a collapsed heading. */
-export function UrgentDot({ indicator, theme }: { indicator: WorkspaceIndicator | null; theme: PluginTheme }) {
+/**
+ * A collapsed heading's count chip, tinted with its most urgent status (attention green, needs input yellow,
+ * running blue, failed red) and naming it for screen readers; no status leaves the neutral chip.
+ */
+export function useStatusChip(
+  status: WorkspaceIndicator | null | undefined,
+  count: number,
+  theme: PluginTheme,
+): { color?: string; accessibilityLabel?: string } {
   const t = useT();
-  if (!indicator) return null;
-  return (
-    <View
-      accessibilityLabel={t("a11y.status", { status: t(`status.${indicator}`) })}
-      style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: indicatorColor(theme, indicator) }}
-    />
-  );
+  if (!status || status === "done") return {};
+  return {
+    color: indicatorColor(theme, status),
+    accessibilityLabel: `${count}, ${t("a11y.status", { status: t(`status.${status}`) })}`,
+  };
 }

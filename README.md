@@ -10,7 +10,7 @@ https://github.com/user-attachments/assets/3d32fc54-c547-4ff6-aab1-5a94cf61741d
 
 - **Remember the branch, but forgot the workspace?** Search by branch, project, label, or host.
 - **Too many projects?** Put them in groups and subgroups with colors and icons.
-- **Collapsed a project?** Its status dot still tells you when a workspace needs input.
+- **Collapsed a project?** Its count turns the status color when a workspace needs input.
 - **PRs merged?** Select those workspaces and archive them together.
 
 ![Sidebar+ grouped by project, with Pinned, status, pull requests, checks, and services](assets/01-hero.png)
@@ -45,11 +45,11 @@ You can switch back to the default sidebar in that same setting.
 - **Drag and drop** groups, subgroups, projects, and Pinned. Long-press on touch.
 - **Manual order** for workspaces, saved per project.
 - **Pinned** section with its own color and icon.
-- **Collapse** groups and projects. They show a count, plus a status dot when work needs attention or is running.
+- **Collapse** groups and projects. They show a count, colored by status when work needs attention or is running.
 
 ![Group editor with colors, icons, and an emoji](assets/03-group-editor.png)
 
-![Collapsed groups and projects with counts and status dots](assets/02-collapsed.png)
+![Collapsed groups and projects with counts colored by status](assets/02-collapsed.png)
 
 ## See at a glance
 

@@ -26,7 +26,7 @@ import {
 import type { AutoGroupBy } from "../shared/groups";
 import type { CollapseKind, CollapseTargets } from "../shared/collapse";
 import { type CollapseControls, useCollapse, useViewCollapse } from "./collapse";
-import { CountColumn, LEAD_SPACE } from "./count-chip";
+import { CountColumn } from "./count-chip";
 import { useDoublePress } from "./double-press";
 import { HEADING_BUTTON, HeadingTrailing } from "./heading-actions";
 import { HoverFill, useHoverReveal } from "./hover-reveal";
@@ -81,7 +81,7 @@ import { BulkArchiveModal } from "./bulk-archive";
 import { moveKey } from "../shared/pinned-order";
 import { usePinnedOrder } from "./pinned-order";
 import { useWorkspaceOrder } from "./workspace-order";
-import { UrgentDot } from "./urgent-status";
+import { useStatusChip } from "./urgent-status";
 import { STATUS_SLOT_GAP, STATUS_TITLES, doneDotTone, indicatorColor } from "./status-indicator";
 import { ViewOptionsHeader } from "./view-options";
 import { WorkspaceActionsMenu, type WorkspaceMenuRequest } from "./workspace-actions";
@@ -215,7 +215,7 @@ function ProjectHeader({
       fontSize={fontSize}
     />
   );
-  /** Everything after the chevron: mark, title, host tag, status dot, count, and the row's own buttons. */
+  /** Everything after the chevron: mark, title, host tag, count (tinted by status while collapsed), and the row's own buttons. */
   const heading = (
     <>
       <HeadingMark appearance={appearance} fallbackIcon={defaultIcon} iconFold={iconFold} theme={theme} fontSize={fontSize} />
@@ -517,7 +517,7 @@ function PinnedHeader({
 
 /**
  * A status or label section heading, or a virtual group's (a sub-group of a group's included workspaces):
- * chevron, status dot or icon, title, the most urgent status while collapsed (virtual groups), and count.
+ * chevron, status dot or icon, title, and count (tinted with the most urgent status inside while collapsed).
  * A label section shows its label as a badge, as on the rows, in place of the icon and title. With "Show
  * icons instead of arrows" an icon takes the chevron's slot as on other headings (see `HeadingFold`); a status
  * dot and a label badge are not icons and stay where they are, as a group's color dot does.
@@ -545,7 +545,7 @@ function SectionHeader({
   /** A label section's label name: drawn as its badge instead of the icon and plain title. */
   label?: string | null;
   icon?: string;
-  /** Shown while collapsed: the most urgent workspace status inside. */
+  /** Tints the count while collapsed: the most urgent workspace status inside. */
   status?: WorkspaceIndicator | null;
   collapsed: boolean;
   count: number;
@@ -568,6 +568,7 @@ function SectionHeader({
   const iconAppearance: Appearance | null =
     label === null && !indicator ? { color: null, icon: { kind: "lucide", name: icon } } : null;
   const foldsIcon = iconFold && iconAppearance !== null;
+  const statusChip = useStatusChip(collapsed ? status : null, count, theme);
   return (
     <Pressable
       accessibilityRole="button"
@@ -620,14 +621,7 @@ function SectionHeader({
           </Text>
         </>
       )}
-      {/* The status dot sits right before the count (its room kept free, as in `HeadingTrailing`). */}
-      <View style={{ marginLeft: collapsed && status ? LEAD_SPACE : 0 }}>
-        <CountColumn
-          count={count}
-          lead={collapsed && status ? <UrgentDot indicator={status} theme={theme} /> : undefined}
-          theme={theme}
-        />
-      </View>
+      <CountColumn count={count} {...statusChip} theme={theme} />
     </Pressable>
   );
 }

@@ -11,7 +11,7 @@ Sidebar+ is a sidebar view where you create groups for your projects, or group w
 
 - **Groups and subgroups:** put projects in groups, one subgroup level deep, each with a color and an icon or emoji.
 - **Drag to arrange:** reorder groups, subgroups, projects, and Pinned workspaces, or drag a project into another group. On touch, long-press first.
-- **Collapse:** collapsed groups and projects show a count, plus a status dot when work needs attention or is running. Collapse all in the header folds or opens every section at once.
+- **Collapse:** collapsed groups and projects show a count, colored by status when work needs attention or is running. Collapse all in the header folds or opens every section at once.
 - **Open top workspace:** optional. A click on a project name opens its top workspace, and the chevron folds the project.
 - **Group by:** project, status, or label.
 - **Order:** by name, last activity, or creation date, or Manual to drag workspaces into a saved order. In Manual, New workspaces picks where undragged ones sit.
