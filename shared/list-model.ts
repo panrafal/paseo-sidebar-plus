@@ -36,6 +36,7 @@ import {
   resolveProjectGroup,
   resolveWorkspaceOrder,
 } from "./project-identity";
+import { resolveProjectPins } from "./project-pins";
 import { searchScore } from "./search";
 import { type WorkspaceActivity, capSectionItems } from "./section-cap";
 
@@ -44,7 +45,8 @@ import { type WorkspaceActivity, capSectionItems } from "./section-cap";
  * feeds it; the view only renders the tree it returns and wires interactions.
  *
  * Conventions:
- * - A **container** holds workspace rows: the Pinned section, a project, a group's (or subgroup's) own rows, or a
+ * - A **container** holds workspace rows: the Pinned section, a project (its pinned block and its other rows are
+ *   two containers), a group's (or subgroup's) own rows, or a
  *   status/label section, or the workspaces a group includes automatically. Its id (`ContainerId`) is `pinned`,
  *   `project:<project node key>`, `group:<group id>`, `group:<group id>:auto`, `group:<group id>:vg:<bucket key>` (a
  *   virtual group: a sub-group of the included workspaces) or `section:<section key>`. A project node key is
@@ -83,6 +85,8 @@ export interface WorkspaceRecord {
 export type ContainerId = string;
 export const PINNED_CONTAINER: ContainerId = "pinned";
 export const projectContainerId = (projectKey: string): ContainerId => `project:${projectKey}`;
+/** The workspaces pinned to a project (see `shared/project-pins.ts`): the block at the top of the project. */
+export const projectPinsContainerId = (projectKey: string): ContainerId => `project:${projectKey}:pins`;
 export const sectionContainerId = (sectionKey: string): ContainerId => `section:${sectionKey}`;
 /** A group's own rows (workspaces placed in it directly). Also their workspace-order key. */
 export const groupContainerId = (groupId: string): ContainerId => `group:${groupId}`;
@@ -157,6 +161,11 @@ export interface RowContainer {
    * its subgroups and projects, children among their siblings. Null for other containers.
    */
   readonly arrangedIn: string | null;
+  /**
+   * A project's pinned block: the project node key, whose pinned list orders its top-level rows (children follow
+   * the project's order among their siblings). Null for other containers.
+   */
+  readonly pinsOf: string | null;
 }
 
 /** A host project behind a project node. */
@@ -183,9 +192,26 @@ export interface ProjectNode {
   /** The group or subgroup the project sits in directly; null when ungrouped. */
   readonly groupId: string | null;
   readonly collapsed: boolean;
+  /**
+   * Workspaces pinned to the project (see `shared/project-pins.ts`), on top, in their pinned order; children of a
+   * pinned parent with them. Never capped. Container `project:<key>:pins`.
+   */
+  readonly pins: RowContainer;
+  /** The project's other workspaces, below the pinned block (and its divider), in the selected order, capped. */
   readonly rows: RowContainer;
   /** Most urgent status among its workspaces (null when none is more than done). */
   readonly urgent: WorkspaceIndicator | null;
+}
+
+/** Every workspace a project lists (filters applied, before the cap): its pinned block, then its other rows. */
+export const projectKeysOf = (project: ProjectNode): readonly string[] => [...project.pins.keys, ...project.rows.keys];
+
+/** A workspace's project pin: the project node it pins to (the current grouping's key), and whether it is pinned. */
+export interface ProjectPin {
+  /** Project node key: the key its pinned list is stored under in this grouping. */
+  readonly project: string;
+  readonly fallbackKeys: readonly string[];
+  readonly pinned: boolean;
 }
 
 /**
@@ -351,6 +377,14 @@ export interface ListModel {
    * under `arrangementKey(grouping, groupId)`.
    */
   arrangementOf(groupId: string | null): readonly string[];
+  /**
+   * A project node's pinned list as it applies (see `shared/project-pins.ts`), before filters: its own or its
+   * fallbacks', archived workspaces and other projects' workspaces left out, offline hosts' kept. Store a new
+   * list under the node key. In status and label grouping project keys are `ProjectRef.key`s.
+   */
+  projectPinsOf(projectKey: string): readonly string[];
+  /** A listed workspace's project pin, in every grouping (status and label grouping: its host project); null when not listed. */
+  projectPinOf(workspaceKey: string): ProjectPin | null;
   /** Every section the list shows now, for the header's collapse-all button. */
   readonly shownTargets: CollapseTargets;
   /** Every section on screen is folded: the header button then expands instead. */
@@ -627,6 +661,7 @@ export function buildListModel(input: ListModelInput): ListModel {
     capped: boolean,
     prefixes?: ReadonlyMap<string, string>,
     arrangedIn: string | null = null,
+    pinsOf: string | null = null,
   ): RowContainer => {
     const inContainer = new Set(keys);
     const directParent = (key: string): string | null => {
@@ -722,6 +757,7 @@ export function buildListModel(input: ListModelInput): ListModel {
       keys,
       reorderable,
       arrangedIn,
+      pinsOf,
     };
     containers.set(id, rows);
     return rows;
@@ -763,6 +799,78 @@ export function buildListModel(input: ListModelInput): ListModel {
    * it after its matching ones, and it shows folded unless one of them matches. A match whose parent does not match
    * is a top-level result.
    */
+  /**
+   * Project nodes, in every grouping (project pins are stored per node; status and label grouping use host
+   * projects): each workspace's node, the host projects behind each node in host order, and each host project's
+   * display name.
+   */
+  const byName = grouping === "projectName";
+  const hostRank = new Map(input.hostOrder.map((hostId, index) => [hostId, index]));
+  const rankOfHost = (hostId: string) => hostRank.get(hostId) ?? Number.MAX_SAFE_INTEGER;
+  const nodeKeyOf = (record: WorkspaceRecord) => (byName ? projectNameKey(record.projectName) : record.projectKey);
+  const members = new Map<string, ProjectMember[]>();
+  const projectNames = new Map<string, string>();
+  for (const record of listed) {
+    if (projectNames.has(record.projectKey)) continue;
+    projectNames.set(record.projectKey, record.projectName);
+    const key = nodeKeyOf(record);
+    const list = members.get(key);
+    const member = { key: record.projectKey, hostId: record.hostId };
+    if (list) list.push(member);
+    else members.set(key, [member]);
+  }
+  for (const list of members.values()) list.sort((a, b) => rankOfHost(a.hostId) - rankOfHost(b.hostId));
+  const membersOf = (key: string) => members.get(key) ?? [];
+  const fallbacksOf = (key: string): readonly string[] =>
+    byName
+      ? membersOf(key).map((member) => member.key)
+      : projectNames.has(key)
+        ? [projectNameKey(projectNames.get(key) ?? "")]
+        : [];
+  const recordKeys = new Set(input.records.map((record) => record.key));
+  const recordHosts = new Set(input.records.map((record) => record.hostId));
+  /** An archived workspace: its host's workspaces are loaded, and it is not among them. */
+  const gone = (key: string) => {
+    if (recordKeys.has(key)) return false;
+    const hostId = hostOfWorkspaceKey(key);
+    return hostId !== null && recordHosts.has(hostId);
+  };
+  const homeNodes = new Map(listed.map((record) => [record.key, nodeKeyOf(record)]));
+  const pinLists = new Map<string, readonly string[]>();
+  /** See `ListModel.projectPinsOf`. */
+  const projectPinsOf = (nodeKey: string): readonly string[] => {
+    const known = pinLists.get(nodeKey);
+    if (known) return known;
+    const hosts = new Set(membersOf(nodeKey).map((member) => member.hostId));
+    const list = [
+      ...new Set(
+        resolveProjectPins(doc.projectPins, nodeKey, fallbacksOf(nodeKey)).filter((key) => {
+          const home = homeNodes.get(key);
+          if (home !== undefined) return home === nodeKey;
+          // Not listed: a background workspace or one on an offline host of the project; archived ones go.
+          if (gone(key)) return false;
+          const hostId = hostOfWorkspaceKey(key);
+          return hostId !== null && hosts.has(hostId);
+        }),
+      ),
+    ];
+    pinLists.set(nodeKey, list);
+    return list;
+  };
+  const pinRanks = new Map<string, ReadonlyMap<string, number>>();
+  /** Each pinned workspace's index in its project's pinned list. */
+  const pinRankOf = (nodeKey: string): ReadonlyMap<string, number> => {
+    const known = pinRanks.get(nodeKey);
+    if (known) return known;
+    const rank = new Map(projectPinsOf(nodeKey).map((key, index) => [key, index]));
+    pinRanks.set(nodeKey, rank);
+    return rank;
+  };
+  const isProjectPinned = (key: string): boolean => {
+    const home = homeNodes.get(key);
+    return home !== undefined && pinRankOf(home).has(key);
+  };
+
   let searchResults: RowContainer | null = null;
   if (searching) {
     const time = (record: WorkspaceRecord) => record.lastPromptAt ?? record.createdAt;
@@ -789,32 +897,8 @@ export function buildListModel(input: ListModelInput): ListModel {
       .map((record) => record.key);
     if (keys.length > 0) searchResults = container(SEARCH_CONTAINER, keys, null, false, false);
   } else if (isProjectGrouping(grouping)) {
-    const byName = grouping === "projectName";
     const manual = input.manualOrder;
     const comparator = SORTERS[input.sort];
-    const hostRank = new Map(input.hostOrder.map((hostId, index) => [hostId, index]));
-    const rankOfHost = (hostId: string) => hostRank.get(hostId) ?? Number.MAX_SAFE_INTEGER;
-    const nodeKeyOf = (record: WorkspaceRecord) => (byName ? projectNameKey(record.projectName) : record.projectKey);
-    // Host projects behind each node, in host order, and each host project's display name.
-    const members = new Map<string, ProjectMember[]>();
-    const projectNames = new Map<string, string>();
-    for (const record of listed) {
-      if (projectNames.has(record.projectKey)) continue;
-      projectNames.set(record.projectKey, record.projectName);
-      const key = nodeKeyOf(record);
-      const list = members.get(key);
-      const member = { key: record.projectKey, hostId: record.hostId };
-      if (list) list.push(member);
-      else members.set(key, [member]);
-    }
-    for (const list of members.values()) list.sort((a, b) => rankOfHost(a.hostId) - rankOfHost(b.hostId));
-    const membersOf = (key: string) => members.get(key) ?? [];
-    const fallbacksOf = (key: string): readonly string[] =>
-      byName
-        ? membersOf(key).map((member) => member.key)
-        : projectNames.has(key)
-          ? [projectNameKey(projectNames.get(key) ?? "")]
-          : [];
     const ordered = (key: string, keys: readonly string[]) => {
       const stored = manual ? resolveWorkspaceOrder(input.workspaceOrders, key, fallbacksOf(key)) : undefined;
       return stored ? applyStoredOrder(keys, stored, (entry) => entry) : keys;
@@ -856,8 +940,52 @@ export function buildListModel(input: ListModelInput): ListModel {
       const inheritedGroup = parent ? groupOf(parent) : null;
       if (inheritedGroup) inherited.set(record.key, inheritedGroup);
     }
-    /** Pinned and group-placed workspaces leave their project. */
-    const inProject = (key: string, pinned: ReadonlySet<string>) => !pinned.has(key) && !placedIn.has(key);
+    /**
+     * Pinned and group-placed workspaces leave their project; a pinned one also pinned to its project stays there
+     * (it then shows in both).
+     */
+    const inProject = (key: string, pinned: ReadonlySet<string>) =>
+      !placedIn.has(key) && (!pinned.has(key) || isProjectPinned(key));
+    /**
+     * A project's workspaces (`keys`, in display order) split into its pinned block and the rest. A workspace goes
+     * with its top-level row (its own, or its ancestor's with "Group child workspaces", as `container` nests them):
+     * the block holds the families of pinned top-level rows, those in pinned order, children in `keys` order.
+     */
+    const splitPins = (nodeKey: string, keys: readonly string[]): { pins: string[]; rest: string[] } => {
+      const rank = pinRankOf(nodeKey);
+      if (rank.size === 0) return { pins: [], rest: [...keys] };
+      const inProjectKeys = new Set(keys);
+      const directParent = (key: string): string | null => {
+        if (!input.showChildren) return null;
+        const parent = parentKeys.get(key);
+        return parent && inProjectKeys.has(parent) ? parent : null;
+      };
+      // As `container`: a chain that loops makes the row top-level.
+      const parentOf = (key: string): string | null => {
+        const parent = directParent(key);
+        const seen = new Set([key]);
+        for (let current = parent; current; current = directParent(current)) {
+          if (seen.has(current)) return null;
+          seen.add(current);
+        }
+        return parent;
+      };
+      const rootOf = (key: string): string => {
+        let current = key;
+        for (let parent = parentOf(current); parent; parent = parentOf(current)) current = parent;
+        return current;
+      };
+      const roots = new Map(keys.map((key) => [key, rootOf(key)]));
+      const pinnedRoot = (key: string) => rank.has(roots.get(key) ?? key);
+      const block = keys.filter(pinnedRoot);
+      const top = block
+        .filter((key) => roots.get(key) === key)
+        .sort((a, b) => (rank.get(a) ?? 0) - (rank.get(b) ?? 0));
+      return {
+        pins: [...top, ...block.filter((key) => roots.get(key) !== key)],
+        rest: keys.filter((key) => !pinnedRoot(key)),
+      };
+    };
     /**
      * A group's own rows: placed workspaces in sort order, then the stored manual order. A pinned workspace that is
      * placed shows both in Pinned and in its group.
@@ -1041,10 +1169,12 @@ export function buildListModel(input: ListModelInput): ListModel {
     // Full orders, before filters: drags made while filtered keep the hidden rows' places.
     const allBuckets = bucketize(sorted(listed, comparator), nodeKeyOf);
     for (const [key, records] of allBuckets) {
+      // Pinned ones included: the project's manual order keeps their slots for when they are unpinned.
       fullOrders.set(
         projectContainerId(key),
         ordered(key, records.map((record) => record.key)).filter((entry) => inProject(entry, allPinnedSet)),
       );
+      fullOrders.set(projectPinsContainerId(key), projectPinsOf(key));
     }
 
     // Free arrangement (see `shared/arrangement.ts`): each container's full order, before filters.
@@ -1088,14 +1218,6 @@ export function buildListModel(input: ListModelInput): ListModel {
           ? [projectNameKey(projectNames.get(key) ?? "")]
           : []
         : (hostProjectsByName.get(key) ?? []);
-    const recordKeys = new Set(input.records.map((record) => record.key));
-    const recordHosts = new Set(input.records.map((record) => record.hostId));
-    /** An archived workspace: its host's workspaces are loaded, and it is not among them. */
-    const gone = (key: string) => {
-      if (recordKeys.has(key)) return false;
-      const hostId = hostOfWorkspaceKey(key);
-      return hostId !== null && recordHosts.has(hostId);
-    };
     /**
      * A stored token of an item not in the container right now that keeps its slot: a project not listed (an
      * offline host's) whose own membership still puts it here, or a workspace still placed here, itself or by
@@ -1146,6 +1268,7 @@ export function buildListModel(input: ListModelInput): ListModel {
       // As in Paseo's sidebar, pinned workspaces leave their project, and so do workspaces placed in a group (a
       // pinned one placed in a group shows there too); the project stays even when all have left.
       const keys = ordered(key, records.map((record) => record.key)).filter((entry) => inProject(entry, pinnedSet));
+      const split = splitPins(key, keys);
       // While searching, projects whose matches are all pinned hide.
       if (searching && keys.length === 0) continue;
       const projectMembers = membersOf(key);
@@ -1160,7 +1283,9 @@ export function buildListModel(input: ListModelInput): ListModel {
         fallbackKeys,
         groupId: resolveProjectGroup(doc, key, fallbackKeys)?.id ?? null,
         collapsed: isCollapsed("projects", key),
-        rows: container(projectContainerId(key), keys, key, manual, true),
+        // Pinned rows always reorder (by their pinned list) and are never capped; they do not count against it.
+        pins: container(projectPinsContainerId(key), split.pins, key, true, false, undefined, null, key),
+        rows: container(projectContainerId(key), split.rest, key, manual, true),
         urgent: mostUrgent(keys, indicators),
       };
       projects.set(key, node);
@@ -1214,9 +1339,9 @@ export function buildListModel(input: ListModelInput): ListModel {
         ...subgroups.flatMap((subgroup) => [
           ...subgroup.rows.keys,
           ...(subgroup.auto?.keys ?? []),
-          ...subgroup.projects.flatMap((project) => project.rows.keys),
+          ...subgroup.projects.flatMap(projectKeysOf),
         ]),
-        ...members.flatMap((project) => project.rows.keys),
+        ...members.flatMap(projectKeysOf),
       ];
       const entries = arrangedEntries(arrangementOf(group.id), [
         ...rows.rows.map((row): ArrangedEntry => ({ kind: "row", token: workspaceToken(row.key), row })),
@@ -1331,8 +1456,10 @@ export function buildListModel(input: ListModelInput): ListModel {
     }
   };
   if (pinned) place(pinned.rows, { pinned: true });
-  const placeProject = (project: ProjectNode, groupIds: string[]) =>
+  const placeProject = (project: ProjectNode, groupIds: string[]) => {
+    place(project.pins, { groups: groupIds, projects: [project.key] });
     place(project.rows, { groups: groupIds, projects: [project.key] });
+  };
   const placeAuto = (node: GroupNode, groupIds: string[]) => {
     if (!node.auto) return;
     for (const entry of node.auto.entries)
@@ -1424,6 +1551,13 @@ export function buildListModel(input: ListModelInput): ListModel {
     placementOf: (key) => (key ? (placements.get(key) ?? null) : null),
     fullOrderOf: (id) => fullOrders.get(id) ?? [],
     arrangementOf,
+    projectPinsOf,
+    projectPinOf: (key) => {
+      const project = homeNodes.get(key);
+      return project === undefined
+        ? null
+        : { project, fallbackKeys: fallbacksOf(project), pinned: pinRankOf(project).has(key) };
+    },
     shownTargets,
     allCollapsed,
   };
