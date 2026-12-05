@@ -359,5 +359,13 @@
     "hide": "Ocultar",
     "earlier": "Mover para antes",
     "later": "Mover para depois"
+  },
+  "commands": {
+    "moveTo": "Mover o espaço de trabalho para {{name}}",
+    "moveBack": "Devolver o espaço de trabalho ao seu projeto",
+    "movedTo": "Movido para {{name}}",
+    "movedBack": "Devolvido ao seu projeto",
+    "moveFailed": "Não foi possível mover o espaço de trabalho. Tente novamente.",
+    "pinnedStays": "Um espaço de trabalho fixado fica em Fixados. Desafixe-o primeiro."
   }
 }

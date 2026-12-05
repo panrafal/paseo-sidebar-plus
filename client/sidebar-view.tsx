@@ -85,6 +85,7 @@ import { UrgentDot } from "./urgent-status";
 import { STATUS_SLOT_GAP, STATUS_TITLES, doneDotTone, indicatorColor } from "./status-indicator";
 import { ViewOptionsHeader } from "./view-options";
 import { WorkspaceActionsMenu, type WorkspaceMenuRequest } from "./workspace-actions";
+import { useMoveCommands } from "./move-commands";
 import { WorkspaceDescriptorFeed, useDescriptorStore, usePullRequestIdentities } from "./workspace-descriptors";
 import { type RowProject, type RowTree, WorkspaceRow } from "./workspace-row";
 import { SearchBox } from "./search-box";
@@ -737,7 +738,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
   const touch = Platform.OS !== "web" || layout.compact;
   const { values: displayValues, filters: storedFilters, clearFilters } = useDisplaySettings();
   const settings = displayValues ?? DEFAULT_SETTINGS;
-  const { groups: groupsDoc, moveProject, moveWorkspace, arrange } = useGroups();
+  const { state: groupsState, groups: groupsDoc, moveProject, moveWorkspace, arrange } = useGroups();
   const collapse = useCollapse();
   /** Search query, kept in memory only (not saved). */
   const [query, setQuery] = useState("");
@@ -924,6 +925,12 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
   const placeWorkspace = (workspaceKey: string, groupId: string | null) =>
     moveWorkspace(workspaceKey, groupId, model.inheritedGroupOf(workspaceKey), isGone);
   const toast = useToast();
+  // Command Center: "Move workspace to <group>" for the workspace on screen, the same placement as the ⋮ menu's.
+  useMoveCommands(groupsState.status === "ready" ? groupsDoc : null, {
+    place: (workspace, groupId) => placeWorkspace(workspace.ref.key, groupId),
+    confirm: (message) => toast.show(message, { variant: "success" }),
+    translate: (key, name) => (key === "commands.movedTo" ? t(key, { name: name ?? "" }) : t(key)),
+  });
   /** A drop shows at once; when its save fails the list goes back to the stored arrangement, and says so. */
   const reportDrop = (saved: Promise<boolean>) =>
     void saved.then((ok) => {

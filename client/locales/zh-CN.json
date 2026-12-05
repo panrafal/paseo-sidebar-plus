@@ -359,5 +359,13 @@
     "hide": "隐藏",
     "earlier": "前移",
     "later": "后移"
+  },
+  "commands": {
+    "moveTo": "将工作区移到 {{name}}",
+    "moveBack": "将工作区移回其项目",
+    "movedTo": "已移到 {{name}}",
+    "movedBack": "已移回其项目",
+    "moveFailed": "无法移动工作区，请重试。",
+    "pinnedStays": "置顶的工作区会留在“置顶”中。请先取消置顶。"
   }
 }

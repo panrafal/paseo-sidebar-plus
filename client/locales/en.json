@@ -359,5 +359,13 @@
     "hide": "Hide",
     "earlier": "Move earlier",
     "later": "Move later"
+  },
+  "commands": {
+    "moveTo": "Move workspace to {{name}}",
+    "moveBack": "Move workspace back to its project",
+    "movedTo": "Moved to {{name}}",
+    "movedBack": "Moved back to its project",
+    "moveFailed": "Couldn't move the workspace. Try again.",
+    "pinnedStays": "A pinned workspace stays in Pinned. Unpin it first."
   }
 }
