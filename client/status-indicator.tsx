@@ -2,7 +2,7 @@ import type { PluginTheme, PluginWorkspaceSnapshot, WorkspaceIndicator } from "@
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { memo, useEffect } from "react";
 import { Animated, Easing, Platform, View } from "react-native";
-import { sidebarColors } from "./fork-sdk";
+import { sidebarColors, themeScheme } from "./fork-sdk";
 import { type MessageKey, useT } from "./i18n";
 
 /** Status section names, as in Paseo's sidebar (`sidebar.statusBucket.*`). */
@@ -40,6 +40,17 @@ const DONE_OPACITY = 0.3;
 /** The idle/done grey dot as rows draw it: its color and opacity (tree lines match it). */
 export function doneDotTone(theme: PluginTheme): { color: string; opacity: number } {
   return { color: theme.colors.foregroundMuted, opacity: DONE_OPACITY };
+}
+
+/** A list divider's opacity over the muted grey: a little stronger on light surfaces, where the grey shows less. */
+const DIVIDER_OPACITY = { dark: 0.16, light: 0.24 } as const;
+
+/**
+ * The tone of the list's thin dividers (below a project's pinned block, above a group's included workspaces, after
+ * an unindented nested group): the muted grey, semi-transparent, subtler than the tree lines.
+ */
+export function dividerTone(theme: PluginTheme): { color: string; opacity: number } {
+  return { color: theme.colors.foregroundMuted, opacity: DIVIDER_OPACITY[themeScheme(theme)] };
 }
 
 /** A status dot's color: the app's sidebar status dot tokens, else the status colors (see `sidebarColors`). */

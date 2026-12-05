@@ -86,7 +86,7 @@ import { usePinnedOrder } from "./pinned-order";
 import { useWorkspaceOrder } from "./workspace-order";
 import { type OneTimeSort, planGroupSort } from "../shared/one-time-sort";
 import { useStatusChip } from "./urgent-status";
-import { STATUS_SLOT_GAP, STATUS_TITLES, doneDotTone, indicatorColor } from "./status-indicator";
+import { STATUS_SLOT_GAP, STATUS_TITLES, dividerTone, indicatorColor } from "./status-indicator";
 import { ViewOptionsHeader } from "./view-options";
 import { WorkspaceActionsMenu, type WorkspaceMenuRequest } from "./workspace-actions";
 import { useMoveCommands, useProjectPinCommands } from "./move-commands";
@@ -702,11 +702,12 @@ const virtualGroupIcon = (groupBy: AutoGroupBy, bucketKey: string): string =>
   bucketKey.startsWith("stack:") ? VIRTUAL_GROUP_ICONS.pullRequestStack : VIRTUAL_GROUP_ICONS[groupBy];
 
 /**
- * The boundary between a group's arranged content and the workspaces it includes automatically: a thin line in
- * the tree lines' grey, from the content's leading inset, with some space above and below.
+ * The list's divider: between a group's arranged content and the workspaces it includes automatically, below a
+ * project's pinned block, after an unindented nested group. A thin line in `dividerTone`, from the content's
+ * leading inset, with some space above and below.
  */
 function AutoDivider({ inset, theme }: { inset: number; theme: PluginSidebarViewProps["theme"] }) {
-  const tone = doneDotTone(theme);
+  const tone = dividerTone(theme);
   return (
     <View
       pointerEvents="none"
