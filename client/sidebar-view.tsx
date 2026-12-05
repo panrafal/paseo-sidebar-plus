@@ -1241,6 +1241,34 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
   const projectRefs = useMemo(() => new Map(allProjects.map((reference) => [reference.key, reference])), [allProjects]);
   const hostLabel = (hostId: string) => hostLabels.get(hostId) ?? hostId;
   /** A project's menu target: the node, and the host projects behind it. */
+  /**
+   * The project a new workspace starts from. A merged project (several hosts) uses the member last prompted in
+   * (else the newest workspace's, else the first in host order): Paseo's New workspace screen has its own host
+   * choice, so Sidebar++ does not ask.
+   */
+  const newWorkspaceRefOf = (project: ProjectNode) => {
+    const candidates = project.members.flatMap((member) => {
+      const ref = projectRefs.get(member.key);
+      return ref ? [{ key: member.key, ref }] : [];
+    });
+    if (candidates.length <= 1) return candidates[0]?.ref ?? null;
+    const stamp = (value: string | null) => (value ? Date.parse(value) || 0 : 0);
+    const latest = new Map<string, { prompted: number; created: number }>();
+    for (const record of source.records) {
+      const seen = latest.get(record.projectKey) ?? { prompted: 0, created: 0 };
+      latest.set(record.projectKey, {
+        prompted: Math.max(seen.prompted, stamp(record.lastPromptAt)),
+        created: Math.max(seen.created, stamp(record.createdAt)),
+      });
+    }
+    let best = candidates[0];
+    for (const candidate of candidates) {
+      const a = latest.get(candidate.key) ?? { prompted: 0, created: 0 };
+      const b = latest.get(best.key) ?? { prompted: 0, created: 0 };
+      if (a.prompted > b.prompted || (a.prompted === b.prompted && a.created > b.created)) best = candidate;
+    }
+    return best.ref;
+  };
   const menuTargetOf = (project: ProjectNode): ProjectMenuTarget => ({
     key: project.key,
     title: project.title,
@@ -1250,6 +1278,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
       ref: projectRefs.get(member.key) ?? null,
       hostLabel: hostLabel(member.hostId),
     })),
+    newWorkspaceRef: newWorkspaceRefOf(project),
   });
   /**
    * Indentation of a child row per level with "Group child workspaces": none with indentation "None" (tree lines
@@ -1589,22 +1618,14 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
       : null;
     const item: DragItem = { kind: "project", key, groupId };
     const menuTarget = menuTargetOf(project);
-    const memberRefs = menuTarget.members.flatMap((member) => (member.ref ? [member.ref] : []));
-    /** New workspace: straight into Paseo's flow for one project; a merged project asks for the host first. */
-    const onNewWorkspace =
-      menuTarget.members.length > 1 && memberRefs.length > 0
-        ? (anchor: MenuAnchor | null) => {
-            setMenuAnchor(anchor);
-            setProjectMenu({ ...menuTarget, initialPage: "pickNew" });
-          }
-        : memberRefs.length === 1
-          ? () => navigation.openProject(memberRefs[0])
-          : null;
+    /** New workspace: straight into Paseo's flow, which has its own host choice (see `newWorkspaceRefOf`). */
+    const newWorkspaceRef = menuTarget.newWorkspaceRef;
+    const onNewWorkspace = newWorkspaceRef ? () => navigation.openProject(newWorkspaceRef) : null;
     const header = (
       <ProjectHeader
         title={title}
         appearance={projectAppearance(key, project.fallbackKeys)}
-        projectIcon={{ name: title, ref: memberRefs[0] ?? null }}
+        projectIcon={{ name: title, ref: menuTarget.members.find((member) => member.ref)?.ref ?? null }}
         hostTag={model.multiHost ? { ...hostAppearance(project.hostId), label: hostLabel(project.hostId) } : null}
         collapsed={collapsed}
         count={count}
@@ -1649,7 +1670,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
     const restShows = project.entries.length > 0 || rows.hidden > 0;
     const body = collapsed ? null : count === 0 && project.groups.length === 0 ? (
       onNewWorkspace ? (
-        <NewWorkspaceRow onPress={() => onNewWorkspace(null)} inset={inset} theme={theme} metrics={metrics} />
+        <NewWorkspaceRow onPress={onNewWorkspace} inset={inset} theme={theme} metrics={metrics} />
       ) : null
     ) : (
       <>
@@ -2236,7 +2257,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
           includeBackground={settings.showBackground}
           onBack={() => {
             setArchivingMany(null);
-            if (archiveBack) setProjectMenu({ ...archiveBack, initialPage: "menu" });
+            if (archiveBack) setProjectMenu(archiveBack);
           }}
           onClose={() => setArchivingMany(null)}
           theme={theme}

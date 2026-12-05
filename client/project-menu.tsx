@@ -18,17 +18,19 @@ export interface ProjectMenuMember {
 export interface ProjectMenuTarget extends ProjectTarget {
   /**
    * The host projects behind it, in host order: one, or one per host for a merged project (project-name
-   * grouping). Actions on one concrete project (new workspace, copy path, archive) then ask for the host first.
+   * grouping). Copy path and archive act on one concrete project and then ask for the host first.
    */
   members: readonly ProjectMenuMember[];
-  /** Open straight on a page: the host choice of the heading's + on a merged project. */
-  initialPage?: "menu" | "pickNew";
+  /**
+   * The project a new workspace starts from: the member last prompted in. Paseo's New workspace screen has its own
+   * host choice, so the menu never asks; null when no member can start one.
+   */
+  newWorkspaceRef: ProjectRef | null;
 }
 
-type Page = "menu" | "move" | "pickNew" | "pickCopy" | "pickArchive";
+type Page = "menu" | "move" | "pickCopy" | "pickArchive";
 
 const PICK_TITLES = {
-  pickNew: "projectMenu.newWorkspaceOn",
   pickCopy: "projectMenu.copyPathOf",
   pickArchive: "projectMenu.archiveWorkspacesOn",
 } as const;
@@ -106,10 +108,10 @@ export function ProjectMenu({
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    setPage(project?.initialPage ?? "menu");
+    setPage("menu");
     setBusy(false);
     setError(null);
-  }, [project?.key, project?.initialPage]);
+  }, [project?.key]);
 
   const copyPath = async (path: string) => {
     setBusy(true);
@@ -150,7 +152,7 @@ export function ProjectMenu({
       touch={touch}
       anchor={anchor}
       title={title}
-      onBack={page !== "menu" && !(page === "pickNew" && project?.initialPage === "pickNew") ? () => setPage("menu") : undefined}
+      onBack={page !== "menu" ? () => setPage("menu") : undefined}
       onClose={onClose}
       theme={theme}
     >
@@ -161,9 +163,8 @@ export function ProjectMenu({
               <MenuItem
                 label={t("common.newWorkspace")}
                 icon="Plus"
-                disabled={busy}
-                onPress={() => setPage("pickNew")}
-                trailing={chevron}
+                disabled={busy || project.newWorkspaceRef === null}
+                onPress={() => project.newWorkspaceRef && newWorkspace(project.newWorkspaceRef)}
                 theme={theme}
               />
               <MenuItem
@@ -237,18 +238,6 @@ export function ProjectMenu({
           theme={theme}
         />
       ) : null}
-      {project && page === "pickNew"
-        ? known.map((member) => (
-            <MenuItem
-              key={member.key}
-              label={member.hostLabel}
-              icon="Server"
-              disabled={busy}
-              onPress={() => member.ref && newWorkspace(member.ref)}
-              theme={theme}
-            />
-          ))
-        : null}
       {project && page === "pickCopy"
         ? known.map((member) =>
             member.ref ? (

@@ -201,7 +201,6 @@
     "editProject": "프로젝트 편집…",
     "editTitle": "{{name}} 편집",
     "archiveWorkspaces": "워크스페이스 보관…",
-    "newWorkspaceOn": "새 워크스페이스를 만들 호스트",
     "copyPathOf": "경로를 복사할 호스트",
     "archiveWorkspacesOn": "워크스페이스를 보관할 호스트"
   },

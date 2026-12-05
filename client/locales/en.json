@@ -201,7 +201,6 @@
     "editProject": "Edit project…",
     "editTitle": "Edit {{name}}",
     "archiveWorkspaces": "Archive workspaces…",
-    "newWorkspaceOn": "New workspace on",
     "copyPathOf": "Copy path from",
     "archiveWorkspacesOn": "Archive workspaces on"
   },

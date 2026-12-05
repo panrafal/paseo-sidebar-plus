@@ -201,7 +201,6 @@
     "editProject": "プロジェクトを編集…",
     "editTitle": "{{name}} を編集",
     "archiveWorkspaces": "ワークスペースをアーカイブ…",
-    "newWorkspaceOn": "新規ワークスペースの作成先",
     "copyPathOf": "パスをコピーするホスト",
     "archiveWorkspacesOn": "ワークスペースをアーカイブするホスト"
   },
