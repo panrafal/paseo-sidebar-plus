@@ -1696,13 +1696,14 @@ export function buildListModel(input: ListModelInput): ListModel {
     }
   }
 
-  // Row placements in display order; a workspace's first one is where jumps go. A row a group merely includes
-  // (its auto block) is a second choice: jumps go to where the workspace belongs (Pinned, its project, the group
-  // it is placed in) and only to an included row when that is its only one.
+  // Row placements in display order; a workspace's first one is where jumps go. Jumps go to where the workspace
+  // belongs: its project or the group it is placed in; then its Pinned row; and to a row a group merely includes
+  // (its auto block) only when that is its only one.
   const placements = new Map<string, Placement>();
+  const pinnedPlacements = new Map<string, Placement>();
   const includedPlacements = new Map<string, Placement>();
-  const place = (rows: RowContainer, parents: CollapseTargets, included = false) => {
-    const target = included ? includedPlacements : placements;
+  const place = (rows: RowContainer, parents: CollapseTargets, kind: "home" | "pinned" | "included" = "home") => {
+    const target = kind === "included" ? includedPlacements : kind === "pinned" ? pinnedPlacements : placements;
     const groups = (parents.groups ?? []).filter((id) => isCollapsed("groups", id));
     const projectIds = (parents.projects ?? []).filter((id) => isCollapsed("projects", id));
     const sectionIds = (parents.sections ?? []).filter((id) => isCollapsed("sections", id));
@@ -1732,7 +1733,7 @@ export function buildListModel(input: ListModelInput): ListModel {
       });
     }
   };
-  if (pinned) place(pinned.rows, { pinned: true });
+  if (pinned) place(pinned.rows, { pinned: true }, "pinned");
   /** A project's pinned block (its rows, then its pinned project groups), then the rest likewise. */
   const placeProject = (project: ProjectNode, groupIds: string[]) => {
     const projectIds = [project.key];
@@ -1745,10 +1746,10 @@ export function buildListModel(input: ListModelInput): ListModel {
     if (!node.auto) return;
     for (const entry of node.auto.entries)
       if (entry.kind === "virtualGroup") {
-        place(entry.group.rows, { groups: groupIds, projects: [...projectIds], sections: [entry.group.collapseId] }, true);
+        place(entry.group.rows, { groups: groupIds, projects: [...projectIds], sections: [entry.group.collapseId] }, "included");
         virtualGroupIds.push(entry.group.collapseId);
       }
-    place(node.auto.rows, { groups: groupIds, projects: [...projectIds] }, true);
+    place(node.auto.rows, { groups: groupIds, projects: [...projectIds] }, "included");
   };
   /**
    * A group's arranged entries in display order (its own rows where the first one shows), then its included ones.
@@ -1845,7 +1846,7 @@ export function buildListModel(input: ListModelInput): ListModel {
     },
     inheritedGroupOf: (key) => inherited.get(key) ?? null,
     latestKey: latest?.key ?? null,
-    placementOf: (key) => (key ? (placements.get(key) ?? includedPlacements.get(key) ?? null) : null),
+    placementOf: (key) => (key ? (placements.get(key) ?? pinnedPlacements.get(key) ?? includedPlacements.get(key) ?? null) : null),
     fullOrderOf: (id) => fullOrders.get(id) ?? [],
     arrangementOf,
     autoBucketOf: (groupNodeId, token) => autoBuckets.get(groupNodeId)?.get(token) ?? null,
