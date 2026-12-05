@@ -84,6 +84,7 @@ import { moveKey } from "../shared/pinned-order";
 import { withPin, withoutPin } from "../shared/project-pins";
 import { usePinnedOrder } from "./pinned-order";
 import { useWorkspaceOrder } from "./workspace-order";
+import { type OneTimeSort, planGroupSort } from "../shared/one-time-sort";
 import { useStatusChip } from "./urgent-status";
 import { STATUS_SLOT_GAP, STATUS_TITLES, doneDotTone, indicatorColor } from "./status-indicator";
 import { ViewOptionsHeader } from "./view-options";
@@ -849,7 +850,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
   const { isCollapsed, toggle, setCollapsed, pinnedCollapsed, togglePinned, foldOverride } = collapseControls;
   const activeKey = active.workspace?.key ?? null;
   const { order: pinnedOrder, setOrder: setPinnedOrder } = usePinnedOrder();
-  const { orders: workspaceOrders, setProjectOrder } = useWorkspaceOrder();
+  const { orders: workspaceOrders, setProjectOrder, setOrders } = useWorkspaceOrder();
   const descriptors = useDescriptorStore();
   /**
    * PR data feeds the list only while searching (PR numbers) or while a group sub-groups its included workspaces
@@ -1825,6 +1826,27 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
     );
   };
   const menuGroupNode = groupMenuId ? model.groupNodes.get(groupMenuId) : undefined;
+  /**
+   * The group menu's one-time sort (see `shared/one-time-sort.ts`): the group's arrangement in one save of the
+   * groups document, its included workspaces' lists in one save of the workspace order.
+   */
+  const sortGroup = async (node: GroupNode, key: OneTimeSort): Promise<boolean> => {
+    const plan = planGroupSort(
+      {
+        model,
+        records: new Map(source.records.map((record) => [record.key, record])),
+        showChildren: settings.showChildWorkspaces,
+        groupName: (id) => groupsDoc.groups.find((group) => group.id === id)?.name ?? id,
+      },
+      node,
+      key,
+    );
+    const saves: Promise<boolean>[] = [];
+    if (plan.arrangement) saves.push(arrange(grouping as ArrangedGrouping, node.group.id, plan.arrangement));
+    if (Object.keys(plan.orders).length > 0) saves.push(setOrders(plan.orders));
+    const results = await Promise.all(saves);
+    return results.every(Boolean);
+  };
   const menuGroup = menuGroupNode?.group ?? groupsDoc.groups.find((group) => group.id === groupMenuId) ?? null;
   const menuGroupParent = menuGroup ? parentOf(groupsDoc, menuGroup) : null;
   /** The project of a project group whose menu is open. */
@@ -2082,6 +2104,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
               : null
           }
           collapse={collapseControls}
+          onSort={projectGrouping && settings.manualOrder && menuGroupNode ? (key) => sortGroup(menuGroupNode, key) : null}
           anchor={menuAnchor}
           touch={touch}
           onEdit={(group) => {

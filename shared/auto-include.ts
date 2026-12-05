@@ -242,3 +242,16 @@ export function bucketPrefix(bucket: Bucket, subject: IncludeSubject, identity?:
   const name = pullRequestBucket && identity?.number != null ? `#${identity.number}` : bucket.name;
   return displayTitleOf(subject).toLowerCase().startsWith(name.toLowerCase()) ? null : name;
 }
+
+/**
+ * A bucket's key name, which a one-time sort by name puts before a title (`<key name> - <title>`, see
+ * `shared/one-time-sort.ts`): PR and stack buckets sort by PR number, not PR title. A PR bucket: its PR number; a
+ * stack's virtual group: its base PR's number; a lone workspace of a PR or stack bucket (`lone`): its own PR number,
+ * as its row shows; a name bucket: its name.
+ */
+export function bucketKeyName(bucket: Bucket, identity: PullRequestIdentity | undefined, lone: boolean): string {
+  if (!bucket.key.startsWith("pr:") && !bucket.key.startsWith("stack:")) return bucket.name;
+  const base = identity?.stack?.members[0];
+  if (!lone && bucket.key.startsWith("stack:") && base !== undefined) return `#${base}`;
+  return identity?.number != null ? `#${identity.number}` : bucket.name;
+}

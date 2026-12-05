@@ -1,13 +1,21 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useEffect, useState } from "react";
 import type { Group } from "../shared/groups";
+import type { OneTimeSort } from "../shared/one-time-sort";
 import type { CollapseControls } from "./collapse";
 import { useGroups } from "./groups";
 import { useT } from "./i18n";
 import { MoveGroupChoices } from "./move-project";
 import { ActionMenu, type MenuAnchor, MenuConfirm, MenuError, MenuItem, MenuSeparator } from "./popover-menu";
 
-type Page = "menu" | "move" | "delete";
+type Page = "menu" | "move" | "sort" | "delete";
+
+const SORT_CHOICES: readonly { key: OneTimeSort; label: "groupMenu.sortByName" | "groupMenu.sortByProject" | "groupMenu.sortByLastActivity" | "groupMenu.sortByCreated"; icon: string }[] = [
+  { key: "name", label: "groupMenu.sortByName", icon: "ArrowDownAZ" },
+  { key: "project", label: "groupMenu.sortByProject", icon: "Folder" },
+  { key: "lastActivity", label: "groupMenu.sortByLastActivity", icon: "Clock" },
+  { key: "created", label: "groupMenu.sortByCreated", icon: "CalendarPlus" },
+];
 
 /** A project group's menu context: its project, and its pin to the project. */
 export interface ProjectGroupMenu {
@@ -22,8 +30,9 @@ export interface ProjectGroupMenu {
  * (device-scoped, subgroups included), and delete with a confirm page. Subgroup: edit, move to group (a page
  * listing the groups), and delete with a confirm page. Project group (`projectGroup`): edit, pin to or unpin from
  * its project, collapse or expand it, and delete with a confirm page (its workspaces go back to the project).
- * `projectKeys` are the group's projects as shown in the view. A popover on pointer layouts, a sheet on touch (see
- * `ActionMenu`).
+ * `projectKeys` are the group's projects as shown in the view. With "Manual order" on (`onSort`), every kind also
+ * offers "Sort by" (a page: name, project, last activity, created), a one-time sort of the group's stored orders (see
+ * `shared/one-time-sort.ts`). A popover on pointer layouts, a sheet on touch (see `ActionMenu`).
  */
 export function GroupMenu({
   group,
@@ -32,6 +41,7 @@ export function GroupMenu({
   projectKeys,
   projectGroup = null,
   collapse,
+  onSort,
   anchor,
   touch,
   onEdit,
@@ -49,6 +59,8 @@ export function GroupMenu({
   projectGroup?: ProjectGroupMenu | null;
   /** The view's collapse state (in memory while searching or filtered). */
   collapse: CollapseControls;
+  /** "Manual order" is on: sorts the group's blocks once by a key; resolves false when a save failed. Null hides it. */
+  onSort: ((key: OneTimeSort) => Promise<boolean>) | null;
   anchor: MenuAnchor | null;
   touch: boolean;
   onEdit(group: Group): void;
@@ -85,7 +97,12 @@ export function GroupMenu({
         : t("groupMenu.deleteGroupTitle")
       : page === "move" && group
         ? t("move.title", { name: group.name })
-        : (group?.name ?? t("groupMenu.fallbackTitle"));
+        : page === "sort"
+          ? t("groupMenu.sortBy")
+          : (group?.name ?? t("groupMenu.fallbackTitle"));
+  const sortItem = onSort ? (
+    <MenuItem label={t("groupMenu.sortBy")} icon="ArrowUpDown" disabled={busy || !ready} onPress={() => setPage("sort")} theme={theme} />
+  ) : null;
 
   return (
     <ActionMenu
@@ -93,7 +110,7 @@ export function GroupMenu({
       touch={touch}
       anchor={anchor}
       title={title}
-      onBack={page === "move" ? () => setPage("menu") : undefined}
+      onBack={page === "move" || page === "sort" ? () => setPage("menu") : undefined}
       onClose={onClose}
       theme={theme}
     >
@@ -114,6 +131,7 @@ export function GroupMenu({
             onPress={() => void run(() => toggle("groups", group.id))}
             theme={theme}
           />
+          {sortItem}
           <MenuSeparator theme={theme} />
           <MenuItem
             label={t("groupMenu.deleteGroup")}
@@ -130,6 +148,7 @@ export function GroupMenu({
         <>
           <MenuItem label={t("groupMenu.editSubgroup")} icon="Pencil" disabled={busy} onPress={() => onEdit(group)} theme={theme} />
           <MenuItem label={t("common.moveToGroup")} icon="FolderInput" disabled={busy} onPress={() => setPage("move")} theme={theme} />
+          {sortItem}
           <MenuSeparator theme={theme} />
           <MenuItem
             label={t("groupMenu.deleteSubgroup")}
@@ -166,6 +185,7 @@ export function GroupMenu({
             onPress={() => void run(() => setCollapsed("projects", projectKeys, false))}
             theme={theme}
           />
+          {sortItem}
           <MenuSeparator theme={theme} />
           <MenuItem
             label={t("groupMenu.deleteGroup")}
@@ -177,6 +197,19 @@ export function GroupMenu({
           />
         </>
       ) : null}
+
+      {group && page === "sort" && onSort
+        ? SORT_CHOICES.map((choice) => (
+            <MenuItem
+              key={choice.key}
+              label={t(choice.label)}
+              icon={choice.icon}
+              disabled={busy || !ready}
+              onPress={() => void run(() => onSort(choice.key))}
+              theme={theme}
+            />
+          ))
+        : null}
 
       {group && page === "move" ? <MoveGroupChoices group={group} onDone={onClose} theme={theme} /> : null}
 

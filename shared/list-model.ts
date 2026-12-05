@@ -14,6 +14,7 @@ import {
   type Bucket,
   type CompiledInclude,
   type PullRequestIdentity,
+  bucketKeyName,
   bucketOf,
   bucketPrefix,
   compileInclude,
@@ -439,6 +440,13 @@ export interface ListModel {
    */
   arrangementOf(groupId: string | null): readonly string[];
   /**
+   * Manual order: the bucket behind an entry of a group node's included workspaces (`GroupNode.id`), before filters:
+   * a virtual group token (`vg:<bucket key>`) or a top-level included workspace key (its own bucket, in a virtual
+   * group or alone). `keyName` is what a sort by name puts first (`bucketKeyName`), `name` the bucket's heading. Null
+   * without "Group by", for children, and for unknown entries.
+   */
+  autoBucketOf(groupNodeId: string, token: string): { readonly keyName: string; readonly name: string } | null;
+  /**
    * A project node's pinned list as it applies (see `shared/project-pins.ts`), before filters: its own or its
    * fallbacks', archived workspaces and other projects' workspaces left out, offline hosts' kept. Store a new
    * list under the node key. In status and label grouping project keys are `ProjectRef.key`s.
@@ -691,6 +699,8 @@ export function buildListModel(input: ListModelInput): ListModel {
   }
   const alwaysVisible = new Set(input.activeKey ? [input.activeKey] : []);
   const fullOrders = new Map<ContainerId, readonly string[]>();
+  /** Per group node id, `autoBucketOf`'s entries. */
+  const autoBuckets = new Map<string, Map<string, { readonly keyName: string; readonly name: string }>>();
   /** Virtual groups shown, for the header's collapse-all button. */
   const virtualGroupIds: string[] = [];
   const containers = new Map<ContainerId, RowContainer>();
@@ -1173,7 +1183,13 @@ export function buildListModel(input: ListModelInput): ListModel {
     const layoutAuto = (group: Group, rule: CompiledInclude, keys: readonly string[]) => {
       const groupBy = group.include.groupBy;
       if (groupBy === "none")
-        return { tokens: keys, plain: keys, buckets: [] as { bucket: Bucket; keys: readonly string[] }[], prefixes: new Map<string, string>() };
+        return {
+          tokens: keys,
+          plain: keys,
+          buckets: [] as { bucket: Bucket; keys: readonly string[] }[],
+          prefixes: new Map<string, string>(),
+          bucketOfRoot: new Map<string, Bucket>(),
+        };
       const included = new Set(keys);
       /** The top-level included ancestor a workspace follows (itself when its parent is not included). */
       const rootOf = (key: string): string => {
@@ -1238,7 +1254,7 @@ export function buildListModel(input: ListModelInput): ListModel {
         const prefix = bucket && record ? bucketPrefix(bucket, record, input.pullRequests.get(root)) : null;
         if (prefix) prefixes.set(root, prefix);
       }
-      return { tokens, plain, buckets, prefixes };
+      return { tokens, plain, buckets, prefixes, bucketOfRoot };
     };
     /** Full orders of a group's included workspaces (`keys`), under its node's instance id. */
     const setAutoOrders = (group: Group, rule: CompiledInclude, nodeId: string, keys: readonly string[]) => {
@@ -1247,6 +1263,15 @@ export function buildListModel(input: ListModelInput): ListModel {
       const tokenSet = new Set(layout.tokens);
       fullOrders.set(autoContainerId(nodeId), [...layout.tokens, ...layout.plain.filter((key) => !tokenSet.has(key))]);
       for (const { bucket, keys: members } of layout.buckets) fullOrders.set(virtualGroupContainerId(nodeId, bucket.key), members);
+      const names = new Map<string, { readonly keyName: string; readonly name: string }>();
+      for (const [root, bucket] of layout.bucketOfRoot) {
+        const identity = input.pullRequests.get(root);
+        names.set(root, { keyName: bucketKeyName(bucket, identity, true), name: bucket.name });
+        const token = virtualGroupToken(bucket.key);
+        if (!names.has(token) && layout.buckets.some((entry) => entry.bucket.key === bucket.key))
+          names.set(token, { keyName: bucketKeyName(bucket, identity, false), name: bucket.name });
+      }
+      autoBuckets.set(nodeId, names);
     };
     for (const group of doc.groups) {
       const rule = rules.get(group.id);
@@ -1806,6 +1831,7 @@ export function buildListModel(input: ListModelInput): ListModel {
     placementOf: (key) => (key ? (placements.get(key) ?? null) : null),
     fullOrderOf: (id) => fullOrders.get(id) ?? [],
     arrangementOf,
+    autoBucketOf: (groupNodeId, token) => autoBuckets.get(groupNodeId)?.get(token) ?? null,
     projectPinsOf,
     projectPinOf: (key) => {
       const project = homeNodes.get(key);
