@@ -81,7 +81,7 @@ export interface ArrangedSlot {
   readonly groupId: string | null;
   /** A group entry is folded (its heading is all that shows). */
   readonly collapsed: boolean;
-  /** The entry's heading has space above it (group and project headings, unless tight). */
+  /** The entry's heading has space above it (group and project headings). */
   readonly spaced: boolean;
 }
 

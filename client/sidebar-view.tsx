@@ -119,7 +119,6 @@ function ProjectHeader({
   collapsed,
   count,
   status,
-  tight,
   onToggle,
   openTopMode,
   onOpenTop,
@@ -142,8 +141,6 @@ function ProjectHeader({
   projectIcon: ProjectIconSource;
   /** The host shown after the name when projects span several hosts (label, glyph, colors); null hides it. */
   hostTag: HostAppearance | null;
-  /** Directly under a group heading: less space above. */
-  tight: boolean;
   collapsed: boolean;
   count: number;
   /** Shown while collapsed: the most urgent workspace status in the project. */
@@ -285,7 +282,7 @@ function ProjectHeader({
     </>
   );
   /** Vertical padding lives on the pressables, so in On mode the title and chevron cover the full row height. */
-  const padY = { paddingTop: tight ? 4 : 16, paddingBottom: 4 };
+  const padY = { paddingTop: 16, paddingBottom: 4 };
   const rowStyle = {
     flexDirection: "row" as const,
     alignItems: "center" as const,
@@ -872,9 +869,9 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
     const node = groupId === null ? null : model.groupNodes.get(groupId);
     if (groupId !== null && (!node || node.collapsed)) return [];
     const entries = node ? node.entries : model.entries;
-    return entries.map((entry, index) => {
-      // Headings have space above them, but the first one inside a group sits tight under the group's.
-      const spaced = node === null || index > 0;
+    return entries.map((entry) => {
+      // Every heading has the same space above it, the first one inside a group included.
+      const spaced = true;
       if (entry.kind === "group") {
         const id = entry.group.group.id;
         const block = entry.group.parentId ? element.subgroup(id) : element.group(id);
@@ -1383,7 +1380,6 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
         collapsed={collapsed}
         count={rows.keys.length}
         status={collapsed ? project.urgent : null}
-        tight={groupId !== null && index === 0}
         onToggle={() => void toggle("projects", key)}
         openTopMode={settings.openTopWorkspaceOn}
         onOpenTop={onOpenTop}
@@ -1492,7 +1488,6 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
             collapsed={collapsed}
             count={node.count}
             status={collapsed ? node.urgent : null}
-            tight={index === 0}
             onToggle={() => void toggle("groups", subgroup.id)}
             onMenu={(anchor) => {
               setMenuAnchor(anchor);

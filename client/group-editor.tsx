@@ -689,7 +689,6 @@ export function GroupHeader({
   menuOpen = false,
   onEdit,
   status = null,
-  tight = false,
   pressProps,
   touch,
   iconFold,
@@ -699,8 +698,6 @@ export function GroupHeader({
   lineHeight,
 }: {
   group: Group;
-  /** First in its parent group (a subgroup): less space above. */
-  tight?: boolean;
   collapsed: boolean;
   count: number;
   /** Shown while collapsed: the most urgent workspace status inside the group. */
@@ -748,12 +745,12 @@ export function GroupHeader({
         gap: HEADING_GAP,
         paddingLeft: LIST_INSET + inset,
         paddingRight: 8,
-        paddingTop: tight ? 4 : 16,
+        paddingTop: 16,
         paddingBottom: 4,
       }}
     >
       {/* Over the line and 4px around it, not the extra space above. */}
-      <HoverFill visible={reveal.revealed} top={(tight ? 4 : 16) - 4} theme={theme} />
+      <HoverFill visible={reveal.revealed} top={12} theme={theme} />
       <HeadingFold
         collapsed={collapsed}
         appearance={group}
