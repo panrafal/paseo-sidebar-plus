@@ -1,7 +1,7 @@
 import type { PluginWorkspaceSnapshot } from "@getpaseo/plugin";
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { useEffect, useRef } from "react";
-import { type Group, type GroupsDocument, subgroupsOf, topLevelGroups } from "../shared/groups";
+import { type Group, type GroupsDocument, isProjectGroup, ownsWorkspace, subgroupsOf, topLevelGroups } from "../shared/groups";
 import { messages } from "./i18n";
 
 /**
@@ -37,24 +37,37 @@ interface MoveCommand {
 /** Group ids are generated (`g…`) but stored on the host: keep the item id to safe characters. */
 const itemId = (groupId: string) => `move-workspace-to-${groupId.replace(/[^A-Za-z0-9_-]/g, "_")}`;
 
-function commandOf(group: Group, parent: Group | null): MoveCommand {
-  const name = parent ? `${parent.name} / ${group.name}` : group.name;
+/** `parent`: the name of a subgroup's group, or of a project group's project. */
+function commandOf(group: Group, parent: string | null): MoveCommand {
+  const name = parent ? `${parent} / ${group.name}` : group.name;
   return {
     id: itemId(group.id),
     groupId: group.id,
     name,
     icon: group.icon?.kind === "lucide" ? group.icon.name : "FolderInput",
-    keywords: parent ? [group.name, parent.name, "group", "move"] : [group.name, "group", "move"],
+    keywords: parent ? [group.name, parent, "group", "move"] : [group.name, "group", "move"],
   };
 }
 
-/** One command per group and subgroup, in menu order, then back to its project. */
-function commandsOf(doc: GroupsDocument): MoveCommand[] {
+/** The workspace on screen, as far as project groups need it. */
+export interface CommandWorkspace {
+  readonly projectKey: string;
+  readonly projectName: string;
+}
+
+/**
+ * One command per group and subgroup, in menu order, then the groups of the project of the workspace on screen
+ * (`active`; another project's groups are not offered), then back to its project.
+ */
+function commandsOf(doc: GroupsDocument, active: CommandWorkspace | null): MoveCommand[] {
   const commands: MoveCommand[] = [];
   for (const group of topLevelGroups(doc)) {
     commands.push(commandOf(group, null));
-    for (const subgroup of subgroupsOf(doc, group.id)) commands.push(commandOf(subgroup, group));
+    for (const subgroup of subgroupsOf(doc, group.id)) commands.push(commandOf(subgroup, group.name));
   }
+  if (active)
+    for (const group of doc.groups)
+      if (isProjectGroup(group) && ownsWorkspace(group, active)) commands.push(commandOf(group, active.projectName));
   commands.push({
     id: "move-workspace-back-to-project",
     groupId: null,
@@ -68,11 +81,17 @@ function commandsOf(doc: GroupsDocument): MoveCommand[] {
 const signatureOf = (command: MoveCommand) => JSON.stringify([command.name, command.icon, command.keywords]);
 
 /**
- * Command Center items "Move workspace to <group>" (one per group and subgroup) and "Move workspace back to its
- * project", for the workspace on screen, while the view is mounted with the groups document loaded. They follow
- * the groups as they are created, renamed and deleted: only items whose id, title or icon changed are replaced.
+ * Command Center items "Move workspace to <group>" (one per group and subgroup, and one per group of the project of
+ * the workspace on screen, titled "<project> / <group>") and "Move workspace back to its project", for the workspace
+ * on screen, while the view is mounted with the groups document loaded. They follow the groups as they are created,
+ * renamed and deleted, and the workspace on screen: only items whose id, title or icon changed are replaced. A
+ * project group refuses a workspace of another project (`place` resolves false: an error toast).
  */
-export function useMoveCommands(groups: GroupsDocument | null, handlers: MoveCommandHandlers): void {
+export function useMoveCommands(
+  groups: GroupsDocument | null,
+  active: CommandWorkspace | null,
+  handlers: MoveCommandHandlers,
+): void {
   const latest = useRef(handlers);
   latest.current = handlers;
   const registered = useRef(new Map<string, { signature: string; remove: () => void }>());
@@ -80,7 +99,7 @@ export function useMoveCommands(groups: GroupsDocument | null, handlers: MoveCom
   useEffect(() => {
     const client = commandClient;
     if (!client) return;
-    const wanted = groups ? commandsOf(groups) : [];
+    const wanted = groups ? commandsOf(groups, active) : [];
     const items = registered.current;
     const keep = new Set<string>();
     for (const command of wanted) {
@@ -115,7 +134,8 @@ export function useMoveCommands(groups: GroupsDocument | null, handlers: MoveCom
         item.remove();
         items.delete(id);
       }
-  }, [groups]);
+    // The workspace on screen by value: a new snapshot of the same project changes nothing.
+  }, [groups, active?.projectKey, active?.projectName]);
 
   useEffect(
     () => () => {

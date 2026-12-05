@@ -1003,7 +1003,8 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
   };
   const toast = useToast();
   // Command Center: "Move workspace to <group>" for the workspace on screen, the same placement as the ⋮ menu's.
-  useMoveCommands(groupsState.status === "ready" ? groupsDoc : null, {
+  const activeRecord = activeKey ? source.records.find((record) => record.key === activeKey) : undefined;
+  useMoveCommands(groupsState.status === "ready" ? groupsDoc : null, activeRecord ?? null, {
     place: (workspace, groupId) => placeWorkspace(workspace.ref.key, groupId),
     confirm: (message) => toast.show(message, { variant: "success" }),
     translate: (key, name) => (key === "commands.movedTo" ? t(key, { name: name ?? "" }) : t(key)),
