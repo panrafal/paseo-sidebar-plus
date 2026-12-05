@@ -828,6 +828,7 @@ export function GroupHeader({
       <HeadingTrailing
         count={count}
         status={collapsed ? status : null}
+        expanded={!collapsed}
         actions={[{ id: "menu", icon: "EllipsisVertical", label: t("a11y.groupActions", { name: group.name }), onPress: onMenu }]}
         touch={touch}
         reveal={reveal}

@@ -74,7 +74,8 @@ function HeadingButton({
  * focusable), so hovering never moves the title, and the count sits centered in the last button's column, the
  * same column on every heading. Touch layouts have no hover: count and buttons always show side by side.
  *
- * `status` (a collapsed heading's most urgent workspace status) tints the count chip (see `useStatusChip`).
+ * `status` (a collapsed heading's most urgent workspace status) tints the count chip (see `useStatusChip`); an
+ * expanded heading's count is outlined instead of filled.
  */
 export function HeadingTrailing({
   count,
@@ -83,12 +84,15 @@ export function HeadingTrailing({
   reveal,
   countColumn = true,
   status = null,
+  expanded = false,
   theme,
 }: {
   /** null: the heading shows no count. */
   count: number | null;
   /** Status the count chip is tinted with; null leaves it neutral. */
   status?: WorkspaceIndicator | null;
+  /** The heading is expanded: its count is an outlined chip rather than a filled one (see `CountChip`). */
+  expanded?: boolean;
   actions: readonly HeadingAction[];
   touch: boolean;
   reveal: HoverReveal;
@@ -96,7 +100,7 @@ export function HeadingTrailing({
   countColumn?: boolean;
   theme: PluginTheme;
 }) {
-  const chip = useStatusChip(status, count ?? 0, theme);
+  const chip = { ...useStatusChip(status, count ?? 0, theme), outlined: expanded };
   if (touch)
     return (
       <View style={{ flexDirection: "row", alignItems: "center", gap: BUTTON_GAP }}>

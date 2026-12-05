@@ -272,6 +272,7 @@ function ProjectHeader({
       <HeadingTrailing
         count={count}
         status={collapsed ? status : null}
+        expanded={!collapsed}
         actions={[
           ...(onNewWorkspace
             ? [{ id: "new", icon: "Plus", label: t("a11y.newWorkspaceIn", { name: title }), onPress: onNewWorkspace }]
@@ -510,6 +511,7 @@ function PinnedHeader({
       </Text>
       <HeadingTrailing
         count={count}
+        expanded={!collapsed}
         actions={[{ id: "menu", icon: "EllipsisVertical", label: t("pinned.edit"), onPress: onMenu }]}
         touch={touch}
         reveal={reveal}
@@ -629,7 +631,7 @@ function SectionHeader({
           </Text>
         </>
       )}
-      <CountColumn count={count} {...statusChip} theme={theme} />
+      <CountColumn count={count} {...statusChip} outlined={!collapsed} theme={theme} />
     </Pressable>
   );
 }
