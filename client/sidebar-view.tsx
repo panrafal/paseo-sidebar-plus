@@ -79,6 +79,7 @@ import type { GroupsDocument } from "../shared/groups";
 import { RowMenuContext, RowMenuStore } from "./row-menu";
 import { BulkArchiveModal } from "./bulk-archive";
 import { moveKey } from "../shared/pinned-order";
+import { withPin, withoutPin } from "../shared/project-pins";
 import { usePinnedOrder } from "./pinned-order";
 import { useWorkspaceOrder } from "./workspace-order";
 import { useStatusChip } from "./urgent-status";
@@ -720,6 +721,8 @@ function descendantCount(row: RowNode): number {
 
 /** How a container's rows drag: their rows block, and whether they can move into groups. */
 type RowDrag = Pick<RowDragItem, "scope" | "container" | "movable" | "groupId"> & {
+  /** A project's rows: the project, and whether these are its pinned rows (see `RowDragItem.pin`). */
+  readonly pin?: { readonly project: string; readonly pinned: boolean };
   /** A group's own rows: the group whose arranged entries their top-level rows move among. */
   readonly arranged?: string;
   /** Rows the group includes automatically: that group (see `RowDragItem.auto`). */
@@ -735,7 +738,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
   const touch = Platform.OS !== "web" || layout.compact;
   const { values: displayValues, filters: storedFilters, clearFilters } = useDisplaySettings();
   const settings = displayValues ?? DEFAULT_SETTINGS;
-  const { state: groupsState, groups: groupsDoc, moveProject, moveWorkspace, arrange } = useGroups();
+  const { state: groupsState, groups: groupsDoc, moveProject, moveWorkspace, arrange, setProjectPins } = useGroups();
   const collapse = useCollapse();
   /** Search query, kept in memory only (not saved). */
   const [query, setQuery] = useState("");
@@ -890,7 +893,10 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
       for (const row of rows) if (row.children.length > 0 && !row.collapsed) add(element.children(row.rowId), row.children);
     };
     if (model.pinned) add(element.pinnedList, model.pinned.rows.rows);
-    for (const project of model.projects.values()) add(element.project(project.key), project.rows.rows);
+    for (const project of model.projects.values()) {
+      add(element.projectPins(project.key), project.pins.rows);
+      add(element.project(project.key), project.rows.rows);
+    }
     for (const group of model.groupNodes.values()) {
       add(bodyElementOf(group), group.rows.rows);
       const auto = group.auto;
@@ -921,6 +927,22 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
   /** Places a workspace in a group, or back in its project (null; kept there on purpose when its parent's group would take it). */
   const placeWorkspace = (workspaceKey: string, groupId: string | null) =>
     moveWorkspace(workspaceKey, groupId, model.inheritedGroupOf(workspaceKey), isGone);
+  /**
+   * Pins a workspace to its project (at the end of its pinned block), or unpins it, under its project's key in this
+   * grouping (the host project's in status and label grouping). Resolves false when the save failed.
+   */
+  const pinToProject = (workspaceKey: string, pinned: boolean): Promise<boolean> => {
+    const pin = model.projectPinOf(workspaceKey);
+    if (!pin) return Promise.resolve(false);
+    if (pin.pinned === pinned) return Promise.resolve(true);
+    const list = model.projectPinsOf(pin.project);
+    return setProjectPins(pin.project, pin.fallbackKeys, pinned ? withPin(list, workspaceKey) : withoutPin(list, workspaceKey), isGone);
+  };
+  /** Workspace keys of the rows of a rows block (`RowDragItem.scope`) of a container, as rendered. */
+  const rowKeysIn = (scope: string, containerId: ContainerId) => {
+    const prefix = rowIdOf(containerId, "");
+    return (rowScopes.get(scope) ?? []).flatMap((rowId) => (rowId.startsWith(prefix) ? [rowId.slice(prefix.length)] : []));
+  };
   const toast = useToast();
   // Command Center: "Move workspace to <group>" for the workspace on screen, the same placement as the ⋮ menu's.
   useMoveCommands(groupsState.status === "ready" ? groupsDoc : null, {
@@ -960,10 +982,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
         // or its parent's children. Only their slots in the full order take the new order, so a child moves
         // among its siblings and a top-level row's family keeps its own order. Writing the full order also drops
         // archived workspaces.
-        const prefix = rowIdOf(rows.id, "");
-        const siblings = (rowScopes.get(item.scope) ?? []).flatMap((rowId) =>
-          rowId.startsWith(prefix) ? [rowId.slice(prefix.length)] : [],
-        );
+        const siblings = rowKeysIn(item.scope, rows.id);
         if (!siblings.includes(item.key)) return;
         const moved = moveKey(siblings, item.key, target.index);
         if (rows.arrangedIn !== null && projectGrouping) {
@@ -972,9 +991,31 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
           const next = mergeVisibleOrder(model.arrangementOf(groupId), moved.map(workspaceToken));
           reportDrop(arrange(grouping as ArrangedGrouping, groupId, next));
         } else {
-          const next = mergeVisibleOrder(model.fullOrderOf(rows.id), moved);
+          // Children in a project's pinned block keep the project's order among their siblings.
+          const full = model.fullOrderOf(rows.pinsOf !== null ? projectContainerId(rows.pinsOf) : rows.id);
+          const next = mergeVisibleOrder(full, moved);
           if (rows.id === PINNED_CONTAINER) reportDrop(setPinnedOrder(next));
           else if (rows.orderKey) reportDrop(setProjectOrder(rows.orderKey, next));
+        }
+      }
+      if (item.kind === "row" && (target.kind === "pin" || target.kind === "unpin")) {
+        const project = model.projects.get(target.project);
+        if (!project) return;
+        // The index is among the pinned rows shown; their slots in the full list take the new order, hidden ones
+        // (filtered, offline hosts) keeping theirs. Unpinned with "Manual order", it takes the dropped slot among the
+        // rows below the divider in the same frame (a second document, saved alongside).
+        const full = model.projectPinsOf(project.key);
+        if (target.kind === "pin") {
+          const visible = rowKeysIn(element.projectPins(project.key), project.pins.id);
+          const next = arrangeVisible(full, moveKey(visible, item.key, target.index));
+          reportDrop(setProjectPins(project.key, project.fallbackKeys, next, isGone));
+        } else {
+          reportDrop(setProjectPins(project.key, project.fallbackKeys, withoutPin(full, item.key), isGone));
+          if (target.index !== null && project.rows.orderKey) {
+            const rest = rowKeysIn(element.project(project.key), project.rows.id);
+            const next = arrangeVisible(model.fullOrderOf(project.rows.id), moveKey(rest, item.key, target.index));
+            reportDrop(setProjectOrder(project.rows.orderKey, next));
+          }
         }
       }
       if (target.kind === "slot" && projectGrouping) {
@@ -1182,10 +1223,12 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
         rowId: row.rowId,
         key: row.key,
         containerId: rows.id,
-        reorder: rows.reorderable,
+        // A pinned block's children keep the project's order: they reorder with "Manual order" only.
+        reorder: rows.pinsOf !== null && row.depth > 0 ? settings.manualOrder : rows.reorderable,
         ...rowDrag,
         groupId,
         auto: rowDrag.auto ?? null,
+        pin: rowDrag.pin && row.depth === 0 ? { ...rowDrag.pin, manual: settings.manualOrder } : null,
         // Children reorder among their siblings only.
         scope,
         home: home && model.projects.has(home) ? element.project(home) : null,
@@ -1242,6 +1285,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
         auto: groupId,
         home: null,
         arranged: null,
+        pin: null,
       };
       const rowsScope = element.virtualRows(group.rows.id);
       const header = (
@@ -1366,8 +1410,13 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
     const title = project.title;
     const collapsed = project.collapsed;
     const rows = project.rows;
-    /** Top is the row nearest the project name: the first one the section shows, or the raw first when the age cap hides them all. */
-    const topKey = rows.rows[0]?.key ?? rows.keys[0] ?? null;
+    const pins = project.pins;
+    const count = pins.keys.length + rows.keys.length;
+    /**
+     * Top is the row nearest the project name: the first pinned one, else the first one the section shows, or the
+     * raw first when the age cap hides them all.
+     */
+    const topKey = pins.rows[0]?.key ?? rows.rows[0]?.key ?? rows.keys[0] ?? null;
     const topRef = topKey ? (refs.get(topKey) ?? null) : null;
     const onOpenTop = topRef
       ? () => {
@@ -1396,7 +1445,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
         projectIcon={{ name: title, ref: memberRefs[0] ?? null }}
         hostTag={model.multiHost ? { ...hostAppearance(project.hostId), label: hostLabel(project.hostId) } : null}
         collapsed={collapsed}
-        count={rows.keys.length}
+        count={count}
         status={collapsed ? project.urgent : null}
         onToggle={() => void toggle("projects", key)}
         openTopMode={settings.openTopWorkspaceOn}
@@ -1417,15 +1466,30 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
         lineHeight={metrics.primaryLineHeight}
       />
     );
-    const body = collapsed ? null : rows.keys.length === 0 ? (
+    // Pinned rows on top, then (below a divider, when both show) the others; see `shared/project-pins.ts`.
+    const pinsScope = element.projectPins(key);
+    const body = collapsed ? null : count === 0 ? (
       onNewWorkspace ? (
         <NewWorkspaceRow onPress={() => onNewWorkspace(null)} inset={inset} theme={theme} metrics={metrics} />
       ) : null
     ) : (
       <>
+        {pins.rows.length > 0 ? (
+          <View onLayout={drag.onLayout(pinsScope, element.project(key))}>
+            {renderRows(
+              pins,
+              { scope: pinsScope, container: element.project(key), movable: projectGrouping, groupId: null, pin: { project: key, pinned: true } },
+              { indent: metrics.rowIndent + inset },
+            )}
+            {rows.keys.length > 0 ? (
+              // From the rows' leading inset, as a group's divider starts at its content's.
+              <AutoDivider inset={metrics.rowIndent - HEADING_INSET + inset} theme={theme} />
+            ) : null}
+          </View>
+        ) : null}
         {renderRows(
           rows,
-          { scope: element.project(key), container: element.project(key), movable: projectGrouping, groupId: null },
+          { scope: element.project(key), container: element.project(key), movable: projectGrouping, groupId: null, pin: { project: key, pinned: false } },
           { indent: metrics.rowIndent + inset },
         )}
         {rows.hidden > 0 ? (
@@ -1916,6 +1980,8 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
             menuFor && projectGrouping ? { groupId: model.workspaceGroupOf(menuFor.reference.key) } : null
           }
           onPlace={(groupId) => (menuFor ? placeWorkspace(menuFor.reference.key, groupId) : Promise.resolve(false))}
+          projectPin={menuFor ? model.projectPinOf(menuFor.reference.key) : null}
+          onProjectPin={(pinned) => (menuFor ? pinToProject(menuFor.reference.key, pinned) : Promise.resolve(false))}
           onClose={closeWorkspaceMenu}
           theme={theme}
         />

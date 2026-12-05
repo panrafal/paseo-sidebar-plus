@@ -2,6 +2,7 @@ import { useCallback } from "react";
 import { type ArrangedGrouping, arrangementKey, withGroupOrder } from "../shared/arrangement";
 import { EMPTY_GROUPS, type Group, type GroupsDocument, groupsSettings, parentOf } from "../shared/groups";
 import { withProjectMembership, withWorkspaceMembership } from "../shared/project-identity";
+import { withProjectPins } from "../shared/project-pins";
 import { useOptimisticSettings } from "./optimistic-settings";
 
 /** Editable group fields; the id is assigned on create and never changes, the parent changes by moving. */
@@ -139,6 +140,20 @@ export function useGroups() {
       }),
     [update],
   );
+  /**
+   * Stores the workspaces pinned to a project (its node key in the current grouping, see `shared/project-pins.ts`),
+   * in order. Archived workspaces (`isGone`) are dropped from every list in the same save.
+   */
+  const setProjectPins = useCallback(
+    (
+      projectKey: string,
+      fallbackKeys: readonly string[],
+      list: readonly string[],
+      isGone: (workspaceKey: string) => boolean,
+    ): Promise<boolean> =>
+      update((doc) => ({ ...doc, projectPins: withProjectPins(doc.projectPins, projectKey, fallbackKeys, list, isGone) })),
+    [update],
+  );
   return {
     state,
     groups,
@@ -150,5 +165,6 @@ export function useGroups() {
     moveProject,
     moveWorkspace,
     arrange,
+    setProjectPins,
   };
 }

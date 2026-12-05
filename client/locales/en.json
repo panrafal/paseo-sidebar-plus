@@ -151,6 +151,8 @@
     "markUnread": "Mark as unread",
     "pin": "Pin",
     "unpin": "Unpin",
+    "pinToProject": "Pin to project",
+    "unpinFromProject": "Unpin from project",
     "labels": "Labels",
     "archive": "Archive",
     "archiveEllipsis": "Archive…",
@@ -365,6 +367,7 @@
     "moveBack": "Move workspace back to its project",
     "movedTo": "Moved to {{name}}",
     "movedBack": "Moved back to its project",
-    "moveFailed": "Couldn't move the workspace. Try again."
+    "moveFailed": "Couldn't move the workspace. Try again.",
+    "pinFailed": "Couldn't change the workspace's pin. Try again."
   }
 }

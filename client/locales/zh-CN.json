@@ -151,6 +151,8 @@
     "markUnread": "标记为未读",
     "pin": "置顶",
     "unpin": "取消置顶",
+    "pinToProject": "在项目中置顶",
+    "unpinFromProject": "取消在项目中置顶",
     "labels": "标签",
     "archive": "归档",
     "archiveEllipsis": "归档…",
@@ -365,6 +367,7 @@
     "moveBack": "将工作区移回其项目",
     "movedTo": "已移到 {{name}}",
     "movedBack": "已移回其项目",
-    "moveFailed": "无法移动工作区，请重试。"
+    "moveFailed": "无法移动工作区，请重试。",
+    "pinFailed": "无法更改工作区的置顶，请重试。"
   }
 }

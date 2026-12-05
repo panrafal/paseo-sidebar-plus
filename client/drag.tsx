@@ -29,7 +29,8 @@ const isDomNode = (value: unknown): value is DomNode =>
  * group), a project (to any slot of the top level, a group or a subgroup, or into a group), or a workspace row
  * (reorder among its siblings when its container keeps a manual order; in project groupings, to a slot of a group
  * or subgroup, into one, or back to its project; a row a group includes automatically reorders below the group's
- * divider and is placed in the group at a slot above it). Slots are among a container's arranged entries (see
+ * divider and is placed in the group at a slot above it; a project's top-level row pins to the project above the
+ * project's divider, and unpins below it). Slots are among a container's arranged entries (see
  * `shared/arrangement.ts`): groups and projects at the top level; placed workspaces, subgroups and projects in a
  * group. A project's `groupId` is the group or subgroup the project sits in directly.
  */
@@ -68,19 +69,29 @@ export interface RowDragItem {
   readonly arranged: string | null;
   /** Element of its project's block while the row is placed in a group: dropping there sends it back. */
   readonly home: string | null;
+  /**
+   * A top-level row of a project (its pinned block or the rows below it; project groupings): the project node key,
+   * whether the row is pinned to it, and whether the project keeps a manual order. Over the project heading or its
+   * pinned block (the divider included) the row pins at that slot, or reorders among the pins; a pinned row over
+   * the rows below the divider unpins. Rows of other projects never pin here. Null for other rows.
+   */
+  readonly pin: { readonly project: string; readonly pinned: boolean; readonly manual: boolean } | null;
 }
 
 /**
  * Where a drop lands: a new index for a row among its siblings (`position`); a slot among the arranged entries of
  * the top level (null) or a group (`slot`, an index among the entries shown, the dragged one left out); into a
- * group or subgroup (`group`, a project or row from elsewhere); or, for a row placed in a group, its own project
- * ("home").
+ * group or subgroup (`group`, a project or row from elsewhere); for a row placed in a group, its own project
+ * ("home"); for a project's top-level row, a slot among the project's pinned rows (`pin`, an index among them, the
+ * dragged one left out), or out of them (`unpin`: with "Manual order", an index among the rows below the divider).
  */
 export type DropTarget =
   | { kind: "position"; index: number }
   | { kind: "slot"; groupId: string | null; index: number }
   | { kind: "group"; groupId: string }
-  | { kind: "home" };
+  | { kind: "home" }
+  | { kind: "pin"; project: string; index: number }
+  | { kind: "unpin"; project: string; index: number | null };
 
 /** One arranged entry of a container as rendered, for the drag geometry. */
 export interface ArrangedSlot {
@@ -132,8 +143,13 @@ export const element = {
   subgroup: (id: string) => `subgroup:${id}`,
   /** A subgroup's body, inside `subgroup`. */
   subgroupBody: (id: string) => `subgroupBody:${id}`,
-  /** A project block (heading and rows), inside a group or subgroup body, or the list content. */
+  /**
+   * A project block (heading and rows), inside a group or subgroup body, or the list content. Its rows below the
+   * pinned block register right in it.
+   */
   project: (key: string) => `project:${key}`,
+  /** A project's pinned rows and the divider under them, inside `project`. */
+  projectPins: (key: string) => `pins:${key}`,
   pinnedSection: "pinnedSection",
   /** The Pinned rows block, inside `pinnedSection`. */
   pinnedList: "pinnedList",
@@ -167,18 +183,8 @@ const itemElement = (item: DragItem): string =>
         ? element.project(item.key)
         : element.row(item.rowId);
 const itemKey = itemElement;
-const sameTarget = (a: DropTarget | null, b: DropTarget | null) =>
-  a === b ||
-  (a !== null &&
-    b !== null &&
-    a.kind === b.kind &&
-    (a.kind === "position"
-      ? a.index === (b as typeof a).index
-      : a.kind === "slot"
-        ? a.index === (b as typeof a).index && a.groupId === (b as typeof a).groupId
-        : a.kind === "group"
-          ? a.groupId === (b as typeof a).groupId
-          : true));
+// Targets are small flat objects built in a fixed key order.
+const sameTarget = (a: DropTarget | null, b: DropTarget | null) => a === b || JSON.stringify(a) === JSON.stringify(b);
 
 /**
  * Pointer zones of a group heading among its container's entries: on a folded heading, its top and bottom
@@ -406,7 +412,37 @@ export function useDragController({
      * among the group's arranged entries instead. A movable row also goes back to its project over the project
      * block, or to a slot of (or into) a group or subgroup.
      */
+    /**
+     * A project's top-level row over its own project: over the heading (below its top edge, which is the slot before
+     * the project) or the pinned block, divider included, it pins at that slot (a project without pins takes it as
+     * its first one, at the top of its body); a pinned row below the divider unpins. Undefined where the row's other
+     * rules apply: outside the project, and an unpinned row over the rows below the divider.
+     */
+    const pinTarget = (item: RowDragItem, pin: NonNullable<RowDragItem["pin"]>, pointer: number): DropTarget | null | undefined => {
+      const block = element.project(pin.project);
+      const bounds = boundsOf(block);
+      if (!bounds) return undefined;
+      const heading = Math.min(bounds.height, layout.headers.get(block) ?? HEADING_FALLBACK);
+      if (pointer < bounds.y + heading * EXPANDED_EDGE || pointer >= bounds.y + bounds.height) return undefined;
+      const self = element.row(item.rowId);
+      const pinsElement = element.projectPins(pin.project);
+      const pinned = live.current.rowIds(pinsElement).map(element.row);
+      const overHeading = pointer < bounds.y + heading;
+      if (overHeading || (pinned.length > 0 && inside(pinsElement, pointer))) {
+        const index = overHeading ? 0 : indexAt(pinned, self, pointer);
+        if (pin.pinned && index === pinned.indexOf(self)) return null;
+        return { kind: "pin", project: pin.project, index };
+      }
+      if (!pin.pinned) return undefined;
+      const rest = live.current.rowIds(block).map(element.row);
+      return { kind: "unpin", project: pin.project, index: pin.manual ? indexAt(rest, null, pointer) : null };
+    };
+
     const rowTarget = (item: RowDragItem, pointer: number): DropTarget | null => {
+      if (item.pin) {
+        const pinned = pinTarget(item, item.pin, pointer);
+        if (pinned !== undefined) return pinned;
+      }
       /** Over a project block below the top edge of its heading (that edge is the slot before the project). */
       const withinProject = (id: string) => {
         const bounds = boundsOf(id);
@@ -546,6 +582,25 @@ export function useDragController({
     };
 
     /**
+     * The insertion line of a pin or unpin drop, in content coordinates: among the project's pinned rows (at the top
+     * of its body while it has none), or among the rows below its divider (their top without "Manual order").
+     */
+    const pinLine = (item: DragItem, target: DropTarget): number | null => {
+      if (item.kind !== "row" || (target.kind !== "pin" && target.kind !== "unpin")) return null;
+      const block = element.project(target.project);
+      if (target.kind === "pin") {
+        const pinned = live.current.rowIds(element.projectPins(target.project)).map(element.row);
+        if (pinned.length > 0) return insertionY(pinned, element.row(item.rowId), target.index);
+        const bounds = boundsOf(block);
+        return bounds ? bounds.y + Math.min(bounds.height, layout.headers.get(block) ?? HEADING_FALLBACK) : null;
+      }
+      const rest = live.current.rowIds(block).map(element.row);
+      if (rest.length > 0) return insertionY(rest, "", target.index ?? 0);
+      const pins = boundsOf(element.projectPins(target.project));
+      return pins ? pins.y + pins.height : null;
+    };
+
+    /**
      * The insertion line for slot `index` of a container (the dragged entry left out): top and left inset (the
      * container's nesting), in content coordinates. Headings with space above them take it a little inside it.
      */
@@ -612,6 +667,7 @@ export function useDragController({
           : null;
       },
       slotLine,
+      pinLine,
       /** Bounds of a layout element, in content coordinates. */
       boundsOf,
       /** Bounds to highlight for a project or row drop into a group, in content coordinates. */
@@ -737,11 +793,13 @@ export function DragBlock({
 export function DropIndicator({ drag, theme }: { drag: DragController; theme: PluginTheme }) {
   const { dragging, target } = drag;
   if (!dragging || !target) return null;
-  if (target.kind === "position" || target.kind === "slot") {
+  if (target.kind === "position" || target.kind === "slot" || target.kind === "pin" || target.kind === "unpin") {
     const line =
       target.kind === "slot"
         ? drag.slotLine(dragging, target.groupId, target.index)
-        : { y: drag.insertionY(dragging, target.index), inset: 0 };
+        : target.kind === "position"
+          ? { y: drag.insertionY(dragging, target.index), inset: 0 }
+          : { y: drag.pinLine(dragging, target), inset: 0 };
     if (!line || line.y === null) return null;
     return (
       <View

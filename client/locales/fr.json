@@ -151,6 +151,8 @@
     "markUnread": "Marquer comme non lu",
     "pin": "Épingler",
     "unpin": "Désépingler",
+    "pinToProject": "Épingler dans le projet",
+    "unpinFromProject": "Désépingler du projet",
     "labels": "Libellés",
     "archive": "Archiver",
     "archiveEllipsis": "Archiver…",
@@ -365,6 +367,7 @@
     "moveBack": "Remettre l'espace de travail dans son projet",
     "movedTo": "Déplacé vers {{name}}",
     "movedBack": "Remis dans son projet",
-    "moveFailed": "Impossible de déplacer l'espace de travail. Réessayez."
+    "moveFailed": "Impossible de déplacer l'espace de travail. Réessayez.",
+    "pinFailed": "Impossible de modifier l'épinglage de l'espace de travail. Réessayez."
   }
 }

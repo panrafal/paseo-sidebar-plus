@@ -151,6 +151,8 @@
     "markUnread": "Marcar como não lido",
     "pin": "Fixar",
     "unpin": "Desafixar",
+    "pinToProject": "Fixar no projeto",
+    "unpinFromProject": "Desafixar do projeto",
     "labels": "Rótulos",
     "archive": "Arquivar",
     "archiveEllipsis": "Arquivar…",
@@ -365,6 +367,7 @@
     "moveBack": "Devolver o espaço de trabalho ao seu projeto",
     "movedTo": "Movido para {{name}}",
     "movedBack": "Devolvido ao seu projeto",
-    "moveFailed": "Não foi possível mover o espaço de trabalho. Tente novamente."
+    "moveFailed": "Não foi possível mover o espaço de trabalho. Tente novamente.",
+    "pinFailed": "Não foi possível alterar a fixação do espaço de trabalho. Tente novamente."
   }
 }

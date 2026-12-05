@@ -82,8 +82,8 @@ function errorText(error: unknown): string {
 const byLabel = (workspace: PluginWorkspaceSnapshot) => workspace.labels;
 
 /**
- * A workspace's ⋮ actions: copy path, copy branch name, rename, mark as unread / read (forked app), pin, labels,
- * archive. Labels and the archive
+ * A workspace's ⋮ actions: copy path, copy branch name, rename, mark as unread / read (forked app), pin, pin to
+ * its project, labels, archive. Labels and the archive
  * confirmation open as pages inside the same menu (popover on pointer layouts, sheet on touch, see
  * `ActionMenu`). Rename edits the row title in place on pointer layouts (`onRenameInline`), and is a page with
  * a field otherwise. `initialPage` "archive" opens on the confirmation, whose Cancel then closes the menu.
@@ -96,6 +96,8 @@ export function WorkspaceActionsMenu({
   onRenameInline,
   placement,
   onPlace,
+  projectPin,
+  onProjectPin,
   onClose,
   theme,
 }: {
@@ -110,6 +112,13 @@ export function WorkspaceActionsMenu({
   placement: { groupId: string | null } | null;
   /** Places the workspace in a group, or back in its project (null). */
   onPlace(groupId: string | null): Promise<boolean>;
+  /**
+   * Whether the workspace is pinned to its project (the block at the top of the project, see
+   * `shared/project-pins.ts`); null hides the item (a workspace the list does not show).
+   */
+  projectPin: { readonly pinned: boolean } | null;
+  /** Pins the workspace to its project (true, at the end of its pinned block) or unpins it; false when the save failed. */
+  onProjectPin(pinned: boolean): Promise<boolean>;
   /** Starts the row's inline title editor; null keeps rename as a page of the menu. */
   onRenameInline: (() => void) | null;
   onClose(): void;
@@ -275,6 +284,19 @@ export function WorkspaceActionsMenu({
             onPress={() => void run(() => handle().setPinned(!target.pinned), true)}
             theme={theme}
           />
+          {projectPin ? (
+            <MenuItem
+              label={projectPin.pinned ? t("workspaceMenu.unpinFromProject") : t("workspaceMenu.pinToProject")}
+              icon={projectPin.pinned ? "ArrowDownFromLine" : "ArrowUpToLine"}
+              disabled={busy}
+              onPress={() =>
+                void run(async () => {
+                  if (!(await onProjectPin(!projectPin.pinned))) throw new Error(t("commands.pinFailed"));
+                }, true)
+              }
+              theme={theme}
+            />
+          ) : null}
           <MenuItem
             label={t("workspaceMenu.labels")}
             icon="Tag"
