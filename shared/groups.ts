@@ -69,6 +69,8 @@ const group = z.object({
    */
   projectKey: z.string().min(1).nullable().default(null),
   include: groupInclude.default(DEFAULT_INCLUDE),
+  /** While the group shows no workspaces (its heading's count is 0), its heading is drawn in muted grey, not its color. */
+  muteWhenEmpty: z.boolean().default(false),
 });
 export type Group = z.output<typeof group>;
 

@@ -221,6 +221,7 @@
     "noIcon": "Aucune",
     "orEmoji": "Ou emoji",
     "emojiIcon": "Icône emoji",
+    "muteWhenEmpty": "Atténuer quand il est vide",
     "projectNote": "Pour renommer ou retirer ce projet, passez à la barre latérale par défaut de Paseo dans Réglages > Barre latérale. Paseo ne permet pas encore aux plugins de le faire.",
     "newProjectGroup": "Nouveau groupe dans {{name}}"
   },

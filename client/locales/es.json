@@ -221,6 +221,7 @@
     "noIcon": "Ninguno",
     "orEmoji": "O emoji",
     "emojiIcon": "Icono emoji",
+    "muteWhenEmpty": "Atenuar cuando esté vacío",
     "projectNote": "Para renombrar o quitar este proyecto, cambia a la barra lateral predeterminada de Paseo en Ajustes > Barra lateral. Paseo aún no permite que los plugins lo hagan.",
     "newProjectGroup": "Nuevo grupo en {{name}}"
   },

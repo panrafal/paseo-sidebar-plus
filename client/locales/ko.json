@@ -221,6 +221,7 @@
     "noIcon": "없음",
     "orEmoji": "또는 이모지",
     "emojiIcon": "이모지 아이콘",
+    "muteWhenEmpty": "비어 있으면 흐리게 표시",
     "projectNote": "이 프로젝트의 이름을 바꾸거나 제거하려면 설정 > 사이드바에서 Paseo 기본 사이드바로 전환하세요. Paseo는 아직 플러그인에서 이 작업을 허용하지 않습니다.",
     "newProjectGroup": "{{name}}에 새 그룹"
   },

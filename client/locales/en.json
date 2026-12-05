@@ -221,6 +221,7 @@
     "noIcon": "None",
     "orEmoji": "Or emoji",
     "emojiIcon": "Emoji icon",
+    "muteWhenEmpty": "Mute when empty",
     "projectNote": "To rename or remove this project, switch to Paseo's default sidebar in Settings > Sidebar. Paseo does not let plugins do this yet.",
     "newProjectGroup": "New group in {{name}}"
   },

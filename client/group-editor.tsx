@@ -19,6 +19,7 @@ import {
 import type { IncludeChoices } from "../shared/list-model";
 import { type GroupDraft, useGroups } from "./groups";
 import { useDoublePress } from "./double-press";
+import { SwitchRow } from "./form-controls";
 import { HeadingTrailing } from "./heading-actions";
 import { HoverFill, useHoverReveal } from "./hover-reveal";
 import { IncludeFields, includeErrors } from "./include-editor";
@@ -154,13 +155,35 @@ const EMOJI_SCALE = Platform.OS === "ios" ? 0.7 : APPLE_EMOJI_FONT ? 0.85 : 0.8;
  * exactly as tall as the box and centred in it, without Android's font padding or the system font scale. The text
  * box is at least the box wide and may grow past it (several emoji), spilling evenly; nothing around clips it.
  */
-export function GroupIconView({ icon, color, size }: { icon: GroupIcon | null; color: string; size: number }) {
+/** Opacity of an emoji icon on a muted heading (an emoji cannot be tinted grey). */
+const MUTED_EMOJI_OPACITY = 0.45;
+
+export function GroupIconView({
+  icon,
+  color,
+  size,
+  muted = false,
+}: {
+  icon: GroupIcon | null;
+  color: string;
+  size: number;
+  /** A muted heading (see `Group.muteWhenEmpty`): a Lucide icon takes `color` (grey) anyway; an emoji fades. */
+  muted?: boolean;
+}) {
   if (!icon) return null;
   if (icon.kind === "lucide") return <Icon name={icon.name} color={color} size={size} />;
   return (
     // A row: on the main axis the text keeps its natural width rather than wrapping to the box.
     <View
-      style={{ width: size, height: size, flexDirection: "row", alignItems: "center", justifyContent: "center", overflow: "visible" }}
+      style={{
+        width: size,
+        height: size,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        overflow: "visible",
+        opacity: muted ? MUTED_EMOJI_OPACITY : 1,
+      }}
     >
       <Text
         allowFontScaling={false}
@@ -179,7 +202,7 @@ export function GroupIconView({ icon, color, size }: { icon: GroupIcon | null; c
   );
 }
 
-const EMPTY_DRAFT: GroupDraft = { name: "", color: null, icon: null, include: DEFAULT_INCLUDE };
+const EMPTY_DRAFT: GroupDraft = { name: "", color: null, icon: null, include: DEFAULT_INCLUDE, muteWhenEmpty: false };
 const SWATCH = 24;
 const ICON_CELL = 32;
 
@@ -429,7 +452,9 @@ export function GroupEditorModal({
 
   useEffect(() => {
     if (!open) return;
-    const initial = group ? { name: group.name, color: group.color, icon: group.icon, include: group.include } : EMPTY_DRAFT;
+    const initial = group
+      ? { name: group.name, color: group.color, icon: group.icon, include: group.include, muteWhenEmpty: group.muteWhenEmpty }
+      : EMPTY_DRAFT;
     setDraft(initial);
     setEmoji(initial.icon?.kind === "emoji" ? initial.icon.value : "");
     setBusy(false);
@@ -510,6 +535,15 @@ export function GroupEditorModal({
           onChange={(next) => setDraft((current) => ({ ...current, color: next.color, icon: next.icon }))}
           emoji={emoji}
           onEmojiChange={setEmoji}
+          theme={theme}
+        />
+
+        {/* The color and icon above are the group's look with workspaces; empty, it draws grey with this on. */}
+        <SwitchRow
+          label={t("editor.muteWhenEmpty")}
+          value={draft.muteWhenEmpty}
+          onChange={(muteWhenEmpty) => setDraft((current) => ({ ...current, muteWhenEmpty }))}
+          disabled={false}
           theme={theme}
         />
 
@@ -639,6 +673,7 @@ export function HeadingMark({
   appearance,
   fallbackIcon = null,
   iconFold = false,
+  muted = false,
   theme,
   fontSize,
 }: {
@@ -647,13 +682,15 @@ export function HeadingMark({
   fallbackIcon?: ReactNode;
   /** "Show icons instead of arrows" is on: an icon goes to `HeadingFold`, not here. */
   iconFold?: boolean;
+  /** A muted heading: pass the appearance greyed (`mutedAppearance`); an emoji icon then fades too. */
+  muted?: boolean;
   theme: PluginTheme;
   fontSize: number;
 }) {
   const color = groupColorValue(appearance.color, theme);
   if (appearance.icon) {
     if (iconFold) return null;
-    return <GroupIconView icon={appearance.icon} color={color} size={fontSize + 1} />;
+    return <GroupIconView icon={appearance.icon} color={color} size={fontSize + 1} muted={muted} />;
   }
   if (fallbackIcon) return iconFold ? null : <>{fallbackIcon}</>;
   if (appearance.color) return <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }} />;
@@ -698,11 +735,14 @@ export function HeadingFold({
   fallbackIcon = null,
   iconFold,
   small = false,
+  muted = false,
   revealed,
   touch,
   theme,
   fontSize,
 }: {
+  /** A muted heading: pass the appearance greyed (`mutedAppearance`); an emoji icon then fades too. */
+  muted?: boolean;
   collapsed: boolean;
   appearance: Appearance;
   /** The icon where the appearance has none (a project's default icon, drawn at `foldIconSize`); it takes the slot as a set icon would. */
@@ -728,7 +768,7 @@ export function HeadingFold({
           style={{ width: iconSize, marginHorizontal: (FOLD_SLOT_WIDTH - iconSize) / 2, alignItems: "center", justifyContent: "center" }}
         >
           {appearance.icon ? (
-            <GroupIconView icon={appearance.icon} color={groupColorValue(appearance.color, theme)} size={iconSize} />
+            <GroupIconView icon={appearance.icon} color={groupColorValue(appearance.color, theme)} size={iconSize} muted={muted} />
           ) : (
             fallbackIcon
           )}
@@ -736,6 +776,15 @@ export function HeadingFold({
       )}
     </View>
   );
+}
+
+/**
+ * A muted heading's appearance (see `Group.muteWhenEmpty`): its icon kept, its color grey, so the name, a Lucide
+ * icon and a color dot all draw in the muted text color whatever color is set.
+ */
+export function mutedAppearance<T extends Appearance>(appearance: T): T {
+  // No color stays none (no color dot appears); an icon without a color is grey already.
+  return { ...appearance, color: appearance.color === null ? null : "gray" };
 }
 
 /** A heading name's color: the set color, else `fallback`. */
@@ -801,7 +850,10 @@ export function GroupHeader({
     onToggle();
     onEdit();
   });
-  const color = groupColorValue(group.color, theme);
+  // "Mute when empty": a group showing no workspaces draws its heading grey, whatever its color.
+  const muted = group.muteWhenEmpty && count === 0;
+  const appearance = muted ? mutedAppearance(group) : group;
+  const color = groupColorValue(appearance.color, theme);
   return (
     <Pressable
       ref={contextMenuRef}
@@ -825,7 +877,8 @@ export function GroupHeader({
       <HoverFill visible={reveal.revealed} top={12} theme={theme} />
       <HeadingFold
         collapsed={collapsed}
-        appearance={group}
+        appearance={appearance}
+        muted={muted}
         iconFold={iconFold}
         small={small}
         revealed={reveal.revealed}
@@ -833,14 +886,14 @@ export function GroupHeader({
         theme={theme}
         fontSize={fontSize}
       />
-      <HeadingMark appearance={group} iconFold={iconFold} theme={theme} fontSize={fontSize} />
+      <HeadingMark appearance={appearance} muted={muted} iconFold={iconFold} theme={theme} fontSize={fontSize} />
       <Text
         numberOfLines={1}
         style={{
           flex: 1,
           minWidth: 0,
-          // The group color tints the name too; no color keeps the default text color.
-          color: group.color ? color : theme.colors.foreground,
+          // The group color tints the name too; no color keeps the default text color; muted, it is grey.
+          color: appearance.color ? color : muted ? theme.colors.foregroundMuted : theme.colors.foreground,
           fontSize,
           lineHeight,
           fontWeight: "600",
