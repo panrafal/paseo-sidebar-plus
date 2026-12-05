@@ -51,12 +51,16 @@ export function resolveEntry<T>(
   return undefined;
 }
 
-/** A membership entry: a group that exists, or "ungrouped on purpose". Stale group ids read as no entry. */
+/**
+ * A membership entry: a group that exists, or "ungrouped on purpose". Stale group ids, and project groups (which
+ * hold no projects), read as no entry.
+ */
 export function membershipEntry(doc: GroupsDocument, key: string): Group | null | undefined {
   if (!Object.hasOwn(doc.membership, key)) return undefined;
   const groupId = doc.membership[key];
   if (groupId === EXPLICITLY_UNGROUPED) return null;
-  return doc.groups.find((entry) => entry.id === groupId) ?? undefined;
+  const group = doc.groups.find((entry) => entry.id === groupId);
+  return group && group.projectKey === null ? group : undefined;
 }
 
 /** The group a project shows in, after fallbacks; null when ungrouped. */

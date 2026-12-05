@@ -16,7 +16,10 @@ import { resolveWorkspaceOrder } from "./project-identity";
  * With "Group child workspaces", a child shows with its parent: under a pinned parent it is in the block (its
  * own pin then has no effect), under an unpinned one it is not. A child is pinned on its own only where its parent
  * does not show with it (it is then a top-level row of its project). A workspace placed in a group keeps its
- * project pin in storage; it shows again once the workspace is back in its project.
+ * project pin in storage; it shows again once the workspace is back in its project. *
+ * A list also holds the project's pinned project groups (`g:<group id>`, see `projectGroupToken`), among its
+ * workspaces: a project group pins and unpins like a workspace row. Reading keeps only the tokens of project groups
+ * the project shows (see `projectGroupsOf`); a deleted group's token goes with the group.
  */
 
 export type ProjectPins = Readonly<Record<string, readonly string[]>>;

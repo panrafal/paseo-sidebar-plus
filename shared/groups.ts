@@ -1,5 +1,6 @@
 import { defineSettings } from "@getpaseo/plugin";
 import { z } from "zod";
+import { projectNameKey } from "./project-identity";
 
 /** Named group colors. Stored by name; the client maps each to a display color. */
 export const GROUP_COLORS = ["gray", "red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"] as const;
@@ -47,6 +48,12 @@ const group = z.object({
    * otherwise (missing, itself a subgroup, or this group) the group shows as top-level.
    */
   parentId: z.string().min(1).nullable().default(null),
+  /**
+   * Owning project of a project group (a group inside one project, see `isProjectGroup`): the project node key it
+   * was created under, `ProjectRef.key` in "Project" grouping or `name:<name>` in "Name" grouping. Null for every
+   * other group. A project group has no parent and no subgroups (`parentId` is ignored on it).
+   */
+  projectKey: z.string().min(1).nullable().default(null),
   include: groupInclude.default(DEFAULT_INCLUDE),
 });
 export type Group = z.output<typeof group>;
@@ -68,7 +75,10 @@ export type Group = z.output<typeof group>;
  * the fields above give.
  * `projectPins` lists, per project key (as `membership`: `ProjectRef.key`, or `name:<name>` in project-name grouping),
  * the workspaces pinned to that project, in their display order: they show in a block at the top of the project,
- * above a divider (see `shared/project-pins.ts`). Separate from Paseo's own pin (the Pinned section).
+ * above a divider (see `shared/project-pins.ts`). Separate from Paseo's own pin (the Pinned section). The lists
+ * also hold the project's pinned project groups, as `g:<group id>` tokens (`projectGroupToken`).
+ * A group with `projectKey` is a project group: it shows inside that project, among the project's workspaces
+ * (see `projectGroupsOf`), and holds only that project's workspaces (`ownsWorkspace`).
  */
 export const groupsSettings = defineSettings({
   id: "groups",
@@ -93,23 +103,61 @@ export type GroupsDocument = z.output<typeof groupsSettings.schema>;
 
 export const EMPTY_GROUPS: GroupsDocument = groupsSettings.schema.parse({});
 
-/** The group a project belongs to, or null when ungrouped or its group no longer exists. */
+/** A group inside one project (`Group.projectKey`), rather than a top-level group or a subgroup. */
+export const isProjectGroup = (group: Group): boolean => group.projectKey !== null;
+
+/** A project group's token in a project's pinned list and manual workspace order (workspace keys are JSON arrays). */
+export const projectGroupToken = (groupId: string): string => `g:${groupId}`;
+
+/** The group id of a project group token; null for a workspace key. */
+export function projectGroupIdOf(token: string): string | null {
+  return token.startsWith("g:") && token.length > 2 ? token.slice(2) : null;
+}
+
+/**
+ * The project groups a project node shows, in the groups array order: those owned by its own key or by one of its
+ * `fallbackKeys` (see `shared/project-identity.ts`). In "Project" grouping a project shows the groups made under
+ * its key and under its name's key; in "Name" grouping a merged project shows the groups made under its name's key
+ * and under each member project's key.
+ */
+export function projectGroupsOf(doc: GroupsDocument, key: string, fallbackKeys: readonly string[]): Group[] {
+  const keys = new Set([key, ...fallbackKeys]);
+  return doc.groups.filter((entry) => entry.projectKey !== null && keys.has(entry.projectKey));
+}
+
+/**
+ * The project group may hold the workspace: the workspace's project is the group's project, by its host project
+ * key or its name's key. Always true for other groups.
+ */
+export function ownsWorkspace(group: Group, workspace: { readonly projectKey: string; readonly projectName: string }): boolean {
+  return (
+    group.projectKey === null ||
+    group.projectKey === workspace.projectKey ||
+    group.projectKey === projectNameKey(workspace.projectName)
+  );
+}
+
+/** The group a project belongs to, or null when ungrouped or its group no longer exists (or is a project group). */
 export function groupOfProject(doc: GroupsDocument, projectKey: string): Group | null {
   const groupId = doc.membership[projectKey];
   if (!groupId) return null;
-  return doc.groups.find((entry) => entry.id === groupId) ?? null;
+  const group = doc.groups.find((entry) => entry.id === groupId);
+  return group && !isProjectGroup(group) ? group : null;
 }
 
-/** The group's parent when it is a valid subgroup (the parent exists and is top-level); otherwise null. */
+/**
+ * The group's parent when it is a valid subgroup (the parent exists and is a top-level group); otherwise null.
+ * Project groups have none.
+ */
 export function parentOf(doc: GroupsDocument, group: Group): Group | null {
-  if (!group.parentId || group.parentId === group.id) return null;
+  if (!group.parentId || group.parentId === group.id || isProjectGroup(group)) return null;
   const parent = doc.groups.find((entry) => entry.id === group.parentId);
-  return parent && parent.parentId === null ? parent : null;
+  return parent && parent.parentId === null && !isProjectGroup(parent) ? parent : null;
 }
 
-/** Groups shown at the top level, in display order: groups without a valid parent. */
+/** Groups shown at the top level, in display order: groups without a valid parent, project groups left out. */
 export function topLevelGroups(doc: GroupsDocument): Group[] {
-  return doc.groups.filter((entry) => parentOf(doc, entry) === null);
+  return doc.groups.filter((entry) => !isProjectGroup(entry) && parentOf(doc, entry) === null);
 }
 
 /** A top-level group's subgroups, in display order. */

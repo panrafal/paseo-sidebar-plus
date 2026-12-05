@@ -1,12 +1,23 @@
 import { useCallback } from "react";
 import { type ArrangedGrouping, arrangementKey, withGroupOrder } from "../shared/arrangement";
-import { EMPTY_GROUPS, type Group, type GroupsDocument, groupsSettings, parentOf } from "../shared/groups";
+import {
+  EMPTY_GROUPS,
+  type Group,
+  type GroupsDocument,
+  groupsSettings,
+  isProjectGroup,
+  parentOf,
+  projectGroupToken,
+} from "../shared/groups";
 import { withProjectMembership, withWorkspaceMembership } from "../shared/project-identity";
 import { withProjectPins } from "../shared/project-pins";
 import { useOptimisticSettings } from "./optimistic-settings";
 
-/** Editable group fields; the id is assigned on create and never changes, the parent changes by moving. */
-export type GroupDraft = Omit<Group, "id" | "parentId">;
+/**
+ * Editable group fields; the id is assigned on create and never changes, the parent changes by moving, and a
+ * project group's project is set on create and never changes.
+ */
+export type GroupDraft = Omit<Group, "id" | "parentId" | "projectKey">;
 
 function newGroupId(): string {
   return `g${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
@@ -24,10 +35,16 @@ export function useGroups() {
       values === null ? Promise.resolve(false) : save(patch(values)),
     [values, save],
   );
-  /** Appends a group at the end of the display order; with `parentId`, as the last subgroup of that top-level group. */
+  /**
+   * Appends a group at the end of the display order; with `parentId`, as the last subgroup of that top-level group;
+   * with `projectKey` (a project node key), as a group inside that project (see `isProjectGroup`).
+   */
   const createGroup = useCallback(
-    (draft: GroupDraft, parentId: string | null = null): Promise<boolean> =>
-      update((doc) => ({ ...doc, groups: [...doc.groups, { ...draft, id: newGroupId(), parentId }] })),
+    (draft: GroupDraft, parentId: string | null = null, projectKey: string | null = null): Promise<boolean> =>
+      update((doc) => ({
+        ...doc,
+        groups: [...doc.groups, { ...draft, id: newGroupId(), parentId: projectKey ? null : parentId, projectKey }],
+      })),
     [update],
   );
   const updateGroup = useCallback(
@@ -40,13 +57,19 @@ export function useGroups() {
   );
   /**
    * Removes the group. A subgroup's projects move up to its parent group; a top-level group's projects
-   * become ungrouped and its subgroups become top-level groups.
+   * become ungrouped and its subgroups become top-level groups. A project group's workspaces go back to their
+   * project, and its pin goes from the project's pinned lists.
    */
   const deleteGroup = useCallback(
     (id: string): Promise<boolean> =>
       update((doc) => {
         const target = doc.groups.find((entry) => entry.id === id);
         const parentId = target ? (parentOf(doc, target)?.id ?? null) : null;
+        const token = projectGroupToken(id);
+        const projectPins =
+          target && isProjectGroup(target)
+            ? Object.fromEntries(Object.entries(doc.projectPins).map(([key, list]) => [key, list.filter((entry) => entry !== token)]))
+            : doc.projectPins;
         const reassign = (entries: Record<string, string>) => {
           const next: Record<string, string> = {};
           for (const [key, groupId] of Object.entries(entries)) {
@@ -67,6 +90,7 @@ export function useGroups() {
           membership: reassign(doc.membership),
           workspaceMembership: reassign(doc.workspaceMembership),
           arrangement,
+          projectPins,
         };
       }),
     [update],
@@ -79,10 +103,11 @@ export function useGroups() {
     (id: string, parentId: string | null): Promise<boolean> =>
       update((doc) => {
         const moved = doc.groups.find((entry) => entry.id === id);
-        if (!moved || moved.parentId === parentId) return doc;
+        // A project group stays in its project.
+        if (!moved || moved.parentId === parentId || isProjectGroup(moved)) return doc;
         if (parentId !== null) {
           const parent = doc.groups.find((entry) => entry.id === parentId);
-          if (!parent || parent.id === id || parentOf(doc, parent) !== null) return doc;
+          if (!parent || parent.id === id || isProjectGroup(parent) || parentOf(doc, parent) !== null) return doc;
           if (doc.groups.some((entry) => entry.parentId === id && parentOf(doc, entry)?.id === id)) return doc;
         }
         const others = doc.groups.filter((entry) => entry.id !== id);
