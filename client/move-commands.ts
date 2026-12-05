@@ -125,3 +125,43 @@ export function useMoveCommands(groups: GroupsDocument | null, handlers: MoveCom
     [],
   );
 }
+
+/** What a project pin command does once picked: the view's own pin, and its feedback. */
+export interface ProjectPinCommandHandlers {
+  /** Pins the workspace to its project (true) or unpins it. Resolves false when the save failed. */
+  pin(workspace: PluginWorkspaceSnapshot, pinned: boolean): Promise<boolean>;
+  /** Shows a success toast. */
+  confirm(message: string): void;
+  translate(key: "commands.pinnedToProject" | "commands.unpinnedFromProject" | "commands.pinFailed"): string;
+}
+
+/**
+ * Command Center items "Pin workspace to its project" and "Unpin workspace from its project" (the block at the top
+ * of its project, see `shared/project-pins.ts`) for the workspace on screen, while the view is mounted.
+ */
+export function useProjectPinCommands(handlers: ProjectPinCommandHandlers): void {
+  const latest = useRef(handlers);
+  latest.current = handlers;
+  useEffect(() => {
+    const client = commandClient;
+    if (!client) return;
+    const item = (pinned: boolean) =>
+      client.addCommandCenterItem({
+        id: pinned ? "pin-workspace-to-project" : "unpin-workspace-from-project",
+        title: messages.message(pinned ? "commands.pinToProject" : "commands.unpinFromProject"),
+        icon: pinned ? "ArrowUpToLine" : "ArrowDownFromLine",
+        keywords: pinned ? ["pin", "project", "top"] : ["unpin", "project"],
+        context: "workspace",
+        async onSelect({ workspace }) {
+          const { pin, confirm, translate } = latest.current;
+          // A rejected promise shows as an error toast.
+          if (!(await pin(workspace, pinned))) throw new Error(translate("commands.pinFailed"));
+          confirm(translate(pinned ? "commands.pinnedToProject" : "commands.unpinnedFromProject"));
+        },
+      });
+    const removers = [item(true), item(false)];
+    return () => {
+      for (const remove of removers) remove();
+    };
+  }, []);
+}

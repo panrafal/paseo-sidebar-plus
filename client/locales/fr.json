@@ -368,6 +368,10 @@
     "movedTo": "Déplacé vers {{name}}",
     "movedBack": "Remis dans son projet",
     "moveFailed": "Impossible de déplacer l'espace de travail. Réessayez.",
+    "pinToProject": "Épingler l'espace de travail dans son projet",
+    "unpinFromProject": "Désépingler l'espace de travail de son projet",
+    "pinnedToProject": "Épinglé dans son projet",
+    "unpinnedFromProject": "Désépinglé de son projet",
     "pinFailed": "Impossible de modifier l'épinglage de l'espace de travail. Réessayez."
   }
 }

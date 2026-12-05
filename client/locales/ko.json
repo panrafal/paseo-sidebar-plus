@@ -368,6 +368,10 @@
     "movedTo": "{{name}}(으)로 이동했습니다",
     "movedBack": "프로젝트로 되돌렸습니다",
     "moveFailed": "워크스페이스를 이동하지 못했습니다. 다시 시도하세요.",
+    "pinToProject": "워크스페이스를 프로젝트에 고정",
+    "unpinFromProject": "워크스페이스의 프로젝트 고정 해제",
+    "pinnedToProject": "프로젝트에 고정했습니다",
+    "unpinnedFromProject": "프로젝트 고정을 해제했습니다",
     "pinFailed": "워크스페이스 고정을 변경하지 못했습니다. 다시 시도하세요."
   }
 }

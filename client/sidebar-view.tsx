@@ -86,7 +86,7 @@ import { useStatusChip } from "./urgent-status";
 import { STATUS_SLOT_GAP, STATUS_TITLES, doneDotTone, indicatorColor } from "./status-indicator";
 import { ViewOptionsHeader } from "./view-options";
 import { WorkspaceActionsMenu, type WorkspaceMenuRequest } from "./workspace-actions";
-import { useMoveCommands } from "./move-commands";
+import { useMoveCommands, useProjectPinCommands } from "./move-commands";
 import { WorkspaceDescriptorFeed, useDescriptorStore, usePullRequestIdentities } from "./workspace-descriptors";
 import { type RowProject, type RowTree, WorkspaceRow } from "./workspace-row";
 import { SearchBox } from "./search-box";
@@ -938,6 +938,12 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
     const list = model.projectPinsOf(pin.project);
     return setProjectPins(pin.project, pin.fallbackKeys, pinned ? withPin(list, workspaceKey) : withoutPin(list, workspaceKey), isGone);
   };
+  // Command Center: pin the workspace on screen to its project, or unpin it, as the ⋮ menu does.
+  useProjectPinCommands({
+    pin: (workspace, pinned) => pinToProject(workspace.ref.key, pinned),
+    confirm: (message) => toast.show(message, { variant: "success" }),
+    translate: (key) => t(key),
+  });
   /** Workspace keys of the rows of a rows block (`RowDragItem.scope`) of a container, as rendered. */
   const rowKeysIn = (scope: string, containerId: ContainerId) => {
     const prefix = rowIdOf(containerId, "");

@@ -368,6 +368,10 @@
     "movedTo": "Moved to {{name}}",
     "movedBack": "Moved back to its project",
     "moveFailed": "Couldn't move the workspace. Try again.",
+    "pinToProject": "Pin workspace to its project",
+    "unpinFromProject": "Unpin workspace from its project",
+    "pinnedToProject": "Pinned to its project",
+    "unpinnedFromProject": "Unpinned from its project",
     "pinFailed": "Couldn't change the workspace's pin. Try again."
   }
 }

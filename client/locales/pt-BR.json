@@ -368,6 +368,10 @@
     "movedTo": "Movido para {{name}}",
     "movedBack": "Devolvido ao seu projeto",
     "moveFailed": "Não foi possível mover o espaço de trabalho. Tente novamente.",
+    "pinToProject": "Fixar o espaço de trabalho no seu projeto",
+    "unpinFromProject": "Desafixar o espaço de trabalho do seu projeto",
+    "pinnedToProject": "Fixado no seu projeto",
+    "unpinnedFromProject": "Desafixado do seu projeto",
     "pinFailed": "Não foi possível alterar a fixação do espaço de trabalho. Tente novamente."
   }
 }
