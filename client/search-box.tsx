@@ -1,7 +1,7 @@
 import type { PluginSidebarViewProps } from "@getpaseo/plugin/client";
 import { Icon, TextInput } from "@getpaseo/plugin/client/ui";
 import { useState } from "react";
-import { Pressable, View } from "react-native";
+import { Platform, Pressable, View } from "react-native";
 import { useT } from "./i18n";
 
 /** Search field in the view header: search icon, query input, and a Clear button while a query is typed. Fills the free width. */
@@ -52,7 +52,12 @@ export function SearchBox({
           paddingVertical: 0,
           color: theme.colors.foreground,
           fontSize: 13,
-          lineHeight: 18,
+          // Web: one line centred in the box. Native: the field spans the box's inner height and centres its text
+          // itself; a line height there would put typed text lower than the placeholder (iOS), so the text
+          // would jump down with the first character, when the Clear button appears.
+          ...(Platform.OS === "web"
+            ? { lineHeight: 18 }
+            : { alignSelf: "stretch" as const, textAlignVertical: "center" as const, includeFontPadding: false }),
           borderWidth: 0,
           backgroundColor: "transparent",
           // Web: no focus ring on the input; the search box border already frames it.
@@ -81,7 +86,7 @@ export function SearchBox({
         >
           <Icon name="X" color={clearHovered ? theme.colors.foreground : theme.colors.foregroundMuted} size={14} />
         </Pressable>
-        ) : null}
+      ) : null}
     </View>
   );
 }
