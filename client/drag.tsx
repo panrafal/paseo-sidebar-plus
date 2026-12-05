@@ -28,7 +28,8 @@ const isDomNode = (value: unknown): value is DomNode =>
  * What is being dragged: a group (to another slot of the top level), a subgroup (to another slot of its parent
  * group), a project (to any slot of the top level, a group or a subgroup, or into a group), or a workspace row
  * (reorder among its siblings when its container keeps a manual order; in project groupings, to a slot of a group
- * or subgroup, into one, or back to its project). Slots are among a container's arranged entries (see
+ * or subgroup, into one, or back to its project; a row a group includes automatically reorders below the group's
+ * divider and is placed in the group at a slot above it). Slots are among a container's arranged entries (see
  * `shared/arrangement.ts`): groups and projects at the top level; placed workspaces, subgroups and projects in a
  * group. A project's `groupId` is the group or subgroup the project sits in directly.
  */
@@ -53,8 +54,16 @@ export interface RowDragItem {
   readonly reorder: boolean;
   /** The row can move into groups (project groupings, rows outside Pinned). */
   readonly movable: boolean;
-  /** The group whose own rows hold the row; null when it sits elsewhere (its project, Pinned). */
+  /**
+   * The group whose own rows hold the row; null when it sits elsewhere (its project, Pinned). For a row a group
+   * includes automatically: the group it is placed in, if any (usually null).
+   */
   readonly groupId: string | null;
+  /**
+   * A row a group includes automatically: that group. Over its included rows (`element.autoRows`) it reorders as
+   * before; elsewhere it is placed like any workspace row.
+   */
+  readonly auto: string | null;
   /** A top-level row of a group's own rows: that group, whose arranged entries it moves among. Null otherwise. */
   readonly arranged: string | null;
   /** Element of its project's block while the row is placed in a group: dropping there sends it back. */
@@ -197,6 +206,7 @@ export function useDragController({
   parentOf,
   nestIndent,
   rowIds,
+  autoOnly,
   onDrop,
 }: {
   /**
@@ -210,6 +220,11 @@ export function useDragController({
   nestIndent: number;
   /** Row ids rendered in a rows block (`RowDragItem.scope`), in display order. */
   rowIds(scope: string): readonly string[];
+  /**
+   * The group or subgroup is expanded and shows only workspaces it includes automatically (no arranged entries):
+   * a row dropped on its heading takes its first slot, at the top of its body.
+   */
+  autoOnly(groupId: string): boolean;
   onDrop(item: DragItem, target: DropTarget): void;
 }) {
   const scrollRef = useRef<ScrollView>(null);
@@ -217,8 +232,8 @@ export function useDragController({
   const [dragging, setDragging] = useState<DragItem | null>(null);
   const [armed, setArmed] = useState(false);
   const [target, setTarget] = useState<DropTarget | null>(null);
-  const live = useRef({ entries, parentOf, nestIndent, rowIds, onDrop });
-  live.current = { entries, parentOf, nestIndent, rowIds, onDrop };
+  const live = useRef({ entries, parentOf, nestIndent, rowIds, autoOnly, onDrop });
+  live.current = { entries, parentOf, nestIndent, rowIds, autoOnly, onDrop };
   const session = useRef<Session | null>(null);
   const armedRef = useRef(false);
   const layout = useRef({
@@ -255,6 +270,7 @@ export function useDragController({
         const parent = node.parentElement;
         if (!node.isConnected || !parent) {
           nodes.delete(key);
+          layout.spans.delete(key);
           continue;
         }
         apply(node.getBoundingClientRect().top - parent.getBoundingClientRect().top, node.offsetHeight);
@@ -368,6 +384,9 @@ export function useDragController({
 
     /** A landing as the dragged item's target; null where it cannot go or would not move. */
     const accept = (item: DragItem, land: Landing): DropTarget | null => {
+      // A row over the heading of a group showing only included rows takes the group's first slot (its body top).
+      if (land.kind === "group" && item.kind === "row" && live.current.autoOnly(land.groupId))
+        return accept(item, { kind: "slot", groupId: land.groupId, index: 0 });
       if (land.kind === "group")
         return (item.kind === "project" || item.kind === "row") && land.groupId !== item.groupId ? land : null;
       // Workspaces sit in projects and groups, not at the top level.
@@ -394,7 +413,20 @@ export function useDragController({
         const edge = (layout.headers.get(id) ?? HEADING_FALLBACK) * EXPANDED_EDGE;
         return bounds !== null && pointer >= bounds.y + edge && pointer < bounds.y + bounds.height;
       };
-      if (item.arranged === null) {
+      /** Over the rows a group includes automatically (below its divider); none shown reads as not over them. */
+      const overAuto = (groupId: string) =>
+        live.current.rowIds(element.autoRows(groupId)).length > 0 && inside(element.autoRows(groupId), pointer);
+      if (item.auto !== null && item.movable) {
+        // Below its group's divider it reorders among the included rows (or stays put without "Manual order");
+        // above it, and anywhere else, it is placed like any workspace row.
+        if (overAuto(item.auto))
+          return item.reorder
+            ? position(live.current.rowIds(item.scope).map(element.row), element.row(item.rowId), pointer)
+            : null;
+      } else if (item.movable && item.groupId !== null && overAuto(item.groupId)) {
+        // A row placed in a group does not go among the rows the group includes automatically.
+        return null;
+      } else if (item.arranged === null) {
         // A child reorders among its siblings while over its parent's block (the parent row and the children):
         // above the first sibling (over the parent row) it goes first. Elsewhere in its container the drop
         // cancels rather than landing among rows of another level.

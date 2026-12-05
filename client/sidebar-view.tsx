@@ -724,6 +724,8 @@ function descendantCount(row: RowNode): number {
 type RowDrag = Pick<RowDragItem, "scope" | "container" | "movable" | "groupId"> & {
   /** A group's own rows: the group whose arranged entries their top-level rows move among. */
   readonly arranged?: string;
+  /** Rows the group includes automatically: that group (see `RowDragItem.auto`). */
+  readonly auto?: string;
 };
 
 export function SidebarPlusView({ active, navigation, theme, layout }: PluginSidebarViewProps) {
@@ -941,6 +943,17 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
     },
     nestIndent,
     rowIds: (scope) => rowScopes.get(scope) ?? [],
+    autoOnly: (groupId) => {
+      const node = model.groupNodes.get(groupId);
+      return (
+        projectGrouping &&
+        node !== undefined &&
+        !node.collapsed &&
+        node.entries.length === 0 &&
+        node.rows.hidden === 0 &&
+        (node.auto?.keys.length ?? 0) > 0
+      );
+    },
     onDrop: (item: DragItem, target: DropTarget) => {
       if (item.kind === "row" && target.kind === "position") {
         const rows = model.containers.get(item.containerId);
@@ -1163,7 +1176,9 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
         ) : (
           <Fragment key={row.rowId}>{content}</Fragment>
         );
-      const home = rowDrag.groupId !== null ? model.homeProjectOf(row.key) : null;
+      // An included row is placed like any workspace row: by the group it is placed in, if any.
+      const groupId = rowDrag.auto !== undefined ? model.workspaceGroupOf(row.key) : rowDrag.groupId;
+      const home = groupId !== null ? model.homeProjectOf(row.key) : null;
       const item: DragItem = {
         kind: "row",
         rowId: row.rowId,
@@ -1171,6 +1186,8 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
         containerId: rows.id,
         reorder: rows.reorderable,
         ...rowDrag,
+        groupId,
+        auto: rowDrag.auto ?? null,
         // Children reorder among their siblings only.
         scope,
         home: home && model.projects.has(home) ? element.project(home) : null,
@@ -1196,7 +1213,8 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
   };
   /**
    * The workspaces a group includes automatically, after its arranged entries. They reorder among themselves with
-   * "Manual order" but cannot be dragged to another group: their membership follows the group's rule.
+   * "Manual order" (below the divider); dragged above it, or to another group, they are placed there like any
+   * workspace row. A virtual group's heading only reorders.
    */
   const renderGroupAuto = (node: GroupNode, parent: string, inset: number) => {
     const auto = node.auto;
@@ -1205,7 +1223,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
     const scope = element.autoRows(groupId);
     const plain = renderRows(
       auto.rows,
-      { scope, container: scope, movable: false, groupId },
+      { scope, container: scope, movable: projectGrouping, groupId: null, auto: groupId },
       { outsideProject: true, indent: HEADING_INSET + inset, projectIcons: true },
     );
     const plainOf = new Map(auto.rows.rows.map((row, index) => [row.key, plain[index]]));
@@ -1223,6 +1241,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
         reorder: reorderable,
         movable: false,
         groupId,
+        auto: groupId,
         home: null,
         arranged: null,
       };
@@ -1249,7 +1268,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
         <View onLayout={drag.onLayout(rowsScope, element.row(rowId))} style={{ paddingBottom: 4 }}>
           {renderRows(
             group.rows,
-            { scope: rowsScope, container: rowsScope, movable: false, groupId },
+            { scope: rowsScope, container: rowsScope, movable: projectGrouping, groupId: null, auto: groupId },
             { outsideProject: true, indent: metrics.rowIndent + inset, projectIcons: true },
           )}
           {group.rows.hidden > 0 ? (
