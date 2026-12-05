@@ -32,10 +32,19 @@ export const AUTO_GROUP_BY = ["none", "pullRequest", "pullRequestStack", "name"]
 export type AutoGroupBy = (typeof AUTO_GROUP_BY)[number];
 
 /**
+ * The predefined order of a group's included workspaces: "none" follows the list's Order preference (and their
+ * stored manual order with "Manual order"); any other keeps them in that order, whatever the preference says.
+ */
+export const GROUP_ORDERS = ["none", "name", "activity", "created"] as const;
+export type GroupOrder = (typeof GROUP_ORDERS)[number];
+
+/**
  * Automatic inclusion: with `enabled`, the group also lists every workspace matching all set constraints
  * (empty lists and patterns are no constraint). `hosts` are server ids, `projects` project-name keys
  * (`name:<name>`, so one choice covers the project on every host), `labels` label keys ("" for unlabelled),
  * `statuses` workspace indicators (`WorkspaceIndicator`; an unknown one matches no workspace); `title` and `branch` are case-insensitive regular expression sources. `groupBy` narrows the matches to those it can place (see `qualifiesForGroupBy`) and clusters them.
+ * `order` is the included workspaces' predefined order (`GroupOrder`): with one set they cannot be reordered by
+ * dragging, and their stored manual orders are ignored, yet kept for when it is set back to "none".
  */
 const groupInclude = z.object({
   enabled: z.boolean().default(false),
@@ -47,6 +56,7 @@ const groupInclude = z.object({
   branch: z.string().default(""),
   // An unknown mode (a newer version's) reads as none rather than dropping the document.
   groupBy: z.enum(AUTO_GROUP_BY).catch("none").default("none"),
+  order: z.enum(GROUP_ORDERS).catch("none").default("none"),
 });
 export type GroupInclude = z.output<typeof groupInclude>;
 export const DEFAULT_INCLUDE: GroupInclude = groupInclude.parse({});

@@ -17,7 +17,8 @@ import {
  *
  * The sort is stable: items that compare equal keep their current order, so sorting by name and then by project
  * orders by project, then name. It reads every item of a block (the full orders, filters and caps ignored), so
- * items a filter hides take sorted slots too.
+ * items a filter hides take sorted slots too. A group with a predefined order of its included workspaces
+ * (`GroupInclude.order`) shows them in that order always: only its arranged content sorts.
  */
 
 export type OneTimeSort = BlockSortKey;
@@ -106,7 +107,8 @@ export function planGroupSort(context: GroupSortContext, node: GroupNode, key: O
   const arrangement = arrangedItems.length > 0 && !same(sortedArrangement, arranged) ? sortedArrangement : null;
 
   const orders: Record<string, string[]> = {};
-  if (node.group.include.enabled) {
+  // A group with a predefined order keeps its included workspaces in it (see `GroupInclude.order`): nothing to sort.
+  if (node.group.include.enabled && (node.group.include.order ?? "none") === "none") {
     const nameWithBucket = (token: string, title: string) => {
       const bucket = model.autoBucketOf(node.id, token);
       return bucketedName(bucket?.keyName ?? null, title);

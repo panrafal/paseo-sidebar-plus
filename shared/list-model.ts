@@ -22,11 +22,13 @@ import {
   matchesInclude,
   qualifiesForGroupBy,
 } from "./auto-include";
+import { type BlockSortKey, type SortItem, bucketedName, latestOf, sortBlock, workspaceTimes } from "./block-sort";
 import type { CollapseKind, CollapseTargets } from "./collapse";
 import type { Grouping, SortOrder } from "./display-settings";
 import { type Filters, hasActiveFilters, labelKey, matchesFilters } from "./filters";
 import {
   type Group,
+  type GroupOrder,
   type GroupsDocument,
   isProjectGroup,
   ownsWorkspace,
@@ -523,6 +525,15 @@ export const SORTERS: Record<SortOrder, Comparator> = {
   lastActivity: (a, b) => byTimeDesc(a.lastPromptAt, b.lastPromptAt) || SORTERS.name(a, b),
   created: (a, b) => byTimeDesc(a.createdAt, b.createdAt) || SORTERS.name(a, b),
 };
+
+const GROUP_ORDER_KEYS: Record<GroupOrder, BlockSortKey | null> = {
+  none: null,
+  name: "name",
+  activity: "lastActivity",
+  created: "created",
+};
+/** The block sort key of a group's predefined order of its included workspaces; null for "none" (or unset). */
+const groupOrderKey = (group: Group): BlockSortKey | null => GROUP_ORDER_KEYS[group.include.order] ?? null;
 
 /** Pinned section order, as in Paseo's sidebar: most recently pinned first. */
 const byPinnedAt: Comparator = (a, b) => byTimeDesc(a.pinnedAt, b.pinnedAt) || SORTERS.name(a, b);
@@ -1113,6 +1124,11 @@ export function buildListModel(input: ListModelInput): ListModel {
         else childKeys.set(parent, [child]);
       }
     /**
+     * The group's included workspaces keep their stored manual orders: "Manual order" is on and the group has no
+     * predefined order (`GroupInclude.order`; its stored orders are then kept for when it is set back to "none").
+     */
+    const manualAuto = (group: Group) => manual && groupOrderKey(group) === null;
+    /**
      * The keys a rule includes from `records` (sorted), its group's own rows (`own`) left out: the matches that
      * meet its "Group by" (`qualifiesForGroupBy`) and, with "Group child workspaces", every descendant of one
      * (qualifying or not), in `records` order, then the stored manual order.
@@ -1138,7 +1154,7 @@ export function buildListModel(input: ListModelInput): ListModel {
         }
       }
       const keys = records.filter((record) => included.has(record.key)).map((record) => record.key);
-      const stored = manual ? input.workspaceOrders[autoContainerId(groupId)] : undefined;
+      const stored = manualAuto(group) ? input.workspaceOrders[autoContainerId(groupId)] : undefined;
       return stored ? [...applyStoredOrder(keys, stored, (key) => key)] : keys;
     };
     /** Per PR stack id, the listed workspace of each member PR number (the first one listed), for stack headings. */
@@ -1189,10 +1205,31 @@ export function buildListModel(input: ListModelInput): ListModel {
      * whose parent is included follows it) fall into buckets; buckets of two or more become virtual groups, lone
      * ones plain rows named with their bucket (`prefixes`). `tokens` interleave plain rows and virtual groups by
      * their first member (the display sort), then the stored order; `plain` holds the plain rows' families.
+     *
+     * A group with a predefined order (`GroupInclude.order`) orders them by its key instead, as the group menu's
+     * one-time sort would (`shared/block-sort.ts`): plain rows and virtual groups interleaved (a virtual group by its
+     * bucket's key name and heading, its most recent or newest member), the rows inside each virtual group, and
+     * children among their siblings. A plain row of a bucket sorts by name as `<bucket key name> - <title>`, so PR
+     * buckets sort by PR number. Ties fall back to the title, whatever the list's Order preference.
      */
-    const layoutAuto = (group: Group, rule: CompiledInclude, keys: readonly string[]) => {
+    const layoutAuto = (group: Group, rule: CompiledInclude, unorderedKeys: readonly string[]) => {
       const groupBy = group.include.groupBy;
-      if (groupBy === "none")
+      const sortKey = groupOrderKey(group);
+      const titleSorted = (list: readonly string[]) =>
+        [...list].sort((a, b) => {
+          const left = recordOf.get(a);
+          const right = recordOf.get(b);
+          return left && right ? SORTERS.name(left, right) : 0;
+        });
+      /** A workspace as a block sort item, named `name` (its title by default). */
+      const workspaceItem = (key: string, name?: string): SortItem => {
+        const record = recordOf.get(key);
+        const parent = input.showChildren ? (parentKeys.get(key) ?? null) : null;
+        const times = record ? workspaceTimes(record) : { last: null, created: null };
+        return { token: key, parent, name: name ?? (record ? labelOf(record) : key), projectRank: null, ...times };
+      };
+      if (groupBy === "none") {
+        const keys = sortKey ? sortBlock(titleSorted(unorderedKeys).map((key) => workspaceItem(key)), sortKey) : unorderedKeys;
         return {
           tokens: keys,
           plain: keys,
@@ -1200,7 +1237,8 @@ export function buildListModel(input: ListModelInput): ListModel {
           prefixes: new Map<string, string>(),
           bucketOfRoot: new Map<string, Bucket>(),
         };
-      const included = new Set(keys);
+      }
+      const included = new Set(unorderedKeys);
       /** The top-level included ancestor a workspace follows (itself when its parent is not included). */
       const rootOf = (key: string): string => {
         let current = key;
@@ -1213,10 +1251,10 @@ export function buildListModel(input: ListModelInput): ListModel {
         }
         return current;
       };
-      const roots = new Map(keys.map((key) => [key, rootOf(key)]));
+      const roots = new Map(unorderedKeys.map((key) => [key, rootOf(key)]));
       const bucketOfRoot = new Map<string, Bucket>();
       const bucketSize = new Map<string, number>();
-      for (const key of keys) {
+      for (const key of unorderedKeys) {
         const record = recordOf.get(key);
         if (roots.get(key) !== key || !record) continue;
         const identity = input.pullRequests.get(key);
@@ -1232,6 +1270,20 @@ export function buildListModel(input: ListModelInput): ListModel {
         const bucket = bucketOfRoot.get(roots.get(key) ?? key);
         return bucket && (bucketSize.get(bucket.key) ?? 0) >= 2 ? bucket : null;
       };
+      /** A top-level workspace's sort name: with a bucket, its key name first (as its own row shows it). */
+      const rootName = (key: string): string | undefined => {
+        const bucket = bucketOfRoot.get(key);
+        const record = recordOf.get(key);
+        return bucket && record ? bucketedName(bucketKeyName(bucket, input.pullRequests.get(key), true), labelOf(record)) : undefined;
+      };
+      // Sorted, families keep together and the rows of each virtual group come out in order; the plain rows and
+      // virtual groups are interleaved below.
+      const keys = sortKey
+        ? sortBlock(
+            titleSorted(unorderedKeys).map((key) => workspaceItem(key, roots.get(key) === key ? rootName(key) : undefined)),
+            sortKey,
+          )
+        : unorderedKeys;
       const firstTokens: string[] = [];
       const seenTokens = new Set<string>();
       const bucketByToken = new Map<string, Bucket>();
@@ -1245,8 +1297,28 @@ export function buildListModel(input: ListModelInput): ListModel {
           firstTokens.push(token);
         }
       }
-      const stored = manual ? input.workspaceOrders[autoContainerId(group.id)] : undefined;
-      const tokens = stored ? applyStoredOrder(firstTokens, stored, (token) => token) : firstTokens;
+      /** A plain row or a virtual group as a block sort item (a virtual group by its members, children included). */
+      const tokenItem = (token: string): SortItem => {
+        const bucket = bucketByToken.get(token);
+        if (!bucket) return { ...workspaceItem(token, rootName(token)), parent: null };
+        const members = keys.flatMap((key) => (grouped(key)?.key === bucket.key ? (recordOf.get(key) ?? []) : []));
+        const first = members.find((record) => roots.get(record.key) === record.key);
+        const times = members.map(workspaceTimes);
+        return {
+          token,
+          parent: null,
+          name: bucketedName(bucketKeyName(bucket, first ? input.pullRequests.get(first.key) : undefined, false), bucket.name),
+          projectRank: null,
+          last: latestOf(times.map((entry) => entry.last)),
+          created: latestOf(times.map((entry) => entry.created)),
+        };
+      };
+      const stored = manualAuto(group) ? input.workspaceOrders[autoContainerId(group.id)] : undefined;
+      const tokens = sortKey
+        ? sortBlock(firstTokens.map(tokenItem), sortKey)
+        : stored
+          ? applyStoredOrder(firstTokens, stored, (token) => token)
+          : firstTokens;
       const plainRoots = tokens.filter((token) => !bucketByToken.has(token));
       const plainRootSet = new Set(plainRoots);
       const plain = [...plainRoots, ...keys.filter((key) => roots.get(key) !== key && plainRootSet.has(roots.get(key) ?? key))];
@@ -1254,7 +1326,7 @@ export function buildListModel(input: ListModelInput): ListModel {
         const bucket = bucketByToken.get(token);
         if (!bucket) return [];
         const members = keys.filter((key) => grouped(key)?.key === bucket.key);
-        const order = manual ? input.workspaceOrders[virtualGroupContainerId(group.id, bucket.key)] : undefined;
+        const order = manualAuto(group) ? input.workspaceOrders[virtualGroupContainerId(group.id, bucket.key)] : undefined;
         return [{ bucket, keys: order ? applyStoredOrder(members, order, (key) => key) : members }];
       });
       const prefixes = new Map<string, string>();
@@ -1507,7 +1579,9 @@ export function buildListModel(input: ListModelInput): ListModel {
         // group made under one host's project includes that host's).
         const records = scope ? (buckets.get(scope.key) ?? []).filter((record) => ownsWorkspace(group, record)) : sortedShown;
         const layout = layoutAuto(group, rule, includedKeys(group, rule, records, new Set(rows.keys)));
-        const plainRows = container(autoId, layout.plain, autoContainerId(group.id), manual, true, layout.prefixes);
+        // A predefined order keeps them still (they can still be placed in the group, above its divider).
+        const reorderable = manualAuto(group);
+        const plainRows = container(autoId, layout.plain, autoContainerId(group.id), reorderable, true, layout.prefixes);
         const virtualGroups = layout.buckets.map(({ bucket, keys: members }): VirtualGroupNode => {
           const vgId = virtualGroupContainerId(nodeId, bucket.key);
           const collapseId = virtualGroupCollapseId(group.id, bucket.key);
@@ -1517,7 +1591,7 @@ export function buildListModel(input: ListModelInput): ListModel {
             name: bucket.name,
             collapseId,
             collapsed: isCollapsed("sections", collapseId),
-            rows: container(vgId, members, virtualGroupContainerId(group.id, bucket.key), manual, true),
+            rows: container(vgId, members, virtualGroupContainerId(group.id, bucket.key), reorderable, true),
             urgent: mostUrgent(members, indicators),
           };
         });

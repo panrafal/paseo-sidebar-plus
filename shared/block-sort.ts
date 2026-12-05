@@ -1,6 +1,8 @@
 /**
  * Sorting one block of a group's items (its arranged content, its included workspaces, a virtual group's rows) by a
- * key, families kept together (used by the group menu's one-time sort, `shared/one-time-sort.ts`).
+ * key, families kept together. Shared by the group menu's one-time sort (`shared/one-time-sort.ts`) and a group's
+ * predefined order of its included workspaces (`GroupInclude.order`, see `shared/list-model.ts`), so both order
+ * the same way.
  */
 
 export type BlockSortKey = "name" | "project" | "lastActivity" | "created";

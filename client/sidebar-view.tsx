@@ -1432,8 +1432,8 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
   };
   /**
    * The workspaces a group includes automatically, after its arranged entries. They reorder among themselves with
-   * "Manual order" (below the divider); dragged above it, or to another group, they are placed there like any
-   * workspace row. A virtual group's heading only reorders.
+   * "Manual order" (below the divider) unless the group has a predefined order (`GroupInclude.order`); dragged above
+   * it, or to another group, they are placed there like any workspace row. A virtual group's heading only reorders.
    */
   const renderGroupAuto = (node: GroupNode, parent: string, inset: number) => {
     const auto = node.auto;

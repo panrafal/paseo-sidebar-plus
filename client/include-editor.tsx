@@ -5,7 +5,7 @@ import { type MutableRefObject, type ReactNode, useEffect, useRef, useState } fr
 import { Platform, Pressable, Text, View } from "react-native";
 import { isUnconstrained, patternError } from "../shared/auto-include";
 import { UNLABELLED_KEY, toggleEntry } from "../shared/filters";
-import type { AutoGroupBy, GroupInclude } from "../shared/groups";
+import type { AutoGroupBy, GroupInclude, GroupOrder } from "../shared/groups";
 import { type IncludeChoices, STATUS_SECTION_ORDER } from "../shared/list-model";
 import { type Option, Segmented, SwitchRow, filterSummary } from "./form-controls";
 import { useT } from "./i18n";
@@ -21,7 +21,13 @@ const GROUP_BY_OPTIONS: readonly Option<AutoGroupBy>[] = [
   { label: "fields.pullRequestStack", value: "pullRequestStack" },
   { label: "options.name", value: "name" },
 ];
-/** Widest the "Group by" control gets. */
+const ORDER_OPTIONS: readonly Option<GroupOrder>[] = [
+  { label: "options.none", value: "none" },
+  { label: "options.name", value: "name" },
+  { label: "options.activity", value: "activity" },
+  { label: "options.created", value: "created" },
+];
+/** Widest the "Group by" and "Order" controls get. */
 const GROUP_BY_WIDTH = 340;
 
 /** From this width the four pickers share one row; below it they wrap two per row. */
@@ -188,9 +194,9 @@ function PatternField({
 /**
  * The group editor's automatic inclusion section: a switch, then (when on) host, project, label and status pickers
  * in one row (two per row when narrower, stacked when narrow; empty selection = all), title and branch patterns,
- * and how the matches sub-group ("Group by"). Each picker is a dropdown: a popover under its button on pointer
- * layouts (it stacks over the editor's modal; Escape or a press outside closes only the dropdown), a sheet on
- * touch layouts, listing the choices as check items that stay open while toggled.
+ * how the matches sub-group ("Group by"), and their predefined order ("Order"). Each picker is a dropdown: a
+ * popover under its button on pointer layouts (it stacks over the editor's modal; Escape or a press outside closes
+ * only the dropdown), a sheet on touch layouts, listing the choices as check items that stay open while toggled.
  */
 export function IncludeFields({
   value,
@@ -436,6 +442,25 @@ export function IncludeFields({
                     ? t("include.groupByStackHint")
                     : t("include.groupByPullRequestHint")}
               </Text>
+            ) : null}
+          </View>
+          <View style={{ gap: 6, marginTop: 4 }}>
+            <View style={{ flexDirection: stacked ? "column" : "row", alignItems: stacked ? "flex-start" : "center", gap: 8 }}>
+              <Text numberOfLines={1} style={{ flex: stacked ? undefined : 1, color: theme.colors.foreground, fontSize: 13 }}>
+                {t("options.order")}
+              </Text>
+              <Segmented
+                label={t("options.order")}
+                options={ORDER_OPTIONS}
+                value={value.order}
+                onChange={(order) => onChange({ ...value, order })}
+                disabled={false}
+                width={Math.max(200, Math.min(GROUP_BY_WIDTH, width > 0 ? width : GROUP_BY_WIDTH))}
+                theme={theme}
+              />
+            </View>
+            {value.order !== "none" ? (
+              <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{t("include.orderHint")}</Text>
             ) : null}
           </View>
         </>
