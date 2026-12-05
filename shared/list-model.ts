@@ -1145,11 +1145,16 @@ export function buildListModel(input: ListModelInput): ListModel {
       if (!members) stackMembers.set(identity.stack.id, (members = new Map()));
       if (!members.has(identity.number)) members.set(identity.number, record);
     }
-    /** Per PR (`PullRequestIdentity.pullRequest`, lowercased), its first listed workspace, for PR headings. */
+    /**
+     * Per PR (`PullRequestIdentity.pullRequest`, lowercased), its oldest listed workspace (then by key), for PR
+     * headings: a choice that holds whatever order the hosts' snapshots arrive in.
+     */
     const pullRequestMembers = new Map<string, WorkspaceRecord>();
+    const older = (a: WorkspaceRecord, b: WorkspaceRecord) => byTimeDesc(b.createdAt, a.createdAt) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
     for (const record of listed) {
       const pullRequest = input.pullRequests.get(record.key)?.pullRequest?.toLowerCase();
-      if (pullRequest && !pullRequestMembers.has(pullRequest)) pullRequestMembers.set(pullRequest, record);
+      const known = pullRequest ? pullRequestMembers.get(pullRequest) : undefined;
+      if (pullRequest && (!known || older(record, known) < 0)) pullRequestMembers.set(pullRequest, record);
     }
     /**
      * A stack bucket's heading (`#<base PR> <title>`, see `stackBucketTitle`); a PR bucket's by the same rule
