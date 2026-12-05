@@ -83,6 +83,7 @@ export function ProjectMenu({
   onNewGroup,
   onNewProjectGroup,
   onArchiveMany,
+  onMarkRead = null,
   onClose,
   theme,
 }: {
@@ -90,6 +91,8 @@ export function ProjectMenu({
   anchor: MenuAnchor | null;
   touch: boolean;
   onNewWorkspace(reference: ProjectRef): void;
+  /** Marks every unread workspace under the project read; null hides the item (none unread, or the app cannot). */
+  onMarkRead?: (() => Promise<boolean>) | null;
   /** Opens the Sidebar++ project appearance editor (icon and color). */
   onEdit(project: ProjectTarget): void;
   /** "New group…" on the move page: opens the group editor. */
@@ -217,6 +220,21 @@ export function ProjectMenu({
             onPress={() => onNewProjectGroup(project)}
             theme={theme}
           />
+          {onMarkRead ? (
+            <MenuItem
+              label={t("common.markAllRead")}
+              icon="CircleCheck"
+              disabled={busy}
+              onPress={() => {
+                setBusy(true);
+                void onMarkRead().then((ok) => {
+                  setBusy(false);
+                  if (ok) onClose();
+                });
+              }}
+              theme={theme}
+            />
+          ) : null}
           <MenuSeparator theme={theme} />
           <MenuItem
             label={t("projectMenu.archiveWorkspaces")}

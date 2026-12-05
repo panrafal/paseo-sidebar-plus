@@ -42,6 +42,7 @@ export function GroupMenu({
   projectGroup = null,
   collapse,
   onSort,
+  onMarkRead = null,
   anchor,
   touch,
   onEdit,
@@ -61,6 +62,8 @@ export function GroupMenu({
   collapse: CollapseControls;
   /** "Manual order" is on: sorts the group's blocks once by a key; resolves false when a save failed. Null hides it. */
   onSort: ((key: OneTimeSort) => Promise<boolean>) | null;
+  /** Marks every unread workspace under the group read; null hides the item (none unread, or the app cannot). */
+  onMarkRead?: (() => Promise<boolean>) | null;
   anchor: MenuAnchor | null;
   touch: boolean;
   onEdit(group: Group): void;
@@ -103,6 +106,9 @@ export function GroupMenu({
   const sortItem = onSort ? (
     <MenuItem label={t("groupMenu.sortBy")} icon="ArrowUpDown" disabled={busy || !ready} onPress={() => setPage("sort")} theme={theme} />
   ) : null;
+  const markReadItem = onMarkRead ? (
+    <MenuItem label={t("common.markAllRead")} icon="CircleCheck" disabled={busy} onPress={() => void run(onMarkRead)} theme={theme} />
+  ) : null;
 
   return (
     <ActionMenu
@@ -132,6 +138,7 @@ export function GroupMenu({
             theme={theme}
           />
           {sortItem}
+          {markReadItem}
           <MenuSeparator theme={theme} />
           <MenuItem
             label={t("groupMenu.deleteGroup")}
@@ -149,6 +156,7 @@ export function GroupMenu({
           <MenuItem label={t("groupMenu.editSubgroup")} icon="Pencil" disabled={busy} onPress={() => onEdit(group)} theme={theme} />
           <MenuItem label={t("common.moveToGroup")} icon="FolderInput" disabled={busy} onPress={() => setPage("move")} theme={theme} />
           {sortItem}
+          {markReadItem}
           <MenuSeparator theme={theme} />
           <MenuItem
             label={t("groupMenu.deleteSubgroup")}
@@ -186,6 +194,7 @@ export function GroupMenu({
             theme={theme}
           />
           {sortItem}
+          {markReadItem}
           <MenuSeparator theme={theme} />
           <MenuItem
             label={t("groupMenu.deleteGroup")}

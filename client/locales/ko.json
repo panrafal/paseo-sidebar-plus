@@ -15,6 +15,7 @@
     "copyPath": "경로 복사",
     "copiedPath": "경로를 복사했습니다",
     "dropFailed": "새 배치를 저장하지 못해 되돌렸습니다.",
+    "markAllRead": "모두 읽음으로 표시",
     "moveToGroup": "그룹으로 이동…",
     "newGroup": "새 그룹",
     "newGroupEllipsis": "새 그룹…",

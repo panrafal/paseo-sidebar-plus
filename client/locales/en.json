@@ -15,6 +15,7 @@
     "copyPath": "Copy path",
     "copiedPath": "Copied path",
     "dropFailed": "Couldn't save the new arrangement, so it was undone.",
+    "markAllRead": "Mark all as read",
     "moveToGroup": "Move to group…",
     "newGroup": "New group",
     "newGroupEllipsis": "New group…",

@@ -247,6 +247,14 @@ export const projectKeysOf = (project: ProjectNode): readonly string[] => [
   ...project.groups.flatMap((group) => [...group.rows.keys, ...(group.auto?.keys ?? [])]),
 ];
 
+/** Every workspace under a group heading, however deep: its rows, included rows, subgroups and projects. */
+export const groupKeysOf = (group: GroupNode): readonly string[] => [
+  ...group.rows.keys,
+  ...(group.auto?.keys ?? []),
+  ...group.subgroups.flatMap(groupKeysOf),
+  ...group.projects.flatMap(projectKeysOf),
+];
+
 /**
  * One item of a project's pinned block or of the rest of its rows, in display order: a top-level workspace row
  * (`token`: its workspace key) or a project group (`token`: `g:<group id>`, see `projectGroupToken`).

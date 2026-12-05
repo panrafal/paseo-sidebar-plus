@@ -1,6 +1,6 @@
 import type { WorkspaceIndicator } from "@getpaseo/plugin";
 import type { PluginSidebarViewProps, WorkspaceRef } from "@getpaseo/plugin/client";
-import { useHosts, useProjects } from "@getpaseo/plugin/client";
+import { useHosts, usePaseo, useProjects } from "@getpaseo/plugin/client";
 import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { Platform, Pressable, ScrollView, Text, View } from "react-native";
@@ -26,7 +26,9 @@ import {
   type VirtualGroupNode,
   autoContainerId,
   groupContainerId,
+  groupKeysOf,
   includeChoicesOf,
+  projectKeysOf,
   projectContainerId,
   rowIdOf,
   sectionContainerId,
@@ -99,6 +101,7 @@ import { STATUS_SLOT_GAP, STATUS_TITLES, dividerTone, indicatorColor } from "./s
 import { ViewOptionsHeader } from "./view-options";
 import { WorkspaceActionsMenu, type WorkspaceMenuRequest } from "./workspace-actions";
 import { useMoveCommands, useProjectPinCommands } from "./move-commands";
+import { workspaceReadMarks } from "./fork-sdk";
 import { WorkspaceDescriptorFeed, useDescriptorStore, usePullRequestIdentities } from "./workspace-descriptors";
 import { type RowProject, type RowTree, WorkspaceRow } from "./workspace-row";
 import { SearchBox } from "./search-box";
@@ -1894,6 +1897,34 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
     );
   };
   const menuGroupNode = groupMenuId ? model.groupNodes.get(groupMenuId) : undefined;
+  const paseo = usePaseo();
+  /**
+   * "Mark all as read" of a heading's menu: marks every unread (or failed) workspace among `keys` read, however
+   * deep under the heading. Null when none is unread, or when the app's workspace handle cannot mark (stock Paseo).
+   */
+  const markAllRead = (keys: readonly string[]): (() => Promise<boolean>) | null => {
+    const unread = [...new Set(keys)].flatMap((key) => {
+      const indicator = recordsByKey.get(key)?.indicator;
+      const reference = source.refs.get(key);
+      return reference && (indicator === "attention" || indicator === "failed") ? [reference] : [];
+    });
+    if (unread.length === 0) return null;
+    const marks = unread.map((reference) => {
+      try {
+        return workspaceReadMarks(paseo.workspaces.ref(reference));
+      } catch {
+        // An offline host has no handle.
+        return null;
+      }
+    });
+    if (marks.every((mark) => mark === null)) return null;
+    return async () => {
+      const results = await Promise.allSettled(marks.map((mark) => mark?.markRead()));
+      const failed = results.find((result): result is PromiseRejectedResult => result.status === "rejected");
+      if (failed) toast.error(failed.reason instanceof Error ? failed.reason.message : String(failed.reason));
+      return !failed;
+    };
+  };
   /**
    * The group menu's one-time sort (see `shared/one-time-sort.ts`): the group's arrangement in one save of the
    * groups document, its included workspaces' lists in one save of the workspace order.
@@ -2182,6 +2213,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
           }
           collapse={collapseControls}
           onSort={projectGrouping && settings.manualOrder && menuGroupNode ? (key) => sortGroup(menuGroupNode, key) : null}
+          onMarkRead={menuGroupNode ? markAllRead(groupKeysOf(menuGroupNode)) : null}
           anchor={menuAnchor}
           touch={touch}
           onEdit={(group) => {
@@ -2201,6 +2233,10 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
           anchor={menuAnchor}
           touch={touch}
           onNewWorkspace={(reference) => navigation.openProject(reference)}
+          onMarkRead={(() => {
+            const node = projectMenu ? model.projects.get(projectMenu.key) : undefined;
+            return node ? markAllRead(projectKeysOf(node)) : null;
+          })()}
           onEdit={(target) => {
             setProjectMenu(null);
             setEditingAppearance({ kind: "project", project: target });
