@@ -85,7 +85,15 @@
     "teal": "sarcelle",
     "blue": "bleu",
     "purple": "violet",
-    "pink": "rose"
+    "pink": "rose",
+    "red-muted": "rouge atténué",
+    "orange-muted": "orange atténué",
+    "yellow-muted": "jaune atténué",
+    "green-muted": "vert atténué",
+    "teal-muted": "sarcelle atténué",
+    "blue-muted": "bleu atténué",
+    "purple-muted": "violet atténué",
+    "pink-muted": "rose atténué"
   },
   "a11y": {
     "status": "Statut : {{status}}",

@@ -4,7 +4,18 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 import type { HostColor } from "../shared/display-settings";
 import type { Appearance } from "../shared/appearance";
-import { DEFAULT_INCLUDE, GROUP_COLORS, type Group, type GroupColor, type GroupIcon, isProjectGroup } from "../shared/groups";
+import { mutedColor } from "../shared/color";
+import { themeScheme } from "./fork-sdk";
+import {
+  BASE_GROUP_COLORS,
+  type BaseGroupColor,
+  DEFAULT_INCLUDE,
+  MUTED_GROUP_COLORS,
+  type Group,
+  type GroupColor,
+  type GroupIcon,
+  isProjectGroup,
+} from "../shared/groups";
 import type { IncludeChoices } from "../shared/list-model";
 import { type GroupDraft, useGroups } from "./groups";
 import { useDoublePress } from "./double-press";
@@ -21,7 +32,7 @@ import { APPLE_EMOJI_FONT, useContextMenu } from "./web";
  * Display colors for named group colors, matching the Tailwind-named palette Paseo uses for labels.
  * Gray follows the theme so it stays legible in light and dark mode.
  */
-const GROUP_COLOR_VALUES: Record<Exclude<GroupColor, "gray">, string> = {
+const GROUP_COLOR_VALUES: Record<Exclude<BaseGroupColor, "gray">, string> = {
   red: "#ef4444",
   orange: "#f97316",
   yellow: "#eab308",
@@ -38,9 +49,14 @@ export function hostColorValue(color: HostColor, theme: PluginTheme): string {
   return color === "accent" ? theme.colors.accent : groupColorValue(color, theme);
 }
 
+/** The display color of a named color: the one mapping every tint (names, icons, chips, swatches) goes through. */
 export function groupColorValue(color: GroupColor | null, theme: PluginTheme): string {
   if (!color || color === "gray") return theme.colors.foregroundMuted;
-  return GROUP_COLOR_VALUES[color];
+  if (color.endsWith("-muted")) {
+    const base = color.slice(0, -"-muted".length) as Exclude<BaseGroupColor, "gray">;
+    return mutedColor(GROUP_COLOR_VALUES[base], themeScheme(theme));
+  }
+  return GROUP_COLOR_VALUES[color as Exclude<BaseGroupColor, "gray">];
 }
 
 /** Curated Lucide icons offered in the picker (PascalCase export names). */
@@ -274,44 +290,51 @@ export function AppearanceFields({
     <>
       <View>
         <FieldLabel title={t("editor.color")} theme={theme} />
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-          {[null, ...GROUP_COLORS].map((color) => {
-            const selected = value.color === color;
-            const label = color ?? "none";
-            return (
-              <Pressable
-                key={label}
-                accessibilityRole="radio"
-                accessibilityLabel={t("a11y.color", { color: t(`colors.${label}`) })}
-                accessibilityState={{ selected }}
-                onPress={() => onChange({ ...value, color })}
-                style={{
-                  width: SWATCH + 6,
-                  height: SWATCH + 6,
-                  borderRadius: (SWATCH + 6) / 2,
-                  borderWidth: 2,
-                  borderColor: selected ? (color ? groupColorValue(color, theme) : theme.colors.foregroundMuted) : "transparent",
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                <View
-                  style={{
-                    width: SWATCH,
-                    height: SWATCH,
-                    borderRadius: SWATCH / 2,
-                    alignItems: "center",
-                    justifyContent: "center",
-                    backgroundColor: color ? groupColorValue(color, theme) : "transparent",
-                    borderWidth: color ? 0 : 1,
-                    borderColor: theme.colors.border,
-                  }}
-                >
-                  {color ? null : <Icon name="Ban" color={theme.colors.foregroundMuted} size={14} />}
-                </View>
-              </Pressable>
-            );
-          })}
+        {/* Full-strength colors, then each hue's muted twin under it (none and gray have none). */}
+        <View style={{ gap: 6 }}>
+          {[[null, ...BASE_GROUP_COLORS] as const, [null, null, ...MUTED_GROUP_COLORS] as const].map((row, rowIndex) => (
+            <View key={rowIndex} style={{ flexDirection: "row", gap: 8 }}>
+              {row.map((color, index) => {
+                if (rowIndex === 1 && color === null)
+                  return <View key={`gap${index}`} style={{ width: SWATCH + 6, height: SWATCH + 6 }} />;
+                const selected = value.color === color;
+                const label = color ?? "none";
+                return (
+                  <Pressable
+                    key={label}
+                    accessibilityRole="radio"
+                    accessibilityLabel={t("a11y.color", { color: t(`colors.${label}`) })}
+                    accessibilityState={{ selected }}
+                    onPress={() => onChange({ ...value, color })}
+                    style={{
+                      width: SWATCH + 6,
+                      height: SWATCH + 6,
+                      borderRadius: (SWATCH + 6) / 2,
+                      borderWidth: 2,
+                      borderColor: selected ? (color ? groupColorValue(color, theme) : theme.colors.foregroundMuted) : "transparent",
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    <View
+                      style={{
+                        width: SWATCH,
+                        height: SWATCH,
+                        borderRadius: SWATCH / 2,
+                        alignItems: "center",
+                        justifyContent: "center",
+                        backgroundColor: color ? groupColorValue(color, theme) : "transparent",
+                        borderWidth: color ? 0 : 1,
+                        borderColor: theme.colors.border,
+                      }}
+                    >
+                      {color ? null : <Icon name="Ban" color={theme.colors.foregroundMuted} size={14} />}
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </View>
+          ))}
         </View>
       </View>
 

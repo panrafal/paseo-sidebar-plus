@@ -93,7 +93,15 @@
     "teal": "أزرق مخضر",
     "blue": "أزرق",
     "purple": "بنفسجي",
-    "pink": "وردي"
+    "pink": "وردي",
+    "red-muted": "أحمر باهت",
+    "orange-muted": "برتقالي باهت",
+    "yellow-muted": "أصفر باهت",
+    "green-muted": "أخضر باهت",
+    "teal-muted": "أزرق مخضر باهت",
+    "blue-muted": "أزرق باهت",
+    "purple-muted": "بنفسجي باهت",
+    "pink-muted": "وردي باهت"
   },
   "a11y": {
     "status": "الحالة: {{status}}",

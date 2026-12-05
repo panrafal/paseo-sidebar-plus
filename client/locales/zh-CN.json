@@ -85,7 +85,15 @@
     "teal": "青色",
     "blue": "蓝色",
     "purple": "紫色",
-    "pink": "粉色"
+    "pink": "粉色",
+    "red-muted": "柔和红色",
+    "orange-muted": "柔和橙色",
+    "yellow-muted": "柔和黄色",
+    "green-muted": "柔和绿色",
+    "teal-muted": "柔和青色",
+    "blue-muted": "柔和蓝色",
+    "purple-muted": "柔和紫色",
+    "pink-muted": "柔和粉色"
   },
   "a11y": {
     "status": "状态：{{status}}",

@@ -85,7 +85,15 @@
     "teal": "청록",
     "blue": "파랑",
     "purple": "보라",
-    "pink": "분홍"
+    "pink": "분홍",
+    "red-muted": "차분한 빨강",
+    "orange-muted": "차분한 주황",
+    "yellow-muted": "차분한 노랑",
+    "green-muted": "차분한 초록",
+    "teal-muted": "차분한 청록",
+    "blue-muted": "차분한 파랑",
+    "purple-muted": "차분한 보라",
+    "pink-muted": "차분한 분홍"
   },
   "a11y": {
     "status": "상태: {{status}}",

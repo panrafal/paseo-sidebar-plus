@@ -1,7 +1,7 @@
 import { defineSettings } from "@getpaseo/plugin";
 import { z } from "zod";
 import { filtersSchema } from "./filters";
-import { GROUP_COLORS } from "./groups";
+import { BASE_GROUP_COLORS } from "./groups";
 
 /** Where a row field renders. Line 1 (status dot, title, last activity) is fixed. */
 export const FIELD_PLACEMENTS = ["line2", "line3", "hidden"] as const;
@@ -36,7 +36,7 @@ export const DEFAULT_FIELD_PLACEMENTS: Readonly<Record<RowField, FieldPlacement>
 };
 
 /** Host tag color: none (muted text, no fill), the theme accent, or one of the named group colors. */
-export const HOST_COLORS = ["none", "accent", ...GROUP_COLORS] as const;
+export const HOST_COLORS = ["none", "accent", ...BASE_GROUP_COLORS] as const;
 export type HostColor = (typeof HOST_COLORS)[number];
 
 /** Line 1 text: the workspace title (falling back to its name), its name, or its branch. */

@@ -85,7 +85,15 @@
     "teal": "verde-azulado",
     "blue": "azul",
     "purple": "roxo",
-    "pink": "rosa"
+    "pink": "rosa",
+    "red-muted": "vermelho suave",
+    "orange-muted": "laranja suave",
+    "yellow-muted": "amarelo suave",
+    "green-muted": "verde suave",
+    "teal-muted": "verde-azulado suave",
+    "blue-muted": "azul suave",
+    "purple-muted": "roxo suave",
+    "pink-muted": "rosa suave"
   },
   "a11y": {
     "status": "Status: {{status}}",

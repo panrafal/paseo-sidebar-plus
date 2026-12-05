@@ -2,9 +2,23 @@ import { defineSettings } from "@getpaseo/plugin";
 import { z } from "zod";
 import { projectNameKey } from "./project-identity";
 
-/** Named group colors. Stored by name; the client maps each to a display color. */
-export const GROUP_COLORS = ["gray", "red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"] as const;
+/** The palette's full-strength colors. */
+export const BASE_GROUP_COLORS = ["gray", "red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"] as const;
+/** The muted twin of each hue (gray has none): half as saturated, toward the theme's foreground (see `mutedColor`). */
+export const MUTED_GROUP_COLORS = [
+  "red-muted",
+  "orange-muted",
+  "yellow-muted",
+  "green-muted",
+  "teal-muted",
+  "blue-muted",
+  "purple-muted",
+  "pink-muted",
+] as const;
+/** Named colors of groups, projects and Pinned. Stored by name; the client maps each to a display color. */
+export const GROUP_COLORS = [...BASE_GROUP_COLORS, ...MUTED_GROUP_COLORS] as const;
 export type GroupColor = (typeof GROUP_COLORS)[number];
+export type BaseGroupColor = (typeof BASE_GROUP_COLORS)[number];
 
 /** A group icon: a Lucide export name (PascalCase, e.g. "FolderGit2") or a single emoji. */
 export const groupIcon = z.discriminatedUnion("kind", [

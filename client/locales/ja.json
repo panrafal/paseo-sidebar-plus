@@ -85,7 +85,15 @@
     "teal": "ティール",
     "blue": "青",
     "purple": "紫",
-    "pink": "ピンク"
+    "pink": "ピンク",
+    "red-muted": "くすんだ赤",
+    "orange-muted": "くすんだオレンジ",
+    "yellow-muted": "くすんだ黄",
+    "green-muted": "くすんだ緑",
+    "teal-muted": "くすんだティール",
+    "blue-muted": "くすんだ青",
+    "purple-muted": "くすんだ紫",
+    "pink-muted": "くすんだピンク"
   },
   "a11y": {
     "status": "ステータス：{{status}}",

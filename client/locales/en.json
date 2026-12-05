@@ -85,7 +85,15 @@
     "teal": "teal",
     "blue": "blue",
     "purple": "purple",
-    "pink": "pink"
+    "pink": "pink",
+    "red-muted": "muted red",
+    "orange-muted": "muted orange",
+    "yellow-muted": "muted yellow",
+    "green-muted": "muted green",
+    "teal-muted": "muted teal",
+    "blue-muted": "muted blue",
+    "purple-muted": "muted purple",
+    "pink-muted": "muted pink"
   },
   "a11y": {
     "status": "Status: {{status}}",
