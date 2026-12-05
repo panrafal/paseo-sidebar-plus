@@ -1,4 +1,5 @@
 import { parseToken } from "./arrangement";
+import { type BlockSortKey, type SortItem, bucketedName, latestOf, sortBlock, workspaceTimes } from "./block-sort";
 import {
   type GroupNode,
   type ListModel,
@@ -19,86 +20,7 @@ import {
  * items a filter hides take sorted slots too.
  */
 
-export type OneTimeSort = "name" | "project" | "lastActivity" | "created";
-
-/** One item of a block, in its current order. */
-export interface SortItem {
-  readonly token: string;
-  /** The item it is a child of, within the same block; null for a top-level item. */
-  readonly parent: string | null;
-  readonly name: string;
-  /** Position of its project in the displayed project order; null keeps the item in its slot (a subgroup). */
-  readonly projectRank: number | null;
-  /** Epoch ms of its (or its most recent member's) last activity; null sorts last. */
-  readonly last: number | null;
-  /** Epoch ms of its (or its newest member's) creation; null sorts last. */
-  readonly created: number | null;
-}
-
-const collator = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
-
-/** Newest first; missing times last. */
-const newestFirst = (a: number | null, b: number | null) => (a === null ? (b === null ? 0 : 1) : b === null ? -1 : b - a);
-
-/** Siblings in the new order: a stable sort, except that items without a project rank keep their slots under "Project". */
-function sortSiblings(items: readonly SortItem[], key: OneTimeSort): SortItem[] {
-  if (key === "project") {
-    const movable = items.filter((item) => item.projectRank !== null);
-    const sorted = [...movable].sort((a, b) => (a.projectRank ?? 0) - (b.projectRank ?? 0));
-    let next = 0;
-    return items.map((item) => (item.projectRank === null ? item : sorted[next++]));
-  }
-  const compare =
-    key === "name"
-      ? (a: SortItem, b: SortItem) => collator(a.name, b.name)
-      : key === "lastActivity"
-        ? (a: SortItem, b: SortItem) => newestFirst(a.last, b.last)
-        : (a: SortItem, b: SortItem) => newestFirst(a.created, b.created);
-  return [...items].sort(compare);
-}
-
-/**
- * A block's tokens after the sort, each family after its parent (depth first). With `rootsFirst` the top-level
- * items come first, then the children in that order (the shape of a group's included-workspaces list).
- */
-export function sortBlock(items: readonly SortItem[], key: OneTimeSort, rootsFirst = false): string[] {
-  const byToken = new Map(items.map((item) => [item.token, item]));
-  /** The parent within the block; null when it is not there, or when following parents loops. */
-  const parentOf = (item: SortItem): string | null => {
-    if (item.parent === null || !byToken.has(item.parent)) return null;
-    const seen = new Set([item.token]);
-    for (let current: string | null = item.parent; current !== null; current = byToken.get(current)?.parent ?? null) {
-      if (seen.has(current)) return null;
-      seen.add(current);
-      if (!byToken.has(current)) break;
-    }
-    return item.parent;
-  };
-  const children = new Map<string | null, SortItem[]>();
-  for (const item of items) {
-    const parent = parentOf(item);
-    const list = children.get(parent);
-    if (list) list.push(item);
-    else children.set(parent, [item]);
-  }
-  const roots = sortSiblings(children.get(null) ?? [], key);
-  const descendants: string[] = [];
-  const order: string[] = [];
-  const visit = (item: SortItem, into: string[]) => {
-    into.push(item.token);
-    for (const child of sortSiblings(children.get(item.token) ?? [], key)) visit(child, into);
-  };
-  for (const root of roots) {
-    if (!rootsFirst) {
-      visit(root, order);
-      continue;
-    }
-    const family: string[] = [];
-    visit(root, family);
-    descendants.push(...family.slice(1));
-  }
-  return rootsFirst ? [...roots.map((root) => root.token), ...descendants] : order;
-}
+export type OneTimeSort = BlockSortKey;
 
 /** What a group's sort reads besides the model. */
 export interface GroupSortContext {
@@ -121,14 +43,6 @@ export interface GroupSortPlan {
 
 const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((token, index) => token === b[index]);
 
-const time = (value: string | null): number | null => {
-  if (!value) return null;
-  const parsed = Date.parse(value);
-  return Number.isNaN(parsed) ? null : parsed;
-};
-const latestOf = (values: readonly (number | null)[]): number | null =>
-  values.reduce<number | null>((best, value) => (value !== null && (best === null || value > best) ? value : best), null);
-
 /** The one-time sort of a group node's blocks by `key` (see the module comment). */
 export function planGroupSort(context: GroupSortContext, node: GroupNode, key: OneTimeSort): GroupSortPlan {
   const { model, records, showChildren } = context;
@@ -147,7 +61,6 @@ export function planGroupSort(context: GroupSortContext, node: GroupNode, key: O
     return home === null ? Number.MAX_SAFE_INTEGER : (projectRank.get(home) ?? Number.MAX_SAFE_INTEGER);
   };
   const titleOf = (record: WorkspaceRecord) => record.title ?? record.name;
-  const lastOf = (record: WorkspaceRecord) => time(record.lastPromptAt) ?? time(record.createdAt);
   const workspaceItem = (token: string, workspaceKey: string, parentToken: (parentKey: string) => string, name?: string): SortItem => {
     const record = records.get(workspaceKey);
     return {
@@ -155,8 +68,8 @@ export function planGroupSort(context: GroupSortContext, node: GroupNode, key: O
       parent: showChildren && record?.parentKey ? parentToken(record.parentKey) : null,
       name: name ?? (record ? titleOf(record) : workspaceKey),
       projectRank: rankOfWorkspace(workspaceKey),
-      last: record ? lastOf(record) : null,
-      created: record ? time(record.createdAt) : null,
+      last: record ? workspaceTimes(record).last : null,
+      created: record ? workspaceTimes(record).created : null,
     };
   };
   const membersItem = (token: string, name: string, rank: number | null, members: readonly WorkspaceRecord[]): SortItem => ({
@@ -164,8 +77,8 @@ export function planGroupSort(context: GroupSortContext, node: GroupNode, key: O
     parent: null,
     name,
     projectRank: rank,
-    last: latestOf(members.map(lastOf)),
-    created: latestOf(members.map((record) => time(record.createdAt))),
+    last: latestOf(members.map((record) => workspaceTimes(record).last)),
+    created: latestOf(members.map((record) => workspaceTimes(record).created)),
   });
   const projectMembers = (projectKey: string) =>
     [...records.values()].filter((record) => model.homeProjectOf(record.key) === projectKey);
@@ -196,7 +109,7 @@ export function planGroupSort(context: GroupSortContext, node: GroupNode, key: O
   if (node.group.include.enabled) {
     const nameWithBucket = (token: string, title: string) => {
       const bucket = model.autoBucketOf(node.id, token);
-      return bucket ? `${bucket.keyName} - ${title}` : title;
+      return bucketedName(bucket?.keyName ?? null, title);
     };
     const autoList = model.fullOrderOf(autoContainerId(node.id));
     const autoItems = autoList.map((token): SortItem => {
@@ -207,7 +120,7 @@ export function planGroupSort(context: GroupSortContext, node: GroupNode, key: O
         const first = members[0];
         return membersItem(
           token,
-          bucket ? `${bucket.keyName} - ${bucket.name}` : bucketKey,
+          bucket ? bucketedName(bucket.keyName, bucket.name) : bucketKey,
           first ? rankOfWorkspace(first.key) : Number.MAX_SAFE_INTEGER,
           members,
         );
