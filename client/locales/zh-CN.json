@@ -275,6 +275,7 @@
     "textSize": "文字大小",
     "rowHeight": "行高",
     "indentation": "缩进",
+    "indentOnlyWhenWide": "仅在侧边栏较宽时缩进",
     "iconInsteadOfChevron": "显示图标而非箭头",
     "line2": "第 2 行",
     "line3": "第 3 行",

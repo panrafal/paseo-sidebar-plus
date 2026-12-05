@@ -275,6 +275,7 @@
     "textSize": "Tamanho do texto",
     "rowHeight": "Altura da linha",
     "indentation": "Recuo",
+    "indentOnlyWhenWide": "Recuar só quando a barra lateral estiver larga",
     "iconInsteadOfChevron": "Mostrar ícones em vez de setas",
     "line2": "Linha 2",
     "line3": "Linha 3",

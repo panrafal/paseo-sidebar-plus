@@ -275,6 +275,7 @@
     "textSize": "文字サイズ",
     "rowHeight": "行の高さ",
     "indentation": "インデント",
+    "indentOnlyWhenWide": "サイドバーが広いときだけインデントする",
     "iconInsteadOfChevron": "矢印の代わりにアイコンを表示",
     "line2": "2行目",
     "line3": "3行目",

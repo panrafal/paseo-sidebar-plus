@@ -130,6 +130,34 @@ const INDENT_METRICS: Record<Indentation, number> = { none: 0, small: 4, medium:
  */
 const V1_INDENTATIONS: Record<string, Indentation> = { none: "small", small: "medium", default: "large" };
 
+/**
+ * Paseo's widest desktop sidebar (`MAX_SIDEBAR_WIDTH` in the app's panel store, which plugins cannot import; it is
+ * resizable from 200 to 600px).
+ */
+export const PASEO_MAX_SIDEBAR_WIDTH = 600;
+/** "Indent only when the sidebar is wide": wide is wider than two thirds of Paseo's widest sidebar. */
+export const WIDE_SIDEBAR_WIDTH = Math.round((PASEO_MAX_SIDEBAR_WIDTH * 2) / 3);
+/**
+ * How far past `WIDE_SIDEBAR_WIDTH` a narrow view must grow to count as wide, so a width hovering at the
+ * threshold (a sidebar edge being dragged) does not flip the layout back and forth.
+ */
+const WIDE_HYSTERESIS = 8;
+
+/**
+ * Whether the view counts as wide at `width` (0: not measured yet, so narrow), given whether it did before: wider
+ * than `WIDE_SIDEBAR_WIDTH` once wide, and a little wider than that to become wide.
+ */
+export function isWideSidebar(width: number, wasWide: boolean): boolean {
+  return width > WIDE_SIDEBAR_WIDTH + (wasWide ? 0 : WIDE_HYSTERESIS);
+}
+
+/** The settings the list lays out with: indentation "None" while "Indent only when the sidebar is wide" holds it back. */
+export function effectiveSettings(settings: DisplaySettings, wide: boolean): DisplaySettings {
+  return settings.indentOnlyWhenWide && !wide && settings.indentation !== "none"
+    ? { ...settings, indentation: "none" }
+    : settings;
+}
+
 export function densityMetrics(settings: DisplaySettings): DensityMetrics {
   return {
     ...TEXT_METRICS[settings.textSize],
@@ -230,6 +258,11 @@ export const displaySettings = defineSettings({
     textSize: z.enum(TEXT_SIZES).default("default"),
     rowHeight: z.enum(ROW_HEIGHTS).default("default"),
     indentation: z.enum(INDENTATIONS).default("small"),
+    /**
+     * The indentation applies only while the view is wider than `WIDE_SIDEBAR_WIDTH`; narrower, the list lays out
+     * as with indentation "None" (see `effectiveSettings`).
+     */
+    indentOnlyWhenWide: z.boolean().default(false),
     /**
      * Group, project, and Pinned headings with an icon show it in the collapse chevron's place (not again
      * by the name); pointer layouts show the chevron there while the heading is hovered.

@@ -275,6 +275,7 @@
     "textSize": "Taille du texte",
     "rowHeight": "Hauteur de ligne",
     "indentation": "Retrait",
+    "indentOnlyWhenWide": "Indenter seulement quand la barre latérale est large",
     "iconInsteadOfChevron": "Afficher les icônes à la place des flèches",
     "line2": "Ligne 2",
     "line3": "Ligne 3",

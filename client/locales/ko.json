@@ -275,6 +275,7 @@
     "textSize": "글자 크기",
     "rowHeight": "행 높이",
     "indentation": "들여쓰기",
+    "indentOnlyWhenWide": "사이드바가 넓을 때만 들여쓰기",
     "iconInsteadOfChevron": "화살표 대신 아이콘 표시",
     "line2": "2번째 줄",
     "line3": "3번째 줄",

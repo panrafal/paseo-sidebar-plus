@@ -969,6 +969,14 @@ export function ViewOptionsHeader({
                   theme={theme}
                 />
               </OptionRow>
+              {/* Without indentation there is nothing to hold back. */}
+              <SwitchRow
+                label={t("options.indentOnlyWhenWide")}
+                value={settings.indentOnlyWhenWide}
+                onChange={(value) => void setOption("indentOnlyWhenWide", value)}
+                disabled={disabled || settings.indentation === "none"}
+                theme={theme}
+              />
               <SwitchRow
                 label={t("options.iconInsteadOfChevron")}
                 value={settings.iconInsteadOfChevron}

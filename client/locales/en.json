@@ -275,6 +275,7 @@
     "textSize": "Text size",
     "rowHeight": "Row height",
     "indentation": "Indentation",
+    "indentOnlyWhenWide": "Indent only when the sidebar is wide",
     "iconInsteadOfChevron": "Show icons instead of arrows",
     "line2": "Line 2",
     "line3": "Line 3",

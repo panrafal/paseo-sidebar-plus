@@ -4,7 +4,15 @@ import { useHosts, useProjects } from "@getpaseo/plugin/client";
 import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { Platform, Pressable, ScrollView, Text, View } from "react-native";
-import { type DisplaySettings, LIST_INSET, type ProjectClickAction, densityMetrics, displaySettings } from "../shared/display-settings";
+import {
+  type DisplaySettings,
+  LIST_INSET,
+  type ProjectClickAction,
+  densityMetrics,
+  displaySettings,
+  effectiveSettings,
+  isWideSidebar,
+} from "../shared/display-settings";
 import { mergeVisibleOrder, normalizeQuery } from "../shared/filters";
 import { type Group, isProjectGroup, ownsWorkspace, parentOf, projectGroupToken, subgroupsOf } from "../shared/groups";
 import {
@@ -755,7 +763,19 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
    */
   const touch = Platform.OS !== "web" || layout.compact;
   const { values: displayValues, filters: storedFilters, clearFilters } = useDisplaySettings();
-  const settings = displayValues ?? DEFAULT_SETTINGS;
+  /** The stored preferences, as the preferences sheet shows them. */
+  const storedSettings = displayValues ?? DEFAULT_SETTINGS;
+  /** Scroll view and content widths; the difference is the scrollbar gutter (web, when scrollbars take space). */
+  const [listWidths, setListWidths] = useState({ view: 0, content: 0 });
+  /**
+   * The view is wide enough for "Indent only when the sidebar is wide" (narrow until measured: Paseo's default
+   * sidebar is narrower than the threshold, so the first layout does not jump).
+   */
+  const wideRef = useRef(false);
+  const wide = isWideSidebar(listWidths.view, wideRef.current);
+  wideRef.current = wide;
+  /** The preferences the list lays out with (the indentation held back while the view is narrow). */
+  const settings = useMemo(() => effectiveSettings(storedSettings, wide), [storedSettings, wide]);
   const { state: groupsState, groups: groupsDoc, moveProject, moveWorkspace, arrange, setProjectPins } = useGroups();
   const collapse = useCollapse();
   /** Search query, kept in memory only (not saved). */
@@ -1182,8 +1202,6 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
   const surface = useSurfaceBehind(viewportRef, theme);
   /** Project headings inside a group stick just below the stuck group heading. */
   const [groupHeadingHeight, setGroupHeadingHeight] = useState(0);
-  /** Scroll view and content widths; the difference is the scrollbar gutter (web, when scrollbars take space). */
-  const [listWidths, setListWidths] = useState({ view: 0, content: 0 });
   const scrollbarGutter = listWidths.content > 0 ? Math.max(0, listWidths.view - listWidths.content) : 0;
   const showActiveJump =
     activePlacement !== null && drag.dragging === null && (activePlacement.collapsed !== null || jump.offscreen !== null);
@@ -1918,7 +1936,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
       <View style={{ flex: 1 }}>
         <ViewOptionsHeader
           theme={theme}
-          settings={settings}
+          settings={storedSettings}
           filters={filters}
           filterOptions={filterOptions}
           onNewGroup={() => newGroup()}
