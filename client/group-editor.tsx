@@ -609,9 +609,13 @@ export const FOLD_SLOT_WIDTH = STATUS_SLOT_SIZE;
 /** Extra space after the fold slot, on top of `HEADING_GAP`, so the two add up to a row's `STATUS_SLOT_GAP`. */
 const FOLD_SLOT_TRAIL = STATUS_SLOT_GAP - HEADING_GAP;
 
-/** Size of an icon in a heading's fold slot: at least a row's project icon, so headings read as large as rows. */
-export function foldIconSize(fontSize: number): number {
-  return Math.max(ROW_PROJECT_ICON_SIZE, fontSize + 1);
+/**
+ * Size of an icon in a heading's fold slot: at least a row's project icon, so headings read as large as rows. A
+ * nested heading (`small`: a subgroup, or a virtual group inside a group) draws it at the chevron's size instead,
+ * so it reads as smaller than the top-level headings around it.
+ */
+export function foldIconSize(fontSize: number, small = false): number {
+  return small ? fontSize : Math.max(ROW_PROJECT_ICON_SIZE, fontSize + 1);
 }
 
 /**
@@ -623,7 +627,7 @@ export function foldIconSize(fontSize: number): number {
  *
  * The slot is a row's status slot wide (`FOLD_SLOT_WIDTH`) on every heading kind, with an icon or not, and is
  * followed by a row's status gap, so titles line up across headings and with the rows at the heading's level,
- * and hovering never moves them. An icon is drawn at `foldIconSize`, centred on the slot (spilling evenly into
+ * and hovering never moves them. An icon is drawn at `foldIconSize` (smaller on nested headings), centred on the slot (spilling evenly into
  * the inset and the gap where it is wider); it fits the heading's line height, so the heading keeps its height.
  */
 export function HeadingFold({
@@ -631,6 +635,7 @@ export function HeadingFold({
   appearance,
   fallbackIcon = null,
   iconFold,
+  small = false,
   revealed,
   touch,
   theme,
@@ -641,6 +646,8 @@ export function HeadingFold({
   /** The icon where the appearance has none (a project's default icon, drawn at `foldIconSize`); it takes the slot as a set icon would. */
   fallbackIcon?: ReactNode;
   iconFold: boolean;
+  /** A nested heading (subgroup, virtual group): the icon at the chevron's size (see `foldIconSize`), same slot. */
+  small?: boolean;
   /** The heading is hovered or keyboard-focused. */
   revealed: boolean;
   touch: boolean;
@@ -649,7 +656,7 @@ export function HeadingFold({
 }) {
   const hasIcon = iconFold && (appearance.icon !== null || fallbackIcon !== null);
   const showIcon = hasIcon && (touch || !revealed);
-  const iconSize = foldIconSize(fontSize);
+  const iconSize = foldIconSize(fontSize, small);
   return (
     <View style={{ width: FOLD_SLOT_WIDTH, marginRight: FOLD_SLOT_TRAIL, alignItems: "center", justifyContent: "center" }}>
       {!showIcon ? (
@@ -693,6 +700,7 @@ export function GroupHeader({
   touch,
   iconFold,
   inset = 0,
+  small = false,
   theme,
   fontSize,
   lineHeight,
@@ -717,6 +725,8 @@ export function GroupHeader({
   iconFold: boolean;
   /** Nesting shift of the content (a subgroup); the heading itself, and its hover fill, span the full width. */
   inset?: number;
+  /** A subgroup: a fold-slot icon is drawn smaller than a top-level group's (see `foldIconSize`). */
+  small?: boolean;
   theme: PluginTheme;
   fontSize: number;
   lineHeight: number;
@@ -755,6 +765,7 @@ export function GroupHeader({
         collapsed={collapsed}
         appearance={group}
         iconFold={iconFold}
+        small={small}
         revealed={reveal.revealed}
         touch={touch}
         theme={theme}

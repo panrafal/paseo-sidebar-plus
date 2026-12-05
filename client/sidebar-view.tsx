@@ -535,6 +535,7 @@ function SectionHeader({
   touch,
   iconFold,
   inset = 0,
+  small = false,
   theme,
   fontSize,
   lineHeight,
@@ -558,6 +559,8 @@ function SectionHeader({
   iconFold: boolean;
   /** Nesting shift of the content (a virtual group inside a group); the heading and its hover fill span the full width. */
   inset?: number;
+  /** A virtual group: a fold-slot icon is drawn smaller than a top-level heading's (see `foldIconSize`). */
+  small?: boolean;
   theme: PluginSidebarViewProps["theme"];
   fontSize: number;
   lineHeight: number;
@@ -595,6 +598,7 @@ function SectionHeader({
         collapsed={collapsed}
         appearance={iconAppearance ?? NO_APPEARANCE}
         iconFold={iconFold}
+        small={small}
         revealed={reveal.revealed}
         touch={touch}
         theme={theme}
@@ -1253,6 +1257,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
           touch={touch}
           iconFold={settings.iconInsteadOfChevron}
           inset={inset}
+          small
           theme={theme}
           fontSize={metrics.primaryFontSize}
           lineHeight={metrics.primaryLineHeight}
@@ -1512,6 +1517,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
             touch={touch}
             iconFold={settings.iconInsteadOfChevron}
             inset={inset}
+            small
             theme={theme}
             fontSize={metrics.primaryFontSize}
             lineHeight={metrics.primaryLineHeight}
