@@ -60,7 +60,7 @@ export function membershipEntry(doc: GroupsDocument, key: string): Group | null 
   const groupId = doc.membership[key];
   if (groupId === EXPLICITLY_UNGROUPED) return null;
   const group = doc.groups.find((entry) => entry.id === groupId);
-  return group && group.projectKey === null ? group : undefined;
+  return group && (group.projectKey ?? null) === null ? group : undefined;
 }
 
 /** The group a project shows in, after fallbacks; null when ungrouped. */

@@ -104,7 +104,7 @@ export type GroupsDocument = z.output<typeof groupsSettings.schema>;
 export const EMPTY_GROUPS: GroupsDocument = groupsSettings.schema.parse({});
 
 /** A group inside one project (`Group.projectKey`), rather than a top-level group or a subgroup. */
-export const isProjectGroup = (group: Group): boolean => group.projectKey !== null;
+export const isProjectGroup = (group: Group): boolean => (group.projectKey ?? null) !== null;
 
 /** A project group's token in a project's pinned list and manual workspace order (workspace keys are JSON arrays). */
 export const projectGroupToken = (groupId: string): string => `g:${groupId}`;
@@ -131,7 +131,7 @@ export function projectGroupsOf(doc: GroupsDocument, key: string, fallbackKeys: 
  */
 export function ownsWorkspace(group: Group, workspace: { readonly projectKey: string; readonly projectName: string }): boolean {
   return (
-    group.projectKey === null ||
+    !isProjectGroup(group) ||
     group.projectKey === workspace.projectKey ||
     group.projectKey === projectNameKey(workspace.projectName)
   );
