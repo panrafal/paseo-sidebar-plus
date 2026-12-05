@@ -28,6 +28,7 @@ declare const window: {
   addEventListener(type: "keydown", listener: (event: KeyEvent) => void): void;
   removeEventListener(type: "keydown", listener: (event: KeyEvent) => void): void;
 };
+declare const navigator: { readonly userAgent?: string } | undefined;
 interface DomEvent {
   stopPropagation(): void;
   preventDefault(): void;
@@ -133,6 +134,14 @@ export function isFocusVisible(event: unknown): boolean {
     return true;
   }
 }
+
+/**
+ * Whether emoji are drawn with Apple Color Emoji: iOS, and web on Apple systems (the desktop app on macOS, Safari).
+ * Its glyphs run about 1.2 font sizes wide and tall, larger than Android's and Linux's Noto Color Emoji.
+ */
+export const APPLE_EMOJI_FONT =
+  Platform.OS === "ios" ||
+  (IS_WEB && typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/.test(navigator?.userAgent ?? ""));
 
 export async function openExternal(url: string): Promise<void> {
   if (IS_WEB) {

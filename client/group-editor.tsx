@@ -15,7 +15,7 @@ import { LIST_INSET } from "../shared/display-settings";
 import { ROW_PROJECT_ICON_SIZE, STATUS_SLOT_GAP, STATUS_SLOT_SIZE } from "./status-indicator";
 import { useT } from "./i18n";
 import type { MenuAnchor } from "./popover-menu";
-import { useContextMenu } from "./web";
+import { APPLE_EMOJI_FONT, useContextMenu } from "./web";
 
 /**
  * Display colors for named group colors, matching the Tailwind-named palette Paseo uses for labels.
@@ -122,11 +122,12 @@ const STATUS_ICON_CHOICES = [
 ] as const;
 
 /**
- * An emoji's font size relative to its icon box. Emoji glyphs are wider and taller than their font size (on iOS
- * an Apple Color Emoji glyph runs about 1.2 font sizes from top to bottom), and a text view clips what spills
- * out of its frame: at this scale the glyph fits a line as tall as the box.
+ * An emoji's font size relative to its icon box, so its visible glyph is about as large as a Lucide icon's in the
+ * same box (a 16px box: about 14px across, 1px clear of each edge). Emoji glyphs are drawn wider and taller than
+ * their font size: Apple Color Emoji (iOS, macOS) about 1.2 font sizes, starting a little left of the text origin;
+ * Noto Color Emoji (Android, Linux) about 1.1. A text view also clips what spills out of its frame.
  */
-const EMOJI_SCALE = 0.8;
+const EMOJI_SCALE = APPLE_EMOJI_FONT ? 0.7 : 0.8;
 
 /**
  * A group's icon: Lucide in the group color, or an emoji. Renders nothing when the group has no icon.
