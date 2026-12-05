@@ -108,7 +108,7 @@ export function planGroupSort(context: GroupSortContext, node: GroupNode, key: O
 
   const orders: Record<string, string[]> = {};
   // A group with a predefined order keeps its included workspaces in it (see `GroupInclude.order`): nothing to sort.
-  if (node.group.include.enabled && (node.group.include.order ?? "none") === "none") {
+  if (node.group.include.enabled && node.order === "none") {
     const nameWithBucket = (token: string, title: string) => {
       const bucket = model.autoBucketOf(node.id, token);
       return bucketedName(bucket?.keyName ?? null, title);

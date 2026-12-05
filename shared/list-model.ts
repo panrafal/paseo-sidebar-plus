@@ -37,6 +37,7 @@ import {
   projectGroupsOf,
   subgroupsOf,
   topLevelGroups,
+  groupOrderOf,
 } from "./groups";
 import { applyStoredOrder } from "./pinned-order";
 import {
@@ -283,6 +284,8 @@ export type ArrangedEntry =
 
 export interface GroupNode {
   readonly kind: "group";
+  /** The order its included workspaces are kept in (`groupOrderOf`): its own, else its parent group's. */
+  readonly order: GroupOrder;
   /**
    * Instance id: the group id, except for a project group shown under a project node that does not own it
    * (`<group id>@<project node key>`). Its containers and layout elements are keyed by it.
@@ -540,8 +543,6 @@ const GROUP_ORDER_KEYS: Record<GroupOrder, BlockSortKey | null> = {
   activity: "lastActivity",
   created: "created",
 };
-/** The block sort key of a group's predefined order of its included workspaces; null for "none" (or unset). */
-const groupOrderKey = (group: Group): BlockSortKey | null => GROUP_ORDER_KEYS[group.include.order] ?? null;
 
 /** Pinned section order, as in Paseo's sidebar: most recently pinned first. */
 const byPinnedAt: Comparator = (a, b) => byTimeDesc(a.pinnedAt, b.pinnedAt) || SORTERS.name(a, b);
@@ -1135,6 +1136,8 @@ export function buildListModel(input: ListModelInput): ListModel {
      * The group's included workspaces keep their stored manual orders: "Manual order" is on and the group has no
      * predefined order (`GroupInclude.order`; its stored orders are then kept for when it is set back to "none").
      */
+    /** The block sort key of a group's predefined order (its own, or its parent group's); null for "none". */
+    const groupOrderKey = (group: Group): BlockSortKey | null => GROUP_ORDER_KEYS[groupOrderOf(doc, group)] ?? null;
     const manualAuto = (group: Group) => manual && groupOrderKey(group) === null;
     /**
      * The keys a rule includes from `records` (sorted), its group's own rows (`own`) left out: the matches that
@@ -1635,6 +1638,7 @@ export function buildListModel(input: ListModelInput): ListModel {
       ]);
       const node: GroupNode = {
         kind: "group",
+        order: groupOrderOf(doc, group),
         id: nodeId,
         group,
         parentId,

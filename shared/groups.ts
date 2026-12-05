@@ -175,6 +175,17 @@ export function groupOfProject(doc: GroupsDocument, projectKey: string): Group |
  * The group's parent when it is a valid subgroup (the parent exists and is a top-level group); otherwise null.
  * Project groups have none.
  */
+/**
+ * The order a group keeps its included workspaces in: its own, else (set to "none") the order of its parent group
+ * when that one includes workspaces too, so a subgroup is sorted like the group it sits in.
+ */
+export function groupOrderOf(doc: GroupsDocument, group: Group): GroupOrder {
+  const own = group.include.order ?? "none";
+  if (own !== "none") return own;
+  const parent = parentOf(doc, group);
+  return parent?.include.enabled ? (parent.include.order ?? "none") : "none";
+}
+
 export function parentOf(doc: GroupsDocument, group: Group): Group | null {
   if (!group.parentId || group.parentId === group.id || isProjectGroup(group)) return null;
   const parent = doc.groups.find((entry) => entry.id === group.parentId);
