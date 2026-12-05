@@ -283,8 +283,8 @@ export function WorkspaceActionsMenu({
             trailing={<Icon name="ChevronRight" color={theme.colors.foregroundMuted} size={14} />}
             theme={theme}
           />
-          {/* Pins stay in Pinned, so a pinned workspace has nowhere to move. */}
-          {placement && !target.pinned ? (
+          {/* A pinned workspace can be placed too: it then shows in Pinned and in its group. */}
+          {placement ? (
             <MenuItem
               label={t("common.moveToGroup")}
               icon="FolderInput"

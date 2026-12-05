@@ -858,12 +858,15 @@ export function buildListModel(input: ListModelInput): ListModel {
     }
     /** Pinned and group-placed workspaces leave their project. */
     const inProject = (key: string, pinned: ReadonlySet<string>) => !pinned.has(key) && !placedIn.has(key);
-    /** A group's own rows: placed workspaces in sort order, then the stored manual order. */
-    const groupRows = (records: readonly WorkspaceRecord[], pinned: ReadonlySet<string>) => {
+    /**
+     * A group's own rows: placed workspaces in sort order, then the stored manual order. A pinned workspace that is
+     * placed shows both in Pinned and in its group.
+     */
+    const groupRows = (records: readonly WorkspaceRecord[]) => {
       const rows = new Map<string, string[]>();
       for (const record of records) {
         const groupId = placedIn.get(record.key);
-        if (!groupId || pinned.has(record.key)) continue;
+        if (!groupId) continue;
         const list = rows.get(groupId);
         if (list) list.push(record.key);
         else rows.set(groupId, [record.key]);
@@ -877,8 +880,8 @@ export function buildListModel(input: ListModelInput): ListModel {
     };
     const sortedListed = sorted(listed, comparator);
     const sortedShown = sorted(shown, comparator);
-    const fullGroupRows = groupRows(sortedListed, allPinnedSet);
-    const shownGroupRows = groupRows(sortedShown, pinnedSet);
+    const fullGroupRows = groupRows(sortedListed);
+    const shownGroupRows = groupRows(sortedShown);
 
     // Automatic inclusion: each enabled rule compiled once.
     const rules = new Map<string, CompiledInclude>();
@@ -1096,7 +1099,7 @@ export function buildListModel(input: ListModelInput): ListModel {
     /**
      * A stored token of an item not in the container right now that keeps its slot: a project not listed (an
      * offline host's) whose own membership still puts it here, or a workspace still placed here, itself or by
-     * following its parent (pinned, a background one, or on an offline host).
+     * following its parent (a background one, or on an offline host).
      */
     const keepsSlot = (groupId: string | null) => (token: string): boolean => {
       const item = parseToken(token);
@@ -1140,8 +1143,8 @@ export function buildListModel(input: ListModelInput): ListModel {
     const shownProjects: ProjectNode[] = [];
     for (const key of byProjectOrder([...buckets.keys()])) {
       const records = buckets.get(key) ?? [];
-      // As in Paseo's sidebar, pinned workspaces leave their project, and so do workspaces placed in a group; the
-      // project stays even when all have left.
+      // As in Paseo's sidebar, pinned workspaces leave their project, and so do workspaces placed in a group (a
+      // pinned one placed in a group shows there too); the project stays even when all have left.
       const keys = ordered(key, records.map((record) => record.key)).filter((entry) => inProject(entry, pinnedSet));
       // While searching, projects whose matches are all pinned hide.
       if (searching && keys.length === 0) continue;

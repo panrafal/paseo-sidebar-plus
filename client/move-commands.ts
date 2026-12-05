@@ -21,7 +21,7 @@ export interface MoveCommandHandlers {
   place(workspace: PluginWorkspaceSnapshot, groupId: string | null): Promise<boolean>;
   /** Shows a success toast. */
   confirm(message: string): void;
-  translate(key: "commands.movedTo" | "commands.moveFailed" | "commands.pinnedStays" | "commands.movedBack", name?: string): string;
+  translate(key: "commands.movedTo" | "commands.moveFailed" | "commands.movedBack", name?: string): string;
 }
 
 interface MoveCommand {
@@ -101,8 +101,7 @@ export function useMoveCommands(groups: GroupsDocument | null, handlers: MoveCom
         context: "workspace",
         async onSelect({ workspace }) {
           const { place, confirm, translate } = latest.current;
-          // As in the ⋮ menu: pins stay in Pinned.
-          if (workspace.pinnedAt !== null) throw new Error(translate("commands.pinnedStays"));
+          // A pinned workspace is placed too: it then shows in Pinned and in its group.
           const ok = await place(workspace, groupId);
           // A rejected promise shows as an error toast.
           if (!ok) throw new Error(translate("commands.moveFailed"));

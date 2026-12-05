@@ -365,7 +365,6 @@
     "moveBack": "Devolver el espacio de trabajo a su proyecto",
     "movedTo": "Movido a {{name}}",
     "movedBack": "Devuelto a su proyecto",
-    "moveFailed": "No se pudo mover el espacio de trabajo. Inténtalo de nuevo.",
-    "pinnedStays": "Un espacio de trabajo fijado se queda en Fijados. Desfíjalo primero."
+    "moveFailed": "No se pudo mover el espacio de trabajo. Inténtalo de nuevo."
   }
 }

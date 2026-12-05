@@ -365,7 +365,6 @@
     "moveBack": "Remettre l'espace de travail dans son projet",
     "movedTo": "Déplacé vers {{name}}",
     "movedBack": "Remis dans son projet",
-    "moveFailed": "Impossible de déplacer l'espace de travail. Réessayez.",
-    "pinnedStays": "Un espace de travail épinglé reste dans Épinglés. Désépinglez-le d'abord."
+    "moveFailed": "Impossible de déplacer l'espace de travail. Réessayez."
   }
 }

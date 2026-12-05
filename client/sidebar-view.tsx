@@ -1679,7 +1679,8 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
                     <View onLayout={drag.onLayout(element.pinnedList, element.pinnedSection)}>
                       {renderRows(
                         pinned.rows,
-                        { scope: element.pinnedList, container: element.pinnedList, movable: false, groupId: null },
+                        // In project groupings a pinned row can also be placed in a group (it stays pinned).
+                        { scope: element.pinnedList, container: element.pinnedList, movable: projectGrouping, groupId: null },
                         {
                         outsideProject: true,
                         projectIcons: true,
