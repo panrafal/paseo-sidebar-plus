@@ -5,8 +5,11 @@
  * Tiers, best first:
  * 1. a field equals the query exactly (case-sensitive);
  * 2. a field starts with the query, case-sensitive, then case-insensitive;
- * 3. the whole normalised query appears as one phrase in a normalised field;
- * 4. some of the query's tokens appear in the normalised fields: the more distinct tokens, the better.
+ * 3. the whole normalised query appears as one phrase in a normalised field, starting at a word;
+ * 4. some of the query's words appear in the normalised fields: the more distinct words, the better.
+ *
+ * Words match whole words; only the last word of the query, the one still being typed, also matches as the start
+ * of a word (`foo bar` finds `foo bar*`, not `food` or `rebar`).
  *
  * Normalised: lower-cased, diacritics removed, punctuation and symbols turned into spaces, whitespace collapsed.
  * Within a tier (and token count), a match in the title beats one in the branch, PR number or labels; the list
@@ -63,7 +66,9 @@ export function searchScore(query: string, fields: SearchFields): number | null 
   if (!raw) return null;
   const lower = raw.toLowerCase();
   const normalizedQuery = normalizeForSearch(raw);
-  const tokens = [...new Set(normalizedQuery.split(" ").filter(Boolean))];
+  const queryWords = normalizedQuery.split(" ").filter(Boolean);
+  const lastWord = queryWords[queryWords.length - 1];
+  const tokens = [...new Set(queryWords)];
   const texts = fieldTexts(fields);
   let tier = 0;
   let title = false;
@@ -73,19 +78,26 @@ export function searchScore(query: string, fields: SearchFields): number | null 
       title = isTitle;
     }
   };
-  const normalized = texts.map((entry) => ({ ...entry, normalized: normalizeForSearch(entry.text) }));
+  const normalized = texts.map((entry) => {
+    const text = normalizeForSearch(entry.text);
+    return { ...entry, normalized: text, words: text.split(" ").filter(Boolean) };
+  });
+  /** A whole word of the field, or for the query's last word the start of one. */
+  const hasWord = (words: readonly string[], token: string) =>
+    token === lastWord ? words.some((word) => word.startsWith(token)) : words.includes(token);
   for (const entry of normalized) {
     if (entry.text === raw) consider(TIER_EXACT, entry.title);
     else if (entry.text.startsWith(raw)) consider(TIER_PREFIX, entry.title);
     else if (entry.text.toLowerCase().startsWith(lower)) consider(TIER_PREFIX_ANY_CASE, entry.title);
-    else if (normalizedQuery && entry.normalized.includes(normalizedQuery)) consider(TIER_PHRASE, entry.title);
+    // Padded so the phrase starts at a word; its last word may end inside one.
+    else if (normalizedQuery && ` ${entry.normalized}`.includes(` ${normalizedQuery}`)) consider(TIER_PHRASE, entry.title);
   }
   // Distinct tokens found in any field; the title earns the bonus when it holds one of them.
-  const found = tokens.filter((token) => normalized.some((entry) => entry.normalized.includes(token)));
+  const found = tokens.filter((token) => normalized.some((entry) => hasWord(entry.words, token)));
   if (tier === 0) {
     if (found.length === 0) return null;
     tier = TIER_TOKENS;
-    title = found.some((token) => normalized[0]?.normalized.includes(token) ?? false);
+    title = found.some((token) => hasWord(normalized[0]?.words ?? [], token));
   }
   return tier * TIER_STEP + found.length * TOKEN_STEP + (title ? TITLE_BONUS : 0);
 }
