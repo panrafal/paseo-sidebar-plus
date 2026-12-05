@@ -719,10 +719,8 @@ export function foldIconSize(fontSize: number, small = false): number {
 
 /**
  * A heading's fold slot: the collapse chevron, or, with "Show icons instead of arrows" (`iconFold`) and an
- * icon set, that icon. Pointer layouts swap the icon for the chevron while the heading is hovered or focused,
- * so the slot still says it folds. Touch layouts have no hover: the icon stays (the least surprising choice,
- * as a chevron next to it would undo the point of the option) and tapping the heading still folds it.
- * Headings without an icon keep the chevron.
+ * icon set, that icon. The icon stays there; the fold arrow then follows the heading's name (`HeadingTitle`).
+ * Headings without an icon keep the chevron in the slot.
  *
  * The slot is a row's status slot wide (`FOLD_SLOT_WIDTH`) on every heading kind, with an icon or not, and is
  * followed by a row's status gap, so titles line up across headings and with the rows at the heading's level,
@@ -736,8 +734,6 @@ export function HeadingFold({
   iconFold,
   small = false,
   muted = false,
-  revealed,
-  touch,
   theme,
   fontSize,
 }: {
@@ -750,14 +746,14 @@ export function HeadingFold({
   iconFold: boolean;
   /** A nested heading (subgroup, virtual group): the icon at the chevron's size (see `foldIconSize`), same slot. */
   small?: boolean;
-  /** The heading is hovered or keyboard-focused. */
-  revealed: boolean;
-  touch: boolean;
+  /** Unused since the arrow of an icon heading moved after its name (`HeadingTitle`); kept for callers. */
+  revealed?: boolean;
+  touch?: boolean;
   theme: PluginTheme;
   fontSize: number;
 }) {
   const hasIcon = iconFold && (appearance.icon !== null || fallbackIcon !== null);
-  const showIcon = hasIcon && (touch || !revealed);
+  const showIcon = hasIcon;
   const iconSize = foldIconSize(fontSize, small);
   return (
     <View style={{ width: FOLD_SLOT_WIDTH, marginRight: FOLD_SLOT_TRAIL, alignItems: "center", justifyContent: "center" }}>
@@ -785,6 +781,37 @@ export function HeadingFold({
 export function mutedAppearance<T extends Appearance>(appearance: T): T {
   // No color stays none (no color dot appears); an icon without a color is grey already.
   return { ...appearance, color: appearance.color === null ? null : "gray" };
+}
+
+/**
+ * A heading's name, taking the room between the mark and the trailing part. With "Show icons instead of arrows"
+ * and an icon in the fold slot (`arrow` set), the fold arrow follows the name in the name's color: always while
+ * the heading is open, and only while it is hovered or focused when it is closed (never on touch, which has no
+ * hover: tapping the heading still folds it).
+ */
+export function HeadingTitle({
+  title,
+  color,
+  fontSize,
+  lineHeight,
+  arrow = null,
+}: {
+  title: string;
+  color: string;
+  fontSize: number;
+  lineHeight: number;
+  /** The heading folds on its icon: where its arrow stands. Null keeps the arrow in the fold slot. */
+  arrow?: { collapsed: boolean; revealed: boolean } | null;
+}) {
+  const showArrow = arrow !== null && (!arrow.collapsed || arrow.revealed);
+  return (
+    <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 4 }}>
+      <Text numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color, fontSize, lineHeight, fontWeight: "600" }}>
+        {title}
+      </Text>
+      {showArrow ? <Icon name={arrow.collapsed ? "ChevronRight" : "ChevronDown"} color={color} size={fontSize} /> : null}
+    </View>
+  );
 }
 
 /** A heading name's color: the set color, else `fallback`. */
@@ -887,20 +914,14 @@ export function GroupHeader({
         fontSize={fontSize}
       />
       <HeadingMark appearance={appearance} muted={muted} iconFold={iconFold} theme={theme} fontSize={fontSize} />
-      <Text
-        numberOfLines={1}
-        style={{
-          flex: 1,
-          minWidth: 0,
-          // The group color tints the name too; no color keeps the default text color; muted, it is grey.
-          color: appearance.color ? color : muted ? theme.colors.foregroundMuted : theme.colors.foreground,
-          fontSize,
-          lineHeight,
-          fontWeight: "600",
-        }}
-      >
-        {group.name}
-      </Text>
+      <HeadingTitle
+        title={group.name}
+        // The group color tints the name too; no color keeps the default text color; muted, it is grey.
+        color={appearance.color ? color : muted ? theme.colors.foregroundMuted : theme.colors.foreground}
+        fontSize={fontSize}
+        lineHeight={lineHeight}
+        arrow={iconFold && appearance.icon !== null ? { collapsed, revealed: reveal.revealed && !touch } : null}
+      />
       <HeadingTrailing
         count={count}
         status={collapsed ? status : null}

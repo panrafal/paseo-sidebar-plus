@@ -65,6 +65,7 @@ import {
   HeadingMark,
   foldIconSize,
   groupColorValue,
+  HeadingTitle,
   headingNameColor,
 } from "./group-editor";
 import { type MessageKey, useT } from "./i18n";
@@ -232,19 +233,15 @@ function ProjectHeader({
   const heading = (
     <>
       <HeadingMark appearance={appearance} fallbackIcon={defaultIcon} iconFold={iconFold} theme={theme} fontSize={fontSize} />
-      <Text
-        numberOfLines={1}
-        style={{
-          flex: 1,
-          minWidth: 0,
-          color: headingNameColor(appearance, theme, theme.colors.foregroundMuted),
-          fontSize,
-          lineHeight,
-          fontWeight: "600",
-        }}
-      >
-        {title}
-      </Text>
+      <HeadingTitle
+        title={title}
+        // A project's name reads as the row titles do unless a color is set.
+        color={headingNameColor(appearance, theme, theme.colors.foreground)}
+        fontSize={fontSize}
+        lineHeight={lineHeight}
+        // A project always has an icon (its own or the default one), so with the option it folds on it.
+        arrow={iconFold ? { collapsed, revealed: reveal.revealed && !touch } : null}
+      />
       {hostTag ? (
         <View
           style={{
@@ -505,19 +502,13 @@ function PinnedHeader({
         fontSize={fontSize}
       />
       <HeadingMark appearance={appearance} iconFold={iconFold} theme={theme} fontSize={fontSize} />
-      <Text
-        numberOfLines={1}
-        style={{
-          flex: 1,
-          minWidth: 0,
-          color: headingNameColor(appearance, theme, theme.colors.foregroundMuted),
-          fontSize,
-          lineHeight,
-          fontWeight: "600",
-        }}
-      >
-        {t("pinned.title")}
-      </Text>
+      <HeadingTitle
+        title={t("pinned.title")}
+        color={headingNameColor(appearance, theme, theme.colors.foregroundMuted)}
+        fontSize={fontSize}
+        lineHeight={lineHeight}
+        arrow={iconFold && appearance.icon !== null ? { collapsed, revealed: reveal.revealed && !touch } : null}
+      />
       <HeadingTrailing
         count={count}
         expanded={!collapsed}
@@ -632,12 +623,13 @@ function SectionHeader({
           ) : foldsIcon ? null : (
             <Icon name={icon} color={theme.colors.foregroundMuted} size={fontSize} />
           )}
-          <Text
-            numberOfLines={1}
-            style={{ flex: 1, minWidth: 0, color: theme.colors.foregroundMuted, fontSize, lineHeight, fontWeight: "600" }}
-          >
-            {title}
-          </Text>
+          <HeadingTitle
+            title={title}
+            color={theme.colors.foregroundMuted}
+            fontSize={fontSize}
+            lineHeight={lineHeight}
+            arrow={foldsIcon ? { collapsed, revealed: reveal.revealed && !touch } : null}
+          />
         </>
       )}
       <CountColumn count={count} {...statusChip} outlined={!collapsed} theme={theme} />
