@@ -38,7 +38,42 @@ export type DragItem =
   | { kind: "group"; id: string }
   | { kind: "subgroup"; id: string; parentId: string }
   | { kind: "project"; key: string; groupId: string | null }
+  | ProjectGroupDragItem
   | RowDragItem;
+
+/**
+ * A project group (see `GroupNode.id`): it moves like a project's top-level row and stays in its project. Over the
+ * project heading (below its top edge) or the pinned block it pins at that slot, or reorders among the pins; over the
+ * rest a pinned one unpins (with "Manual order" at the slot), an unpinned one reorders with "Manual order" only.
+ * Anywhere else (another project, a group, the top level) it does not drop.
+ */
+export interface ProjectGroupDragItem {
+  readonly kind: "projectGroup";
+  /** Instance id. */
+  readonly id: string;
+  /** Its block element (a row of its project's pinned block or rest, see `ProjectGroupSlot.block`). */
+  readonly block: string;
+  /** The project node it shows under. */
+  readonly project: string;
+  readonly pinned: boolean;
+  /** The project keeps a manual order. */
+  readonly manual: boolean;
+}
+
+/** A project group as rendered, for row drops into it. */
+export interface ProjectGroupSlot {
+  /** Instance id. */
+  readonly groupId: string;
+  /** The project node it shows under: only that project's rows drop into it. */
+  readonly project: string;
+  /** Its block, registered as a row of its project's pinned block or rest. */
+  readonly block: string;
+  /** The element of its body (heading excluded), when it shows. */
+  readonly body: string;
+  readonly collapsed: boolean;
+  /** The group can hold the workspace (see `ownsWorkspace`): in "Name" grouping a host project's group holds that host's only. */
+  holds(workspaceKey: string): boolean;
+}
 
 /** A workspace row being dragged. Elements are layout ids (see `useDragController`). */
 export interface RowDragItem {
@@ -67,6 +102,11 @@ export interface RowDragItem {
   readonly auto: string | null;
   /** A top-level row of a group's own rows: that group, whose arranged entries it moves among. Null otherwise. */
   readonly arranged: string | null;
+  /**
+   * Project groupings: the project node the workspace belongs to. Only its own project's groups take it; over another
+   * project's group the drop is refused.
+   */
+  readonly project: string | null;
   /** Element of its project's block while the row is placed in a group: dropping there sends it back. */
   readonly home: string | null;
   /**
@@ -181,7 +221,9 @@ const itemElement = (item: DragItem): string =>
       ? element.subgroup(item.id)
       : item.kind === "project"
         ? element.project(item.key)
-        : element.row(item.rowId);
+        : item.kind === "projectGroup"
+          ? item.block
+          : element.row(item.rowId);
 const itemKey = itemElement;
 // Targets are small flat objects built in a fixed key order.
 const sameTarget = (a: DropTarget | null, b: DropTarget | null) => a === b || JSON.stringify(a) === JSON.stringify(b);
@@ -220,6 +262,7 @@ export interface GroupElements {
 export function useDragController({
   entries,
   groupElements,
+  projectGroups,
   rowIds,
   autoOnly,
   onDrop,
@@ -231,6 +274,8 @@ export function useDragController({
   entries(groupId: string | null): readonly ArrangedSlot[];
   /** A group's (subgroup's, project group's) layout elements, by its instance id (see `GroupNode.id`). */
   groupElements(groupId: string): GroupElements;
+  /** The project groups rendered (their project expanded). */
+  projectGroups(): readonly ProjectGroupSlot[];
   /** Row ids rendered in a rows block (`RowDragItem.scope`), in display order. */
   rowIds(scope: string): readonly string[];
   /**
@@ -245,8 +290,8 @@ export function useDragController({
   const [dragging, setDragging] = useState<DragItem | null>(null);
   const [armed, setArmed] = useState(false);
   const [target, setTarget] = useState<DropTarget | null>(null);
-  const live = useRef({ entries, groupElements, rowIds, autoOnly, onDrop });
-  live.current = { entries, groupElements, rowIds, autoOnly, onDrop };
+  const live = useRef({ entries, groupElements, projectGroups, rowIds, autoOnly, onDrop });
+  live.current = { entries, groupElements, projectGroups, rowIds, autoOnly, onDrop };
   const session = useRef<Session | null>(null);
   const armedRef = useRef(false);
   const layout = useRef({
@@ -350,6 +395,8 @@ export function useDragController({
           return { element: element.project(item.key), container: item.groupId };
         case "row":
           return item.arranged !== null ? { element: element.row(item.rowId), container: item.arranged } : null;
+        case "projectGroup":
+          return null;
       }
     };
 
@@ -441,7 +488,37 @@ export function useDragController({
       return { kind: "unpin", project: pin.project, index: pin.manual ? indexAt(rest, null, pointer) : null };
     };
 
+    /**
+     * A row over a project group: refused for another project's rows; over the heading's middle it drops into the group
+     * (its first slot when it shows only included rows), over the body at a slot among its placed rows. Undefined
+     * where the row's other rules apply: outside every project group, over the heading's top edge or a folded
+     * heading's bottom edge (a slot among the project's rows), and over the group's included rows for its own
+     * included or placed rows.
+     */
+    const projectGroupRowTarget = (item: RowDragItem, pointer: number): DropTarget | null | undefined => {
+      const group = live.current.projectGroups().find((entry) => inside(entry.block, pointer));
+      if (!group) return undefined;
+      if (item.project !== group.project || !group.holds(item.key)) return null;
+      const autoRows = element.autoRows(group.groupId);
+      if ((item.auto === group.groupId || item.groupId === group.groupId) && live.current.rowIds(autoRows).length > 0 && inside(autoRows, pointer))
+        return undefined;
+      const bounds = boundsOf(group.block);
+      if (!bounds) return undefined;
+      const heading = Math.min(bounds.height, layout.headers.get(group.block) ?? HEADING_FALLBACK);
+      const offset = pointer - bounds.y;
+      if (offset < heading) {
+        if (group.collapsed ? offset < heading * FOLDED_EDGE || offset >= heading * (1 - FOLDED_EDGE) : offset < heading * EXPANDED_EDGE)
+          return undefined;
+        return accept(item, { kind: "group", groupId: group.groupId });
+      }
+      if (!group.collapsed && inside(group.body, pointer))
+        return accept(item, landing(group.groupId, ownEntry(item)?.element ?? null, pointer, true));
+      return accept(item, { kind: "group", groupId: group.groupId });
+    };
+
     const rowTarget = (item: RowDragItem, pointer: number): DropTarget | null => {
+      const intoGroup = projectGroupRowTarget(item, pointer);
+      if (intoGroup !== undefined) return intoGroup;
       if (item.pin) {
         const pinned = pinTarget(item, item.pin, pointer);
         if (pinned !== undefined) return pinned;
@@ -480,8 +557,32 @@ export function useDragController({
       return accept(item, landing(null, ownEntry(item)?.element ?? null, pointer, true));
     };
 
+    /** A project group: see `ProjectGroupDragItem`. */
+    const projectGroupTarget = (item: ProjectGroupDragItem, pointer: number): DropTarget | null => {
+      const block = element.project(item.project);
+      const bounds = boundsOf(block);
+      if (!bounds) return null;
+      const heading = Math.min(bounds.height, layout.headers.get(block) ?? HEADING_FALLBACK);
+      if (pointer < bounds.y + heading * EXPANDED_EDGE || pointer >= bounds.y + bounds.height) return null;
+      const self = item.block;
+      const pinsElement = element.projectPins(item.project);
+      const pinned = live.current.rowIds(pinsElement).map(element.row);
+      const overHeading = pointer < bounds.y + heading;
+      if (overHeading || (pinned.length > 0 && inside(pinsElement, pointer))) {
+        const index = overHeading ? 0 : indexAt(pinned, self, pointer);
+        if (item.pinned && index === pinned.indexOf(self)) return null;
+        return { kind: "pin", project: item.project, index };
+      }
+      const rest = live.current.rowIds(block).map(element.row);
+      if (item.pinned) return { kind: "unpin", project: item.project, index: item.manual ? indexAt(rest, null, pointer) : null };
+      if (!item.manual) return null;
+      const index = indexAt(rest, self, pointer);
+      return index === rest.indexOf(self) ? null : { kind: "unpin", project: item.project, index };
+    };
+
     const computeTarget = (item: DragItem, pointer: number): DropTarget | null => {
       if (item.kind === "row") return rowTarget(item, pointer);
+      if (item.kind === "projectGroup") return projectGroupTarget(item, pointer);
       const own = ownEntry(item);
       if (!own) return null;
       // Projects go anywhere (from the top level down); groups and subgroups stay among their siblings.
@@ -589,16 +690,17 @@ export function useDragController({
      * of its body while it has none), or among the rows below its divider (their top without "Manual order").
      */
     const pinLine = (item: DragItem, target: DropTarget): number | null => {
-      if (item.kind !== "row" || (target.kind !== "pin" && target.kind !== "unpin")) return null;
+      if ((item.kind !== "row" && item.kind !== "projectGroup") || (target.kind !== "pin" && target.kind !== "unpin")) return null;
       const block = element.project(target.project);
+      const self = itemElement(item);
       if (target.kind === "pin") {
         const pinned = live.current.rowIds(element.projectPins(target.project)).map(element.row);
-        if (pinned.length > 0) return insertionY(pinned, element.row(item.rowId), target.index);
+        if (pinned.filter((id) => id !== self).length > 0) return insertionY(pinned, self, target.index);
         const bounds = boundsOf(block);
         return bounds ? bounds.y + Math.min(bounds.height, layout.headers.get(block) ?? HEADING_FALLBACK) : null;
       }
       const rest = live.current.rowIds(block).map(element.row);
-      if (rest.length > 0) return insertionY(rest, "", target.index ?? 0);
+      if (rest.filter((id) => id !== self).length > 0) return insertionY(rest, self, target.index ?? 0);
       const pins = boundsOf(element.projectPins(target.project));
       return pins ? pins.y + pins.height : null;
     };

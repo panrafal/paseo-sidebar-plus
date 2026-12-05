@@ -1029,6 +1029,29 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
         ? { block: element.subgroup(groupId), body: element.subgroupBody(groupId), inset: 2 * nestIndent }
         : { block: element.group(groupId), body: element.groupBody(groupId), inset: nestIndent };
     },
+    projectGroups: () => {
+      if (!projectGrouping) return [];
+      /** The project shows its body: it and every group around it are expanded. */
+      const open = (project: ProjectNode) => {
+        if (project.collapsed) return false;
+        for (let id = project.groupId; id !== null; ) {
+          const group = model.groupNodes.get(id);
+          if (!group || group.collapsed) return false;
+          id = group.parentId;
+        }
+        return true;
+      };
+      return [...model.projects.values()].filter(open).flatMap((project) =>
+        project.groups.map((node) => ({
+          groupId: node.id,
+          project: project.key,
+          block: projectGroupBlock(project, node),
+          body: element.subgroupBody(node.id),
+          collapsed: node.collapsed,
+          holds: (workspaceKey: string) => canPlace(workspaceKey, node.group.id),
+        })),
+      );
+    },
     rowIds: (scope) => rowScopes.get(scope) ?? [],
     autoOnly: (groupId) => {
       const node = model.groupNodes.get(groupId);
@@ -1065,27 +1088,33 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
           else if (rows.orderKey) reportDrop(setProjectOrder(rows.orderKey, next));
         }
       }
-      if (item.kind === "row" && (target.kind === "pin" || target.kind === "unpin")) {
+      if ((item.kind === "row" || item.kind === "projectGroup") && (target.kind === "pin" || target.kind === "unpin")) {
         const project = model.projects.get(target.project);
         if (!project) return;
-        // The index is among the pinned rows shown; their slots in the full list take the new order, hidden ones
-        // (filtered, offline hosts) keeping theirs. Unpinned with "Manual order", it takes the dropped slot among the
-        // rows below the divider in the same frame (a second document, saved alongside).
+        // A row's token is its workspace key; a project group's is `g:<group id>`.
+        const node = item.kind === "projectGroup" ? model.groupNodes.get(item.id) : undefined;
+        if (item.kind === "projectGroup" && node?.projectKey !== project.key) return;
+        const token = node ? projectGroupToken(node.group.id) : item.kind === "row" ? item.key : null;
+        if (token === null) return;
+        // The index is among the pinned items shown (rows and project groups); their slots in the full list take the
+        // new order, hidden ones (filtered, offline hosts) keeping theirs. Unpinned with "Manual order", it takes the
+        // dropped slot among the items below the divider in the same frame (a second document, saved alongside).
         const full = model.projectPinsOf(project.key);
         if (target.kind === "pin") {
           const visible = rowKeysIn(element.projectPins(project.key), project.pins.id);
-          const next = arrangeVisible(full, moveKey(visible, item.key, target.index));
+          const next = arrangeVisible(full, moveKey(visible, token, target.index));
           reportDrop(setProjectPins(project.key, project.fallbackKeys, next, isGone));
         } else {
-          reportDrop(setProjectPins(project.key, project.fallbackKeys, withoutPin(full, item.key), isGone));
+          if (full.includes(token))
+            reportDrop(setProjectPins(project.key, project.fallbackKeys, withoutPin(full, token), isGone));
           if (target.index !== null && project.rows.orderKey) {
             const rest = rowKeysIn(element.project(project.key), project.rows.id);
-            const next = arrangeVisible(model.fullOrderOf(project.rows.id), moveKey(rest, item.key, target.index));
+            const next = arrangeVisible(model.fullOrderOf(project.rows.id), moveKey(rest, token, target.index));
             reportDrop(setProjectOrder(project.rows.orderKey, next));
           }
         }
       }
-      if (target.kind === "slot" && projectGrouping) {
+      if (target.kind === "slot" && projectGrouping && item.kind !== "projectGroup") {
         const { index } = target;
         // Slots are among a group node's entries; its arrangement and the membership are the group's.
         const groupId = target.groupId === null ? null : groupIdOf(target.groupId);
@@ -1303,6 +1332,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
         scope,
         home: home && model.projects.has(home) ? element.project(home) : null,
         arranged: row.depth === 0 ? (rowDrag.arranged ?? null) : null,
+        project: model.homeProjectOf(row.key),
       };
       return (
         <DragBlock
@@ -1358,6 +1388,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
         home: null,
         arranged: null,
         pin: null,
+        project: null,
       };
       const rowsScope = element.virtualRows(group.rows.id);
       const header = (
@@ -1614,34 +1645,53 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
     const block = projectGroupBlock(project, node);
     const inset = projectGroupInset(project);
     const body = element.subgroupBody(node.id);
+    // It moves like a project's row: among the pins and the rest of its project, never out of it.
+    const item: DragItem = {
+      kind: "projectGroup",
+      id: node.id,
+      block,
+      project: project.key,
+      pinned: node.pinned,
+      manual: settings.manualOrder,
+    };
     return (
-      <View key={`projectGroup:${node.id}`} onLayout={drag.onLayout(block, scope)}>
-        <GroupHeader
-          group={group}
-          collapsed={collapsed}
-          count={node.count}
-          status={collapsed ? node.urgent : null}
-          onToggle={() => void toggle("groups", group.id)}
-          onMenu={(anchor) => {
-            setMenuAnchor(anchor);
-            setGroupMenuId(node.id);
-          }}
-          menuOpen={groupMenuId === node.id}
-          onEdit={() => editGroup(node)}
-          touch={touch}
-          iconFold={settings.iconInsteadOfChevron}
-          inset={inset}
-          small
-          theme={theme}
-          fontSize={metrics.primaryFontSize}
-          lineHeight={metrics.primaryLineHeight}
-        />
+      <DragBlock
+        key={`projectGroup:${node.id}`}
+        drag={drag}
+        lifted={drag.isDragging(item)}
+        raised={drag.raised(block)}
+        onLayout={drag.onLayout(block, scope)}
+        theme={theme}
+      >
+        <DragHandle drag={drag} item={item}>
+          <GroupHeader
+            group={group}
+            collapsed={collapsed}
+            count={node.count}
+            status={collapsed ? node.urgent : null}
+            onToggle={() => void toggle("groups", group.id)}
+            onMenu={(anchor) => {
+              setMenuAnchor(anchor);
+              setGroupMenuId(node.id);
+            }}
+            menuOpen={groupMenuId === node.id}
+            onEdit={() => editGroup(node)}
+            pressProps={pressProps}
+            touch={touch}
+            iconFold={settings.iconInsteadOfChevron}
+            inset={inset}
+            small
+            theme={theme}
+            fontSize={metrics.primaryFontSize}
+            lineHeight={metrics.primaryLineHeight}
+          />
+        </DragHandle>
         {collapsed ? null : hasContent(node) ? (
           <View onLayout={drag.onLayout(body, block)}>{renderGroupBody(node, body, inset + nestIndent)}</View>
         ) : (
           emptyGroup(node, inset)
         )}
-      </View>
+      </DragBlock>
     );
   };
   /** Dashed placeholder for a group or subgroup with nothing to show; `inset`: its heading's nesting shift. */
