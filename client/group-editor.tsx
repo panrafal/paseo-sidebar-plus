@@ -1,7 +1,7 @@
 import type { PluginTheme, WorkspaceIndicator } from "@getpaseo/plugin";
 import { Icon, Modal, TextInput } from "@getpaseo/plugin/client/ui";
 import { type ReactNode, useEffect, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Platform, Pressable, Text, View } from "react-native";
 import type { HostColor } from "../shared/display-settings";
 import type { Appearance } from "../shared/appearance";
 import { DEFAULT_INCLUDE, GROUP_COLORS, type Group, type GroupColor, type GroupIcon, isProjectGroup } from "../shared/groups";
@@ -125,9 +125,11 @@ const STATUS_ICON_CHOICES = [
  * An emoji's font size relative to its icon box, so its visible glyph is about as large as a Lucide icon's in the
  * same box (a 16px box: about 14px across, 1px clear of each edge). Emoji glyphs are drawn wider and taller than
  * their font size: Apple Color Emoji (iOS, macOS) about 1.2 font sizes, starting a little left of the text origin;
- * Noto Color Emoji (Android, Linux) about 1.1. A text view also clips what spills out of its frame.
+ * Noto Color Emoji (Android, Linux) about 1.1. A native text view also clips what spills out of its frame, so the
+ * iOS app keeps the glyph inside the box; on the web (the desktop app on macOS) nothing clips, and the glyph fills
+ * the box so emoji icons read as large as the Lucide and project icons beside them.
  */
-const EMOJI_SCALE = APPLE_EMOJI_FONT ? 0.7 : 0.8;
+const EMOJI_SCALE = Platform.OS === "ios" ? 0.7 : APPLE_EMOJI_FONT ? 0.85 : 0.8;
 
 /**
  * A group's icon: Lucide in the group color, or an emoji. Renders nothing when the group has no icon.
