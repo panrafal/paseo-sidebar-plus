@@ -111,8 +111,12 @@ export function useWorkspaceRecords(): { records: readonly WorkspaceRecord[]; re
 
 /** Records, refs, the filters as applied, and their choices: what the list model and the header need. */
 export interface ListSource {
+  /** Every workspace the list shows, those waiting out an undo bar left out (`pendingArchive`). */
   readonly records: readonly WorkspaceRecord[];
+  /** Every workspace's ref, those waiting out an undo bar included (they are not archived yet). */
   readonly refs: ReadonlyMap<string, WorkspaceRef>;
+  /** Workspaces hidden while their archive waits out its undo bar, or is on its way to the host. */
+  readonly pendingArchive: ReadonlySet<string>;
   readonly filters: Filters;
   readonly filterOptions: FilterOptions;
   readonly hostLabels: ReadonlyMap<string, string>;
@@ -121,10 +125,17 @@ export interface ListSource {
   readonly filtersActive: boolean;
 }
 
-/** Every workspace as a record, and the stored filters resolved against what is available. */
-export function useListSource(settings: DisplaySettings, storedFilters: Filters): ListSource {
+/**
+ * Every workspace as a record, and the stored filters resolved against what is available. Workspaces in
+ * `pendingArchive` are left out of the records, so no row, count, cap or status roll-up includes them.
+ */
+export function useListSource(settings: DisplaySettings, storedFilters: Filters, pendingArchive: ReadonlySet<string>): ListSource {
   const hosts = useHosts();
-  const { records, refs } = useWorkspaceRecords();
+  const { records: allRecords, refs } = useWorkspaceRecords();
+  const records = useMemo(
+    () => (pendingArchive.size === 0 ? allRecords : allRecords.filter((record) => !pendingArchive.has(record.key))),
+    [allRecords, pendingArchive],
+  );
   const hostLabels = useMemo(() => new Map(hosts.map((host) => [host.serverId, host.label])), [hosts]);
   const hostOrder = useMemo(() => hosts.map((host) => host.serverId), [hosts]);
   return useMemo(() => {
@@ -136,8 +147,9 @@ export function useListSource(settings: DisplaySettings, storedFilters: Filters)
       projects: new Set(filterOptions.projects.map((project) => project.key)),
       labels: new Set(filterOptions.labels.map((label) => label.key)),
     });
-    return { records, refs, filters, filterOptions, hostLabels, hostOrder, filtersActive: hasActiveFilters(filters) };
-  }, [hostOrder, hostLabels, storedFilters, records, refs, settings.showBackground]);
+    const filtersActive = hasActiveFilters(filters);
+    return { records, refs, pendingArchive, filters, filterOptions, hostLabels, hostOrder, filtersActive };
+  }, [hostOrder, hostLabels, storedFilters, records, refs, pendingArchive, settings.showBackground]);
 }
 
 export interface ListModelOptions {
@@ -191,6 +203,7 @@ export function useListModel(source: ListSource, options: ListModelOptions): Lis
         activeKey: options.activeKey,
         showChildren: settings.showChildWorkspaces,
         pullRequests: options.pullRequests,
+        pendingArchive: source.pendingArchive,
       }),
     [
       source,

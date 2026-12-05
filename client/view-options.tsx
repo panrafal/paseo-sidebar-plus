@@ -845,6 +845,13 @@ export function ViewOptionsHeader({
                 disabled={disabled}
                 theme={theme}
               />
+              <SwitchRow
+                label={t("options.confirmArchive")}
+                value={settings.confirmArchive}
+                onChange={(value) => void setOption("confirmArchive", value)}
+                disabled={disabled}
+                theme={theme}
+              />
               {/* Project headers only: project grouping only. */}
               <OptionRow label={t("options.openTopWorkspace")} theme={theme}>
                 <Segmented

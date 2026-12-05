@@ -298,6 +298,7 @@
     "compact": "コンパクト",
     "roomy": "ゆったり",
     "collapseByDefault": "セクションを既定で折りたたむ",
+    "confirmArchive": "アーカイブ前に確認する",
     "sectionRows": "セクションごとの行数",
     "sectionAge": "次より古いものを非表示（日）",
     "searchField": "検索フィールド",
@@ -345,6 +346,15 @@
     "close": "閉じる",
     "empty": "このプロジェクトにアーカイブできるワークスペースはありません。",
     "noMatches": "条件に一致するワークスペースはありません。"
+  },
+  "archiveUndo": {
+    "archived": "{{name}} をアーカイブしました",
+    "archivedCount_one": "{{count}}件のワークスペースをアーカイブしました",
+    "archivedCount_other": "{{count}}件のワークスペースをアーカイブしました",
+    "undo": "元に戻す",
+    "undoA11y": "アーカイブを元に戻す",
+    "archiveNow": "今すぐアーカイブ",
+    "failed": "{{name}} をアーカイブできませんでした: {{message}}"
   },
   "review": {
     "approved": "承認済み",

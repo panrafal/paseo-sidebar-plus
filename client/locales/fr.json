@@ -298,6 +298,7 @@
     "compact": "Compacte",
     "roomy": "Aérée",
     "collapseByDefault": "Replier les sections par défaut",
+    "confirmArchive": "Confirmer avant d'archiver",
     "sectionRows": "Lignes par section",
     "sectionAge": "Masquer au-delà de (jours)",
     "searchField": "Champ de recherche",
@@ -345,6 +346,15 @@
     "close": "Fermer",
     "empty": "Aucun espace de travail à archiver dans ce projet.",
     "noMatches": "Aucun espace de travail ne correspond au filtre."
+  },
+  "archiveUndo": {
+    "archived": "{{name}} archivé",
+    "archivedCount_one": "{{count}} espace de travail archivé",
+    "archivedCount_other": "{{count}} espaces de travail archivés",
+    "undo": "Annuler",
+    "undoA11y": "Annuler l'archivage",
+    "archiveNow": "Archiver maintenant",
+    "failed": "Impossible d'archiver {{name}} : {{message}}"
   },
   "review": {
     "approved": "Approuvé",

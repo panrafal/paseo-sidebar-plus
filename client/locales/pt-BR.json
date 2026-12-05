@@ -298,6 +298,7 @@
     "compact": "Compacta",
     "roomy": "Espaçosa",
     "collapseByDefault": "Recolher seções por padrão",
+    "confirmArchive": "Confirmar antes de arquivar",
     "sectionRows": "Linhas por seção",
     "sectionAge": "Ocultar mais antigos que (dias)",
     "searchField": "Campo de busca",
@@ -345,6 +346,15 @@
     "close": "Fechar",
     "empty": "Nenhum workspace para arquivar neste projeto.",
     "noMatches": "Nenhum workspace corresponde ao filtro."
+  },
+  "archiveUndo": {
+    "archived": "{{name}} arquivado",
+    "archivedCount_one": "{{count}} workspace arquivado",
+    "archivedCount_other": "{{count}} workspaces arquivados",
+    "undo": "Desfazer",
+    "undoA11y": "Desfazer o arquivamento",
+    "archiveNow": "Arquivar agora",
+    "failed": "Não foi possível arquivar {{name}}: {{message}}"
   },
   "review": {
     "approved": "Aprovado",

@@ -204,6 +204,11 @@ export const displaySettings = defineSettings({
     manualOrder: z.boolean().default(false),
     /** Clicking a project header: "off" toggles collapse; "single" opens the top workspace (the chevron toggles). */
     openTopWorkspaceOn: z.enum(PROJECT_CLICK_ACTIONS).default("off").catch("off"),
+    /**
+     * Archiving one workspace (row button, ⋮ menu) asks first. Off, it hides the workspace at once and archives it
+     * when the undo bar runs out (see `client/archive-undo.tsx`). The project's bulk archive always asks.
+     */
+    confirmArchive: z.boolean().default(true),
     /** With projects on several hosts: split ungrouped projects by host and tag grouped projects with their host. */
     showHosts: z.boolean().default(true),
     /** Host tag color per host, keyed by server id; unset hosts use the accent. */

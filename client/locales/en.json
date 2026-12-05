@@ -298,6 +298,7 @@
     "compact": "Compact",
     "roomy": "Roomy",
     "collapseByDefault": "Collapse sections by default",
+    "confirmArchive": "Confirm before archiving",
     "sectionRows": "Rows per section",
     "sectionAge": "Hide older than (days)",
     "searchField": "Search field",
@@ -345,6 +346,15 @@
     "close": "Close",
     "empty": "No workspaces to archive in this project.",
     "noMatches": "No workspaces match the filter."
+  },
+  "archiveUndo": {
+    "archived": "Archived {{name}}",
+    "archivedCount_one": "Archived {{count}} workspace",
+    "archivedCount_other": "Archived {{count}} workspaces",
+    "undo": "Undo",
+    "undoA11y": "Undo archiving",
+    "archiveNow": "Archive now",
+    "failed": "Could not archive {{name}}: {{message}}"
   },
   "review": {
     "approved": "Approved",

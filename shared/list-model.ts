@@ -498,6 +498,11 @@ export interface ListModelInput {
    * and for the search (PR numbers).
    */
   readonly pullRequests: ReadonlyMap<string, PullRequestIdentity>;
+  /**
+   * Workspaces left out of `records` while their archive waits out its undo bar (see `client/archive-undo.tsx`):
+   * not shown anywhere, yet not archived either, so stored pins and placements keep them.
+   */
+  readonly pendingArchive?: ReadonlySet<string>;
 }
 
 const labelOf = (record: WorkspaceRecord) => record.title ?? record.name;
@@ -902,7 +907,7 @@ export function buildListModel(input: ListModelInput): ListModel {
   const recordHosts = new Set(input.records.map((record) => record.hostId));
   /** An archived workspace: its host's workspaces are loaded, and it is not among them. */
   const gone = (key: string) => {
-    if (recordKeys.has(key)) return false;
+    if (recordKeys.has(key) || input.pendingArchive?.has(key)) return false;
     const hostId = hostOfWorkspaceKey(key);
     return hostId !== null && recordHosts.has(hostId);
   };

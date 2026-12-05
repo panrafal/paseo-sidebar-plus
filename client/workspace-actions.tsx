@@ -86,7 +86,8 @@ const byLabel = (workspace: PluginWorkspaceSnapshot) => workspace.labels;
  * its project, labels, archive. Labels and the archive
  * confirmation open as pages inside the same menu (popover on pointer layouts, sheet on touch, see
  * `ActionMenu`). Rename edits the row title in place on pointer layouts (`onRenameInline`), and is a page with
- * a field otherwise. `initialPage` "archive" opens on the confirmation, whose Cancel then closes the menu.
+ * a field otherwise. `initialPage` "archive" opens on the confirmation, whose Cancel then closes the menu. With
+ * `onArchiveNow` Archive asks nothing (the view opens no confirmation for a row's archive button either).
  */
 export function WorkspaceActionsMenu({
   reference,
@@ -99,6 +100,7 @@ export function WorkspaceActionsMenu({
   projectGroups = [],
   projectPin,
   onProjectPin,
+  onArchiveNow = null,
   onClose,
   theme,
 }: {
@@ -122,6 +124,11 @@ export function WorkspaceActionsMenu({
   projectPin: { readonly pinned: boolean } | null;
   /** Pins the workspace to its project (true, at the end of its pinned block) or unpins it; false when the save failed. */
   onProjectPin(pinned: boolean): Promise<boolean>;
+  /**
+   * "Confirm before archiving" off: Archive skips the confirmation and hands the workspace to the view, which hides
+   * it and archives it after its undo bar (see `client/archive-undo.tsx`). Null keeps the confirmation page.
+   */
+  onArchiveNow?: (() => void) | null;
   /** Starts the row's inline title editor; null keeps rename as a page of the menu. */
   onRenameInline: (() => void) | null;
   onClose(): void;
@@ -319,7 +326,18 @@ export function WorkspaceActionsMenu({
             />
           ) : null}
           <MenuSeparator theme={theme} />
-          <MenuItem label={t("workspaceMenu.archiveEllipsis")} icon="Archive" danger disabled={busy} onPress={() => goTo("archive")} theme={theme} />
+          <MenuItem
+            label={onArchiveNow ? t("workspaceMenu.archive") : t("workspaceMenu.archiveEllipsis")}
+            icon="Archive"
+            danger
+            disabled={busy}
+            onPress={() => {
+              if (!onArchiveNow) return goTo("archive");
+              onClose();
+              onArchiveNow();
+            }}
+            theme={theme}
+          />
         </>
       ) : null}
 

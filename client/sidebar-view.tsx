@@ -1,5 +1,5 @@
 import type { WorkspaceIndicator } from "@getpaseo/plugin";
-import type { PluginSidebarViewProps } from "@getpaseo/plugin/client";
+import type { PluginSidebarViewProps, WorkspaceRef } from "@getpaseo/plugin/client";
 import { useHosts, useProjects } from "@getpaseo/plugin/client";
 import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
@@ -98,6 +98,7 @@ import { useSectionReveal } from "./reveal";
 import { useMinuteNow } from "./snapshot-fields";
 import { cutoffOf } from "../shared/section-cap";
 import { useListModel, useListSource } from "./use-list-model";
+import { UNDO_BAR_GAP, UndoArchiveBar, useArchiveUndo } from "./archive-undo";
 import { stickyStyle, useContextMenu, useSurfaceBehind } from "./web";
 
 const DEFAULT_SETTINGS: DisplaySettings = displaySettings.schema.parse({});
@@ -799,8 +800,16 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
   /** The workspace whose ⋮ actions menu is open, the page it opened on, and the row it opened from. */
   const [menuFor, setMenuFor] = useState<WorkspaceMenuRequest | null>(null);
   const rowMenus = useMemo(() => new RowMenuStore(), []);
+  /**
+   * "Confirm before archiving" off: archives a workspace without asking, behind the undo bar (set once the list
+   * source is known); null asks first.
+   */
+  const archiveWithoutAsking = useRef<((reference: WorkspaceRef) => void) | null>(null);
   const openWorkspaceMenu = useCallback(
     (request: WorkspaceMenuRequest) => {
+      // A row's archive button opens the confirmation, unless archiving does not ask.
+      const archiveNow = archiveWithoutAsking.current;
+      if (request.page === "archive" && archiveNow) return archiveNow(request.reference);
       setMenuAnchor(request.anchor);
       setMenuFor(request);
       rowMenus.setOwner(request.owner);
@@ -823,7 +832,11 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
   const hosts = useHosts();
   const labelColors = useLabelColorResolver();
   const hostAppearance = useHostAppearanceResolver(theme, settings.hostDisplay, settings.hostColors);
-  const source = useListSource(settings, storedFilters);
+  /** Workspaces archived without asking: hidden at once, archived when their undo bar runs out. */
+  const archiveUndo = useArchiveUndo();
+  const source = useListSource(settings, storedFilters, archiveUndo.hidden);
+  const { prune: pruneArchives } = archiveUndo;
+  useEffect(() => pruneArchives(source.refs), [pruneArchives, source.refs]);
   const { filters, filterOptions, hostLabels } = source;
   const filtersActive = source.filtersActive;
   /** Filters or a search narrow the list. */
@@ -1233,6 +1246,16 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
   const endsBeforeRow = (entries: readonly { readonly kind: string }[], index: number): boolean =>
     settings.indentation === "none" && entries[index + 1]?.kind === "row";
   const recordsByKey = useMemo(() => new Map(source.records.map((record) => [record.key, record])), [source.records]);
+  archiveWithoutAsking.current = settings.confirmArchive
+    ? null
+    : (reference) => {
+        const record = recordsByKey.get(reference.key);
+        archiveUndo.archiveLater(reference, record ? (record.title ?? record.name) : reference.key);
+      };
+  /** The undo bar's height while it shows, so the jump pills stack above it and the last rows scroll clear of it. */
+  const [undoBarHeight, setUndoBarHeight] = useState(0);
+  const bottomClearance =
+    jumpPillsClearance(metrics.secondaryLineHeight) + (undoBarHeight > 0 ? undoBarHeight + UNDO_BAR_GAP : 0);
   /**
    * A row's project, for the icon that leads it outside its project's heading: the project node it belongs to in
    * the project groupings (a merged project in "Project name"), else its own project; appearance resolves as on
@@ -1923,7 +1946,8 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
               style={{ flex: 1 }}
               // Always there, pills shown or not, so the list does not jump when they appear. Padding sits
               // after the last row, so rows keep their content offsets (drag geometry and jump measurement).
-              contentContainerStyle={{ paddingBottom: jumpPillsClearance(metrics.secondaryLineHeight) }}
+              // The undo bar adds its height while it shows.
+              contentContainerStyle={{ paddingBottom: bottomClearance }}
               scrollEnabled={!drag.locked}
               scrollEventThrottle={16}
               onScroll={(event) => {
@@ -2087,8 +2111,16 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
                 theme={theme}
                 fontSize={metrics.secondaryFontSize}
                 lineHeight={metrics.secondaryLineHeight}
+                lift={undoBarHeight > 0 ? undoBarHeight + UNDO_BAR_GAP : 0}
               />
             ) : null}
+            <UndoArchiveBar
+              archives={archiveUndo}
+              theme={theme}
+              fontSize={metrics.primaryFontSize}
+              lineHeight={metrics.primaryLineHeight}
+              onHeight={setUndoBarHeight}
+            />
           </View>
         </RowMenuContext.Provider>
         </RowSurfaceContext.Provider>
@@ -2152,6 +2184,9 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
             newGroup(null, project ? editorProjectOf(project) : { key: target.key, title: target.title, hosts: target.members.length > 1 });
           }}
           onArchiveMany={(target) => {
+            // The sheet lists the project's workspaces: those waiting out the undo bar go to the host first, so it
+            // does not offer them again.
+            archiveUndo.commitAll();
             setArchiveBack(projectMenu);
             setProjectMenu(null);
             setArchivingMany(target);
@@ -2234,6 +2269,11 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
           projectGroups={menuFor && projectGrouping ? projectGroupChoices(menuFor.reference.key) : []}
           projectPin={menuFor ? model.projectPinOf(menuFor.reference.key) : null}
           onProjectPin={(pinned) => (menuFor ? pinToProject(menuFor.reference.key, pinned) : Promise.resolve(false))}
+          onArchiveNow={
+            menuFor && archiveWithoutAsking.current
+              ? () => archiveWithoutAsking.current?.(menuFor.reference)
+              : null
+          }
           onClose={closeWorkspaceMenu}
           theme={theme}
         />

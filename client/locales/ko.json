@@ -298,6 +298,7 @@
     "compact": "좁게",
     "roomy": "넓게",
     "collapseByDefault": "기본적으로 섹션 접기",
+    "confirmArchive": "보관 전에 확인",
     "sectionRows": "섹션당 행 수",
     "sectionAge": "다음보다 오래된 항목 숨기기(일)",
     "searchField": "검색 필드",
@@ -345,6 +346,15 @@
     "close": "닫기",
     "empty": "이 프로젝트에 보관할 워크스페이스가 없습니다.",
     "noMatches": "필터와 일치하는 워크스페이스가 없습니다."
+  },
+  "archiveUndo": {
+    "archived": "{{name}}을(를) 보관했습니다",
+    "archivedCount_one": "워크스페이스 {{count}}개를 보관했습니다",
+    "archivedCount_other": "워크스페이스 {{count}}개를 보관했습니다",
+    "undo": "실행 취소",
+    "undoA11y": "보관 실행 취소",
+    "archiveNow": "지금 보관",
+    "failed": "{{name}}을(를) 보관하지 못했습니다: {{message}}"
   },
   "review": {
     "approved": "승인됨",

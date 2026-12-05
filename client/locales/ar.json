@@ -326,6 +326,7 @@
     "compact": "مضغوط",
     "roomy": "واسع",
     "collapseByDefault": "طي الأقسام افتراضيًا",
+    "confirmArchive": "التأكيد قبل الأرشفة",
     "sectionRows": "الصفوف لكل قسم",
     "sectionAge": "إخفاء الأقدم من (أيام)",
     "searchField": "حقل البحث",
@@ -389,6 +390,19 @@
     "close": "إغلاق",
     "empty": "لا توجد مساحات عمل للأرشفة في هذا المشروع.",
     "noMatches": "لا توجد مساحات عمل مطابقة للتصفية."
+  },
+  "archiveUndo": {
+    "archived": "تمت أرشفة {{name}}",
+    "archivedCount_zero": "تمت أرشفة {{count}}",
+    "archivedCount_one": "تمت أرشفة {{count}}",
+    "archivedCount_two": "تمت أرشفة {{count}}",
+    "archivedCount_few": "تمت أرشفة {{count}}",
+    "archivedCount_many": "تمت أرشفة {{count}}",
+    "archivedCount_other": "تمت أرشفة {{count}}",
+    "undo": "تراجع",
+    "undoA11y": "التراجع عن الأرشفة",
+    "archiveNow": "الأرشفة الآن",
+    "failed": "تعذّرت أرشفة {{name}}: {{message}}"
   },
   "review": {
     "approved": "تمت الموافقة",

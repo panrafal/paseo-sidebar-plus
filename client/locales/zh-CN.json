@@ -298,6 +298,7 @@
     "compact": "紧凑",
     "roomy": "宽松",
     "collapseByDefault": "默认折叠分区",
+    "confirmArchive": "归档前确认",
     "sectionRows": "每个分区的行数",
     "sectionAge": "隐藏早于（天）",
     "searchField": "搜索框",
@@ -345,6 +346,15 @@
     "close": "关闭",
     "empty": "此项目中没有可归档的工作区。",
     "noMatches": "没有符合筛选条件的工作区。"
+  },
+  "archiveUndo": {
+    "archived": "已归档 {{name}}",
+    "archivedCount_one": "已归档 {{count}} 个工作区",
+    "archivedCount_other": "已归档 {{count}} 个工作区",
+    "undo": "撤销",
+    "undoA11y": "撤销归档",
+    "archiveNow": "立即归档",
+    "failed": "无法归档 {{name}}：{{message}}"
   },
   "review": {
     "approved": "已批准",

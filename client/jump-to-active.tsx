@@ -161,23 +161,28 @@ function JumpPill({
   );
 }
 
-/** Pills at the bottom of the view that jump to the open workspace or to the latest one. */
+/**
+ * Pills at the bottom of the view that jump to the open workspace or to the latest one. `lift` raises them by that
+ * much over something else at the bottom (the undo bar).
+ */
 export function JumpPills({
   actions,
   theme,
   fontSize,
   lineHeight,
+  lift = 0,
 }: {
   actions: readonly JumpAction[];
   theme: PluginTheme;
   fontSize: number;
   lineHeight: number;
+  lift?: number;
 }) {
   if (actions.length === 0) return null;
   return (
     <View
       pointerEvents="box-none"
-      style={{ position: "absolute", left: 0, right: 0, bottom: PILLS_BOTTOM, alignItems: "center", zIndex: 2 }}
+      style={{ position: "absolute", left: 0, right: 0, bottom: PILLS_BOTTOM + lift, alignItems: "center", zIndex: 2 }}
     >
       <View style={{ flexDirection: "row", gap: 8 }}>
         {actions.map((action) => (

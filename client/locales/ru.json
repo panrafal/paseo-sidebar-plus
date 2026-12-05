@@ -312,6 +312,7 @@
     "compact": "Плотно",
     "roomy": "Просторно",
     "collapseByDefault": "Сворачивать разделы по умолчанию",
+    "confirmArchive": "Подтверждать архивирование",
     "sectionRows": "Строк в разделе",
     "sectionAge": "Скрывать старше (дней)",
     "searchField": "Поле поиска",
@@ -367,6 +368,17 @@
     "close": "Закрыть",
     "empty": "В этом проекте нет рабочих пространств для архивации.",
     "noMatches": "Нет рабочих пространств, подходящих под фильтр."
+  },
+  "archiveUndo": {
+    "archived": "Архивировано: {{name}}",
+    "archivedCount_one": "Архивировано: {{count}}",
+    "archivedCount_few": "Архивировано: {{count}}",
+    "archivedCount_many": "Архивировано: {{count}}",
+    "archivedCount_other": "Архивировано: {{count}}",
+    "undo": "Отменить",
+    "undoA11y": "Отменить архивирование",
+    "archiveNow": "Архивировать сейчас",
+    "failed": "Не удалось архивировать {{name}}: {{message}}"
   },
   "review": {
     "approved": "Одобрено",

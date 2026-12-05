@@ -32,6 +32,8 @@ declare const window: {
   removeEventListener(type: "keydown", listener: (event: KeyEvent) => void): void;
   addEventListener(type: "focusin", listener: (event: FocusInEvent) => void, capture: boolean): void;
   removeEventListener(type: "focusin", listener: (event: FocusInEvent) => void, capture: boolean): void;
+  addEventListener(type: "pagehide" | "beforeunload", listener: () => void): void;
+  removeEventListener(type: "pagehide" | "beforeunload", listener: () => void): void;
 };
 interface FocusInEvent {
   readonly target: unknown;
@@ -50,6 +52,26 @@ interface KeyEvent {
 }
 
 const IS_WEB = Platform.OS === "web";
+
+/**
+ * Web: run `onLeave` when the page is about to go (reload, close, navigating away): on `beforeunload`, and on
+ * `pagehide` for browsers that skip it, so make it idempotent. It only gets to start work it can hand off at
+ * once (a socket send): the page may be gone before a promise settles. Native: a no-op.
+ */
+export function usePageLeave(onLeave: () => void): void {
+  const latest = useRef(onLeave);
+  latest.current = onLeave;
+  useEffect(() => {
+    if (!IS_WEB) return;
+    const leave = () => latest.current();
+    window.addEventListener("beforeunload", leave);
+    window.addEventListener("pagehide", leave);
+    return () => {
+      window.removeEventListener("beforeunload", leave);
+      window.removeEventListener("pagehide", leave);
+    };
+  }, []);
+}
 
 /** Web: run `onEscape` while `active`, so a popover or tooltip can be dismissed from the keyboard. */
 export function useEscapeKey(active: boolean, onEscape: () => void): void {

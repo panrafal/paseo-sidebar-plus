@@ -298,6 +298,7 @@
     "compact": "Compacta",
     "roomy": "Amplia",
     "collapseByDefault": "Contraer secciones por defecto",
+    "confirmArchive": "Confirmar antes de archivar",
     "sectionRows": "Filas por sección",
     "sectionAge": "Ocultar más antiguos que (días)",
     "searchField": "Campo de búsqueda",
@@ -345,6 +346,15 @@
     "close": "Cerrar",
     "empty": "No hay espacios de trabajo para archivar en este proyecto.",
     "noMatches": "Ningún espacio de trabajo coincide con el filtro."
+  },
+  "archiveUndo": {
+    "archived": "Se archivó {{name}}",
+    "archivedCount_one": "Se archivó {{count}} espacio de trabajo",
+    "archivedCount_other": "Se archivaron {{count}} espacios de trabajo",
+    "undo": "Deshacer",
+    "undoA11y": "Deshacer el archivado",
+    "archiveNow": "Archivar ahora",
+    "failed": "No se pudo archivar {{name}}: {{message}}"
   },
   "review": {
     "approved": "Aprobado",
