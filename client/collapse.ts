@@ -16,6 +16,11 @@ export interface CollapseControls {
   expand(targets: CollapseTargets): Promise<boolean>;
   readonly pinnedCollapsed: boolean;
   togglePinned(): Promise<boolean>;
+  /**
+   * While narrowed (`useViewCollapse`): the fold set by hand since the search or filters last changed; undefined
+   * when untouched, so the list may pick a default of its own (search results fold parents by the query).
+   */
+  foldOverride?(kind: CollapseKind, id: string): boolean | undefined;
 }
 
 const KINDS: readonly CollapseKind[] = ["groups", "projects", "sections", "workspaces"];
@@ -132,49 +137,53 @@ export function useCollapse() {
 
 interface TemporaryCollapse {
   narrowed: boolean;
-  groups: ReadonlySet<string>;
-  projects: ReadonlySet<string>;
-  sections: ReadonlySet<string>;
-  workspaces: ReadonlySet<string>;
+  /** The search query the layer was made for: a new query resets it. */
+  scope: string;
+  /** Folds set by hand, by kind: true collapsed, false expanded; absent ones follow the list's default. */
+  groups: ReadonlyMap<string, boolean>;
+  projects: ReadonlyMap<string, boolean>;
+  sections: ReadonlyMap<string, boolean>;
+  workspaces: ReadonlyMap<string, boolean>;
   pinned: boolean;
 }
-const freshTemporary = (narrowed: boolean): TemporaryCollapse => ({
+const freshTemporary = (narrowed: boolean, scope: string): TemporaryCollapse => ({
   narrowed,
-  groups: new Set(),
-  projects: new Set(),
-  sections: new Set(),
-  workspaces: new Set(),
+  scope,
+  groups: new Map(),
+  projects: new Map(),
+  sections: new Map(),
+  workspaces: new Map(),
   pinned: false,
 });
 
 /**
  * Collapse state as the view uses it. While `narrowed` (a search or filter is active), everything starts
- * expanded and collapse changes are kept in memory only; when narrowing ends, the stored state applies again,
- * untouched. Same shape as `useCollapse`.
+ * expanded (unless the list picks another default through `foldOverride`) and collapse changes are kept in
+ * memory only; when narrowing ends or `scope` (the search query) changes, that layer is dropped and, once not
+ * narrowed, the stored state applies again, untouched. Same shape as `useCollapse`.
  */
-export function useViewCollapse(collapse: CollapseControls, narrowed: boolean): CollapseControls {
-  const [temporary, setTemporary] = useState<TemporaryCollapse>(() => freshTemporary(narrowed));
-  // Starting or ending narrowing resets the in-memory layer (derived state, set during render).
-  const current = temporary.narrowed === narrowed ? temporary : freshTemporary(narrowed);
+export function useViewCollapse(collapse: CollapseControls, narrowed: boolean, scope: string): CollapseControls {
+  const [temporary, setTemporary] = useState<TemporaryCollapse>(() => freshTemporary(narrowed, scope));
+  // Starting or ending narrowing, or a new query, resets the in-memory layer (derived state, set during render).
+  const current =
+    temporary.narrowed === narrowed && temporary.scope === scope ? temporary : freshTemporary(narrowed, scope);
   if (current !== temporary) setTemporary(current);
   return useMemo((): CollapseControls => {
     if (!narrowed) return collapse;
     const apply = (next: (state: TemporaryCollapse) => TemporaryCollapse) => {
-      setTemporary((state) => next(state));
+      setTemporary((state) => (state.narrowed === current.narrowed && state.scope === current.scope ? next(state) : state));
       return Promise.resolve(true);
     };
-    const withIds = (ids: ReadonlySet<string>, targets: readonly string[], value: boolean) => {
-      const next = new Set(ids);
-      for (const id of targets) {
-        if (value) next.add(id);
-        else next.delete(id);
-      }
+    const withIds = (ids: ReadonlyMap<string, boolean>, targets: readonly string[], value: boolean) => {
+      const next = new Map(ids);
+      for (const id of targets) next.set(id, value);
       return next;
     };
     return {
-      isCollapsed: (kind, id) => current[kind].has(id),
+      isCollapsed: (kind, id) => current[kind].get(id) ?? false,
+      foldOverride: (kind, id) => current[kind].get(id),
       toggle: (kind, id) =>
-        apply((state) => ({ ...state, [kind]: withIds(state[kind], [id], !state[kind].has(id)) })),
+        apply((state) => ({ ...state, [kind]: withIds(state[kind], [id], !(state[kind].get(id) ?? false)) })),
       setCollapsed: (kind, ids, value) => apply((state) => ({ ...state, [kind]: withIds(state[kind], ids, value) })),
       setAllCollapsed: (targets, value) =>
         apply((state) => ({

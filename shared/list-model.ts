@@ -376,6 +376,11 @@ export interface ListModelInput {
   readonly workspaceOrders: Readonly<Record<string, readonly string[]>>;
   readonly pinnedOrder: readonly string[];
   isCollapsed(kind: CollapseKind, id: string): boolean;
+  /**
+   * While searching or filtered: a fold set by hand, undefined when untouched. Search results then fold a parent
+   * workspace unless one of its descendants matches; elsewhere an untouched fold is `isCollapsed`.
+   */
+  foldOverride?(kind: CollapseKind, id: string): boolean | undefined;
   readonly pinnedCollapsed: boolean;
   /** Section cap limits; the caller turns them off while filtered and in status grouping. */
   readonly cap: { readonly count: number; readonly cutoff: number | null };
@@ -601,6 +606,8 @@ export function buildListModel(input: ListModelInput): ListModel {
   for (const record of listed) if (record.parentKey) parentKeys.set(record.key, record.parentKey);
   /** Ancestor keys (parent first) of each row, per container; the last one is its top-level row. */
   const lineages = new Map<ContainerId, ReadonlyMap<string, readonly string[]>>();
+  /** Whether a parent row is folded, per container. */
+  const folds = new Map<ContainerId, (key: string) => boolean>();
   const activityTime = (key: string): number => {
     const entry = activity.get(key);
     const value = entry?.lastPromptAt ?? entry?.createdAt ?? null;
@@ -658,6 +665,13 @@ export function buildListModel(input: ListModelInput): ListModel {
       lineage.set(key, ancestors);
     }
     lineages.set(id, lineage);
+    // Search results: a parent shows folded unless a descendant matches the query (or it was toggled since).
+    const folded =
+      id === SEARCH_CONTAINER
+        ? (key: string) =>
+            input.foldOverride?.("workspaces", key) ?? !family(key).slice(1).some((member) => scores.has(member))
+        : (key: string) => isCollapsed("workspaces", key);
+    folds.set(id, folded);
     // The cap counts top-level rows: a family shows when any member is recent or open.
     const familyActivity = new Map<string, WorkspaceActivity>();
     const familyVisible = new Set<string>();
@@ -693,7 +707,7 @@ export function buildListModel(input: ListModelInput): ListModel {
         depth,
         parentRowId,
         children: kids.map((child, index) => build(child, depth + 1, rowId, index === kids.length - 1, childGuides)),
-        collapsed: kids.length > 0 && isCollapsed("workspaces", key),
+        collapsed: kids.length > 0 && folded(key),
         last,
         guides,
         childUrgent: kids.length > 0 ? mostUrgent((families.get(key) ?? family(key)).slice(1), indicators) : null,
@@ -744,13 +758,34 @@ export function buildListModel(input: ListModelInput): ListModel {
 
   /**
    * Search results: best score first, then the most recent activity (last prompt, else creation). Rows are
-   * outside their groups and projects, so each workspace shows once; no cap, no manual order.
+   * outside their groups and projects, so each workspace shows once; no cap, no manual order. With "Group child
+   * workspaces", a matching parent brings all its descendants (filters applied), matching or not: they nest under
+   * it after its matching ones, and it shows folded unless one of them matches. A match whose parent does not match
+   * is a top-level result.
    */
   let searchResults: RowContainer | null = null;
   if (searching) {
     const time = (record: WorkspaceRecord) => record.lastPromptAt ?? record.createdAt;
-    const keys = [...shown]
-      .sort((a, b) => (scores.get(b.key) ?? 0) - (scores.get(a.key) ?? 0) || byTimeDesc(time(a), time(b)))
+    const results = [...shown];
+    if (input.showChildren) {
+      const childRecords = new Map<string, WorkspaceRecord[]>();
+      for (const record of listed) {
+        if (!record.parentKey || (filtersActive && !matchesFilters(record, input.filters))) continue;
+        const list = childRecords.get(record.parentKey);
+        if (list) list.push(record);
+        else childRecords.set(record.parentKey, [record]);
+      }
+      const included = new Set(results.map((record) => record.key));
+      for (let index = 0; index < results.length; index++)
+        for (const child of childRecords.get(results[index].key) ?? [])
+          if (!included.has(child.key)) {
+            included.add(child.key);
+            results.push(child);
+          }
+    }
+    const scoreOf = (record: WorkspaceRecord) => scores.get(record.key) ?? Number.NEGATIVE_INFINITY;
+    const keys = results
+      .sort((a, b) => scoreOf(b) - scoreOf(a) || byTimeDesc(time(a), time(b)))
       .map((record) => record.key);
     if (keys.length > 0) searchResults = container(SEARCH_CONTAINER, keys, null, false, false);
   } else if (isProjectGrouping(grouping)) {
@@ -1272,7 +1307,8 @@ export function buildListModel(input: ListModelInput): ListModel {
     for (const key of rows.keys) {
       if (placements.has(key)) continue;
       const ancestors = lineage?.get(key) ?? [];
-      const folded = ancestors.filter((ancestor) => isCollapsed("workspaces", ancestor));
+      const isFolded = folds.get(rows.id) ?? ((ancestor: string) => isCollapsed("workspaces", ancestor));
+      const folded = ancestors.filter(isFolded);
       const collapsed: CollapseTargets | null =
         groups.length === 0 && projectIds.length === 0 && sectionIds.length === 0 && !pinnedFolded && folded.length === 0
           ? null

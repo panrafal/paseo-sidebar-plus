@@ -148,6 +148,8 @@ export interface ListModelOptions {
   workspaceOrders: Readonly<Record<string, readonly string[]>>;
   pinnedOrder: readonly string[];
   isCollapsed(kind: CollapseKind, id: string): boolean;
+  /** See `CollapseControls.foldOverride`. */
+  foldOverride?: (kind: CollapseKind, id: string) => boolean | undefined;
   pinnedCollapsed: boolean;
   isRevealed(containerId: ContainerId): boolean;
   activeKey: string | null;
@@ -182,6 +184,7 @@ export function useListModel(source: ListSource, options: ListModelOptions): Lis
         workspaceOrders: options.workspaceOrders,
         pinnedOrder: options.pinnedOrder,
         isCollapsed: options.isCollapsed,
+        foldOverride: options.foldOverride,
         pinnedCollapsed: options.pinnedCollapsed,
         cap: { count: capCount, cutoff: capCutoff },
         isRevealed: options.isRevealed,
@@ -202,6 +205,7 @@ export function useListModel(source: ListSource, options: ListModelOptions): Lis
       options.workspaceOrders,
       options.pinnedOrder,
       options.isCollapsed,
+      options.foldOverride,
       options.pinnedCollapsed,
       capCount,
       capCutoff,

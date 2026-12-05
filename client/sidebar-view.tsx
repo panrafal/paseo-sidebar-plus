@@ -798,9 +798,10 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
   const filtersActive = source.filtersActive;
   /** Filters or a search narrow the list. */
   const filtered = filtersActive || searching;
-  // While searching or filtered, every section with matches starts expanded; collapsing then is in memory only,
-  // and the stored collapse state applies again, untouched, once the search and filters are cleared.
-  const viewCollapse = useViewCollapse(collapse, filtered);
+  // While searching or filtered, every section with matches starts expanded (search results fold parent workspaces
+  // by the query); collapsing then is in memory only, dropped when the query changes, and the stored collapse state
+  // applies again, untouched, once the search and filters are cleared.
+  const viewCollapse = useViewCollapse(collapse, filtered, search);
   const grouping = settings.grouping;
   const reveal = useSectionReveal(`${grouping}:${filtered}`);
   const now = useMinuteNow();
@@ -819,7 +820,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
     }),
     [viewCollapse, reveal],
   );
-  const { isCollapsed, toggle, pinnedCollapsed, togglePinned } = collapseControls;
+  const { isCollapsed, toggle, setCollapsed, pinnedCollapsed, togglePinned, foldOverride } = collapseControls;
   const activeKey = active.workspace?.key ?? null;
   const { order: pinnedOrder, setOrder: setPinnedOrder } = usePinnedOrder();
   const { orders: workspaceOrders, setProjectOrder } = useWorkspaceOrder();
@@ -842,6 +843,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
     workspaceOrders,
     pinnedOrder,
     isCollapsed,
+    foldOverride,
     pinnedCollapsed,
     isRevealed: reveal.has,
     activeKey,
@@ -1114,7 +1116,8 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
                     count: descendantCount(row),
                     collapsed: row.collapsed,
                     urgent: row.childUrgent,
-                    onToggle: () => void toggle("workspaces", row.key),
+                    // Set from the row's own state: in search results a parent's fold defaults by the query.
+                    onToggle: () => void setCollapsed("workspaces", [row.key], !row.collapsed),
                   }
                 : null,
           }
