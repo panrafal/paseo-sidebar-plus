@@ -4,7 +4,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import type { HostColor } from "../shared/display-settings";
 import type { Appearance } from "../shared/appearance";
-import { DEFAULT_INCLUDE, GROUP_COLORS, type Group, type GroupColor, type GroupIcon } from "../shared/groups";
+import { DEFAULT_INCLUDE, GROUP_COLORS, type Group, type GroupColor, type GroupIcon, isProjectGroup } from "../shared/groups";
 import type { IncludeChoices } from "../shared/list-model";
 import { type GroupDraft, useGroups } from "./groups";
 import { useDoublePress } from "./double-press";
@@ -353,14 +353,26 @@ export function AppearanceFields({
   );
 }
 
+/** The project a project group is created in, or shows under while edited. */
+export interface EditorProject {
+  /** Project node key: a new group is created under it. */
+  readonly key: string;
+  readonly title: string;
+  /** The project spans several hosts (a merged project): its rule can pick hosts. */
+  readonly hosts: boolean;
+}
+
 /**
  * Create or edit a group: name, color, a Lucide icon or emoji, and automatic inclusion of workspaces (see
- * `IncludeFields`). Delete lives in the group ⋮ menu. `group` null with `open` true creates a new group.
+ * `IncludeFields`). Delete lives in the group ⋮ menu. `group` null with `open` true creates a new group. A project
+ * group's rule matches its project's workspaces only: its editor has no Projects picker, and no Hosts picker unless
+ * the project spans several hosts (or the rule has hosts set already); saving clears what they would have held.
  */
 export function GroupEditorModal({
   open,
   group,
   parentId = null,
+  project = null,
   includeChoices,
   onClose,
   theme,
@@ -369,6 +381,11 @@ export function GroupEditorModal({
   group: Group | null;
   /** When creating: the top-level group the new group goes under as a subgroup; null creates a top-level group. */
   parentId?: string | null;
+  /**
+   * Creating: the project the new group goes in (a project group). Editing a project group: the project it shows
+   * under. Null otherwise.
+   */
+  project?: EditorProject | null;
   /** Project and label choices for automatic inclusion. */
   includeChoices: IncludeChoices;
   onClose(): void;
@@ -399,22 +416,30 @@ export function GroupEditorModal({
     setBusy(false);
     if (ok) onClose();
   };
+  /** A project group (being created in `project`, or edited). */
+  const inProject = group ? isProjectGroup(group) : project !== null;
+  const showHosts = !inProject || (project?.hosts ?? false) || (group?.include.hosts.length ?? 0) > 0;
   const save = () => {
     if (!canSave) return;
-    const next = { ...draft, name };
-    void run(() => (group ? updateGroup(group.id, next) : createGroup(next, parentId)));
+    const include = inProject ? { ...draft.include, projects: [], hosts: showHosts ? draft.include.hosts : [] } : draft.include;
+    const next = { ...draft, name, include };
+    void run(() =>
+      group ? updateGroup(group.id, next) : createGroup(next, parentId, inProject && project ? project.key : null),
+    );
   };
 
   return (
     <Modal
       title={
         group
-          ? group.parentId
+          ? group.parentId && !inProject
             ? t("editor.editSubgroup")
             : t("editor.editGroup")
-          : parentId
-            ? t("editor.newSubgroup")
-            : t("editor.newGroup")
+          : inProject && project
+            ? t("editor.newProjectGroup", { name: project.title })
+            : parentId
+              ? t("editor.newSubgroup")
+              : t("editor.newGroup")
       }
       open={open}
       onOpenChange={(next) => {
@@ -459,6 +484,7 @@ export function GroupEditorModal({
             value={draft.include}
             onChange={(include) => setDraft((current) => ({ ...current, include }))}
             choices={includeChoices}
+            pickers={inProject ? (showHosts ? ["hosts", "labels", "statuses"] : ["labels", "statuses"]) : undefined}
             theme={theme}
           />
         </View>

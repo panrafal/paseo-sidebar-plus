@@ -12,7 +12,7 @@ import { useT } from "./i18n";
 import { LabelBadge } from "./label-badge";
 import { STATUS_TITLES, StatusIndicator } from "./status-indicator";
 
-type PickerKind = "hosts" | "projects" | "labels" | "statuses";
+export type PickerKind = "hosts" | "projects" | "labels" | "statuses";
 
 const GROUP_BY_OPTIONS: readonly Option<AutoGroupBy>[] = [
   { label: "options.none", value: "none" },
@@ -177,11 +177,14 @@ export function IncludeFields({
   value,
   onChange,
   choices,
+  pickers: shownPickers,
   theme,
 }: {
   value: GroupInclude;
   onChange(next: GroupInclude): void;
   choices: IncludeChoices;
+  /** The pickers to offer, in their usual order; all by default (a project group has no Projects picker). */
+  pickers?: readonly PickerKind[];
   theme: PluginTheme;
 }) {
   const t = useT();
@@ -205,7 +208,7 @@ export function IncludeFields({
     return [...available, ...selected.filter((key) => !known.has(key)).map((key) => ({ key, label: nameOf(key) }))];
   };
   const statusName = (key: string) => (key in STATUS_TITLES ? t(STATUS_TITLES[key as WorkspaceIndicator]) : key);
-  const pickers: { kind: PickerKind; label: string; selected: readonly string[]; nameOf(key: string): string; icon: string; choices: { key: string; label: string }[] }[] = [
+  const allPickers: { kind: PickerKind; label: string; selected: readonly string[]; nameOf(key: string): string; icon: string; choices: { key: string; label: string }[] }[] = [
     {
       kind: "hosts",
       label: t("include.hosts"),
@@ -255,6 +258,7 @@ export function IncludeFields({
       ),
     },
   ];
+  const pickers = shownPickers ? allPickers.filter((picker) => shownPickers.includes(picker.kind)) : allPickers;
   const openPicker = pickers.find((picker) => picker.kind === open) ?? null;
   return (
     <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)} style={{ gap: 10 }}>

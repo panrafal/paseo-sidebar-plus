@@ -9,17 +9,28 @@ import { ActionMenu, type MenuAnchor, MenuConfirm, MenuError, MenuItem, MenuSepa
 
 type Page = "menu" | "move" | "delete";
 
+/** A project group's menu context: its project, and its pin to the project. */
+export interface ProjectGroupMenu {
+  readonly projectTitle: string;
+  readonly pinned: boolean;
+  /** Pins the group to its project (at the end of the pinned block) or unpins it; resolves false when the save failed. */
+  onPin(pinned: boolean): Promise<boolean>;
+}
+
 /**
  * A group's ⋮ actions. Top-level group: edit, new subgroup, collapse or expand all its projects
  * (device-scoped, subgroups included), and delete with a confirm page. Subgroup: edit, move to group (a page
- * listing the groups), and delete with a confirm page. `projectKeys` are the group's projects as shown in the
- * view. A popover on pointer layouts, a sheet on touch (see `ActionMenu`).
+ * listing the groups), and delete with a confirm page. Project group (`projectGroup`): edit, pin to or unpin from
+ * its project, collapse or expand it, and delete with a confirm page (its workspaces go back to the project).
+ * `projectKeys` are the group's projects as shown in the view. A popover on pointer layouts, a sheet on touch (see
+ * `ActionMenu`).
  */
 export function GroupMenu({
   group,
   parent,
   subgroupCount,
   projectKeys,
+  projectGroup = null,
   collapse,
   anchor,
   touch,
@@ -34,6 +45,8 @@ export function GroupMenu({
   /** Number of subgroups of a top-level group. */
   subgroupCount: number;
   projectKeys: readonly string[];
+  /** Set for a project group. */
+  projectGroup?: ProjectGroupMenu | null;
   /** The view's collapse state (in memory while searching or filtered). */
   collapse: CollapseControls;
   anchor: MenuAnchor | null;
@@ -45,7 +58,7 @@ export function GroupMenu({
 }) {
   const t = useT();
   const { state, deleteGroup } = useGroups();
-  const { isCollapsed, setCollapsed } = collapse;
+  const { isCollapsed, setCollapsed, toggle } = collapse;
   const [page, setPage] = useState<Page>("menu");
   const [busy, setBusy] = useState(false);
 
@@ -67,7 +80,7 @@ export function GroupMenu({
 
   const title =
     page === "delete"
-      ? parent
+      ? parent && !projectGroup
         ? t("groupMenu.deleteSubgroupTitle")
         : t("groupMenu.deleteGroupTitle")
       : page === "move" && group
@@ -84,7 +97,36 @@ export function GroupMenu({
       onClose={onClose}
       theme={theme}
     >
-      {group && page === "menu" && parent ? (
+      {group && page === "menu" && projectGroup ? (
+        <>
+          <MenuItem label={t("groupMenu.editGroup")} icon="Pencil" disabled={busy} onPress={() => onEdit(group)} theme={theme} />
+          <MenuItem
+            label={projectGroup.pinned ? t("workspaceMenu.unpinFromProject") : t("workspaceMenu.pinToProject")}
+            icon={projectGroup.pinned ? "ArrowDownFromLine" : "ArrowUpToLine"}
+            disabled={busy || !ready}
+            onPress={() => void run(() => projectGroup.onPin(!projectGroup.pinned))}
+            theme={theme}
+          />
+          <MenuItem
+            label={isCollapsed("groups", group.id) ? t("groupMenu.expandGroup") : t("groupMenu.collapseGroup")}
+            icon={isCollapsed("groups", group.id) ? "ChevronsUpDown" : "ChevronsDownUp"}
+            disabled={busy}
+            onPress={() => void run(() => toggle("groups", group.id))}
+            theme={theme}
+          />
+          <MenuSeparator theme={theme} />
+          <MenuItem
+            label={t("groupMenu.deleteGroup")}
+            icon="Trash2"
+            danger
+            disabled={busy || !ready}
+            onPress={() => setPage("delete")}
+            theme={theme}
+          />
+        </>
+      ) : null}
+
+      {group && page === "menu" && parent && !projectGroup ? (
         <>
           <MenuItem label={t("groupMenu.editSubgroup")} icon="Pencil" disabled={busy} onPress={() => onEdit(group)} theme={theme} />
           <MenuItem label={t("common.moveToGroup")} icon="FolderInput" disabled={busy} onPress={() => setPage("move")} theme={theme} />
@@ -100,7 +142,7 @@ export function GroupMenu({
         </>
       ) : null}
 
-      {group && page === "menu" && !parent ? (
+      {group && page === "menu" && !parent && !projectGroup ? (
         <>
           <MenuItem label={t("groupMenu.editGroup")} icon="Pencil" disabled={busy} onPress={() => onEdit(group)} theme={theme} />
           <MenuItem
@@ -141,7 +183,9 @@ export function GroupMenu({
       {group && page === "delete" ? (
         <MenuConfirm
           message={
-            parent
+            projectGroup
+              ? t("groupMenu.deleteProjectGroupConfirm", { name: group.name, project: projectGroup.projectTitle })
+              : parent
               ? t("groupMenu.deleteSubgroupConfirm", { name: group.name, parent: parent.name })
               : subgroupCount > 0
                 ? t("groupMenu.deleteGroupWithSubgroupsConfirm", { name: group.name })

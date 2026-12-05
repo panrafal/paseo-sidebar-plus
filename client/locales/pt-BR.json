@@ -138,7 +138,8 @@
     "hint": "Altere ou limpe os filtros da barra lateral para ver os espaços.",
     "clear": "Limpar filtros",
     "group": "Nenhum projeto ainda",
-    "noMatches": "Nenhum espaço correspondente"
+    "noMatches": "Nenhum espaço correspondente",
+    "projectGroup": "Nenhum espaço ainda"
   },
   "workspaceMenu": {
     "fallbackTitle": "Espaço de trabalho",
@@ -177,7 +178,10 @@
     "deleteSubgroupTitle": "Excluir subgrupo",
     "deleteGroupConfirm": "Excluir {{name}}? Seus projetos ficam sem grupo. Os espaços de trabalho não são afetados.",
     "deleteGroupWithSubgroupsConfirm": "Excluir {{name}}? Seus subgrupos viram grupos principais e seus próprios projetos ficam sem grupo. Os espaços de trabalho não são afetados.",
-    "deleteSubgroupConfirm": "Excluir {{name}}? Seus projetos vão para {{parent}}. Os espaços de trabalho não são afetados."
+    "deleteSubgroupConfirm": "Excluir {{name}}? Seus projetos vão para {{parent}}. Os espaços de trabalho não são afetados.",
+    "collapseGroup": "Recolher grupo",
+    "expandGroup": "Expandir grupo",
+    "deleteProjectGroupConfirm": "Excluir {{name}}? Seus espaços de trabalho voltam para {{project}}."
   },
   "projectMenu": {
     "fallbackTitle": "Projeto",
@@ -204,7 +208,8 @@
     "noIcon": "Nenhum",
     "orEmoji": "Ou emoji",
     "emojiIcon": "Ícone emoji",
-    "projectNote": "Para renomear ou remover este projeto, mude para a barra lateral padrão do Paseo em Configurações > Barra lateral. O Paseo ainda não permite que plugins façam isso."
+    "projectNote": "Para renomear ou remover este projeto, mude para a barra lateral padrão do Paseo em Configurações > Barra lateral. O Paseo ainda não permite que plugins façam isso.",
+    "newProjectGroup": "Novo grupo em {{name}}"
   },
   "fields": {
     "branch": "Branch",

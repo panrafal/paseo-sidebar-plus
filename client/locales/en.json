@@ -138,7 +138,8 @@
     "hint": "Change or clear the sidebar filters to see workspaces.",
     "clear": "Clear filters",
     "group": "No projects yet",
-    "noMatches": "No matching workspaces"
+    "noMatches": "No matching workspaces",
+    "projectGroup": "No workspaces yet"
   },
   "workspaceMenu": {
     "fallbackTitle": "Workspace",
@@ -177,7 +178,10 @@
     "deleteSubgroupTitle": "Delete subgroup",
     "deleteGroupConfirm": "Delete {{name}}? Its projects become ungrouped. Workspaces are not affected.",
     "deleteGroupWithSubgroupsConfirm": "Delete {{name}}? Its subgroups become top-level groups and its own projects become ungrouped. Workspaces are not affected.",
-    "deleteSubgroupConfirm": "Delete {{name}}? Its projects move to {{parent}}. Workspaces are not affected."
+    "deleteSubgroupConfirm": "Delete {{name}}? Its projects move to {{parent}}. Workspaces are not affected.",
+    "collapseGroup": "Collapse group",
+    "expandGroup": "Expand group",
+    "deleteProjectGroupConfirm": "Delete {{name}}? Its workspaces go back to {{project}}."
   },
   "projectMenu": {
     "fallbackTitle": "Project",
@@ -204,7 +208,8 @@
     "noIcon": "None",
     "orEmoji": "Or emoji",
     "emojiIcon": "Emoji icon",
-    "projectNote": "To rename or remove this project, switch to Paseo's default sidebar in Settings > Sidebar. Paseo does not let plugins do this yet."
+    "projectNote": "To rename or remove this project, switch to Paseo's default sidebar in Settings > Sidebar. Paseo does not let plugins do this yet.",
+    "newProjectGroup": "New group in {{name}}"
   },
   "fields": {
     "branch": "Branch",

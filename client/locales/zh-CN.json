@@ -138,7 +138,8 @@
     "hint": "更改或清除侧边栏筛选以查看工作区。",
     "clear": "清除筛选",
     "group": "暂无项目",
-    "noMatches": "没有匹配的工作区"
+    "noMatches": "没有匹配的工作区",
+    "projectGroup": "暂无工作区"
   },
   "workspaceMenu": {
     "fallbackTitle": "工作区",
@@ -177,7 +178,10 @@
     "deleteSubgroupTitle": "删除子分组",
     "deleteGroupConfirm": "删除 {{name}}？其项目将变为未分组。工作区不受影响。",
     "deleteGroupWithSubgroupsConfirm": "删除 {{name}}？其子分组将变为顶级分组，其自身项目将变为未分组。工作区不受影响。",
-    "deleteSubgroupConfirm": "删除 {{name}}？其项目将移到 {{parent}}。工作区不受影响。"
+    "deleteSubgroupConfirm": "删除 {{name}}？其项目将移到 {{parent}}。工作区不受影响。",
+    "collapseGroup": "折叠分组",
+    "expandGroup": "展开分组",
+    "deleteProjectGroupConfirm": "删除 {{name}}？其工作区将回到 {{project}}。"
   },
   "projectMenu": {
     "fallbackTitle": "项目",
@@ -204,7 +208,8 @@
     "noIcon": "无",
     "orEmoji": "或表情",
     "emojiIcon": "表情图标",
-    "projectNote": "要重命名或移除此项目，请在“设置 > 侧栏”中切换到 Paseo 默认侧栏。Paseo 目前不允许插件执行此操作。"
+    "projectNote": "要重命名或移除此项目，请在“设置 > 侧栏”中切换到 Paseo 默认侧栏。Paseo 目前不允许插件执行此操作。",
+    "newProjectGroup": "在 {{name}} 中新建分组"
   },
   "fields": {
     "branch": "分支",

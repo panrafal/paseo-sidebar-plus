@@ -6,11 +6,12 @@ import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { type DisplaySettings, LIST_INSET, type ProjectClickAction, densityMetrics, displaySettings } from "../shared/display-settings";
 import { mergeVisibleOrder, normalizeQuery } from "../shared/filters";
-import { type Group, parentOf, subgroupsOf } from "../shared/groups";
+import { type Group, isProjectGroup, ownsWorkspace, parentOf, projectGroupToken, subgroupsOf } from "../shared/groups";
 import {
   type ContainerId,
   type GroupNode,
   PINNED_CONTAINER,
+  type ProjectEntry,
   type ProjectNode,
   type RowContainer,
   type RowNode,
@@ -47,6 +48,7 @@ import { type Appearance, NO_APPEARANCE } from "../shared/appearance";
 import { useAppearance } from "./appearance";
 import {
   AppearanceEditorModal,
+  type EditorProject,
   GroupEditorModal,
   FOLD_SLOT_WIDTH,
   GroupHeader,
@@ -719,6 +721,13 @@ function descendantCount(row: RowNode): number {
   return row.children.reduce((count, child) => count + 1 + descendantCount(child), 0);
 }
 
+/** The editor's view of a project a project group is in. */
+const editorProjectOf = (project: ProjectNode): EditorProject => ({
+  key: project.key,
+  title: project.title,
+  hosts: project.members.length > 1,
+});
+
 /** How a container's rows drag: their rows block, and whether they can move into groups. */
 type RowDrag = Pick<RowDragItem, "scope" | "container" | "movable" | "groupId"> & {
   /** A project's rows: the project, and whether these are its pinned rows (see `RowDragItem.pin`). */
@@ -752,9 +761,21 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
   const [editing, setEditing] = useState<Group | null | undefined>(undefined);
   /** When creating (`editing` null): the top-level group the new group goes under, or null for a top-level group. */
   const [newGroupParentId, setNewGroupParentId] = useState<string | null>(null);
-  const newGroup = (parentId: string | null = null) => {
+  /**
+   * The project a project group is created in (`editing` null) or that the edited project group shows under; null
+   * for other groups.
+   */
+  const [editingProject, setEditingProject] = useState<EditorProject | null>(null);
+  const newGroup = (parentId: string | null = null, project: EditorProject | null = null) => {
     setNewGroupParentId(parentId);
+    setEditingProject(project);
     setEditing(null);
+  };
+  /** Opens the editor on a group; a project group's under the project it shows under. */
+  const editGroup = (node: GroupNode) => {
+    const project = node.projectKey ? model.projects.get(node.projectKey) : undefined;
+    setEditingProject(project ? editorProjectOf(project) : null);
+    setEditing(node.group);
   };
   const [archivingMany, setArchivingMany] = useState<ProjectTarget | null>(null);
   /** The project menu the bulk archive sheet opened from, for its Back. */
@@ -860,9 +881,22 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
    * the group's fold slot and its gap); smaller indentation options shrink the step in proportion.
    */
   const nestIndent = Math.round((FOLD_SLOT_WIDTH + STATUS_SLOT_GAP) * metrics.indentScale);
-  /** The element a group's or subgroup's arranged entries (its own rows too) sit in. */
+  /** The element a group's, subgroup's or project group's arranged entries (its own rows too) sit in. */
   const bodyElementOf = (node: GroupNode) =>
-    node.parentId ? element.subgroupBody(node.group.id) : element.groupBody(node.group.id);
+    node.parentId || node.projectKey ? element.subgroupBody(node.id) : element.groupBody(node.id);
+  /** The nesting shift of a project's content: none at the top level, one or two steps in a group or subgroup. */
+  const projectInset = (project: ProjectNode): number => {
+    const group = project.groupId ? model.groupNodes.get(project.groupId) : undefined;
+    return group ? (group.parentId ? 2 : 1) * nestIndent : 0;
+  };
+  /** A project group's heading shift: its chevron lines up with its project's rows' status marks. */
+  const projectGroupInset = (project: ProjectNode) => metrics.rowIndent - HEADING_INSET + projectInset(project);
+  /**
+   * A project group's block: it registers as a row of its project's pinned block or rest (its token's row id), so it
+   * orders among the project's rows.
+   */
+  const projectGroupBlock = (project: ProjectNode, node: GroupNode) =>
+    element.row(rowIdOf(node.pinned ? project.pins.id : project.rows.id, projectGroupToken(node.group.id)));
   /**
    * Arranged entries of the top level (null) or a group as rendered (none while folded or searching): their
    * tokens, and their drag geometry.
@@ -893,18 +927,23 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
       for (const row of rows) if (row.children.length > 0 && !row.collapsed) add(element.children(row.rowId), row.children);
     };
     if (model.pinned) add(element.pinnedList, model.pinned.rows.rows);
+    /** A project's items: rows, and its project groups under their token's row id (see `projectGroupBlock`). */
+    const itemIds = (entries: readonly ProjectEntry[], rows: RowContainer) =>
+      entries.map((entry) => (entry.kind === "row" ? entry.row.rowId : rowIdOf(rows.id, entry.token)));
     for (const project of model.projects.values()) {
       add(element.projectPins(project.key), project.pins.rows);
       add(element.project(project.key), project.rows.rows);
+      scopes.set(element.projectPins(project.key), itemIds(project.pinEntries, project.pins));
+      scopes.set(element.project(project.key), itemIds(project.entries, project.rows));
     }
     for (const group of model.groupNodes.values()) {
       add(bodyElementOf(group), group.rows.rows);
       const auto = group.auto;
       if (!auto) continue;
-      add(element.autoRows(group.group.id), auto.rows.rows);
+      add(element.autoRows(group.id), auto.rows.rows);
       // Plain rows and virtual groups reorder among each other.
       scopes.set(
-        element.autoRows(group.group.id),
+        element.autoRows(group.id),
         auto.entries.map((entry) => (entry.kind === "row" ? entry.row.rowId : rowIdOf(auto.rows.id, entry.group.token))),
       );
       for (const node of auto.virtualGroups) if (!node.collapsed) add(element.virtualRows(node.rows.id), node.rows.rows);
@@ -924,9 +963,22 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
       return false;
     }
   };
-  /** Places a workspace in a group, or back in its project (null; kept there on purpose when its parent's group would take it). */
+  /** The group can hold the workspace: any group but a project group of another project. */
+  const canPlace = (workspaceKey: string, groupId: string): boolean => {
+    const group = groupsDoc.groups.find((entry) => entry.id === groupId);
+    const record = recordsByKey.get(workspaceKey);
+    return group !== undefined && (!isProjectGroup(group) || (record !== undefined && ownsWorkspace(group, record)));
+  };
+  /**
+   * Places a workspace in a group, or back in its project (null; kept there on purpose when its parent's group would
+   * take it). A project group of another project refuses it (resolves false).
+   */
   const placeWorkspace = (workspaceKey: string, groupId: string | null) =>
-    moveWorkspace(workspaceKey, groupId, model.inheritedGroupOf(workspaceKey), isGone);
+    groupId !== null && !canPlace(workspaceKey, groupId)
+      ? Promise.resolve(false)
+      : moveWorkspace(workspaceKey, groupId, model.inheritedGroupOf(workspaceKey), isGone);
+  /** The group id of a group node (its instance id, see `GroupNode.id`). */
+  const groupIdOf = (nodeId: string): string => model.groupNodes.get(nodeId)?.group.id ?? nodeId;
   /**
    * Pins a workspace to its project (at the end of its pinned block), or unpins it, under its project's key in this
    * grouping (the host project's in status and label grouping). Resolves false when the save failed.
@@ -963,11 +1015,20 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
     });
   const drag = useDragController({
     entries: (groupId) => arrangedSlots(groupId).map((entry) => entry.slot),
-    parentOf: (groupId) => {
-      const group = groupsDoc.groups.find((entry) => entry.id === groupId);
-      return group ? (parentOf(groupsDoc, group)?.id ?? null) : null;
+    groupElements: (groupId) => {
+      const node = model.groupNodes.get(groupId);
+      const project = node?.projectKey ? model.projects.get(node.projectKey) : undefined;
+      if (node && project)
+        return {
+          block: projectGroupBlock(project, node),
+          body: element.subgroupBody(groupId),
+          inset: projectGroupInset(project) + nestIndent,
+        };
+      const group = node?.group ?? groupsDoc.groups.find((entry) => entry.id === groupId);
+      return group && parentOf(groupsDoc, group)
+        ? { block: element.subgroup(groupId), body: element.subgroupBody(groupId), inset: 2 * nestIndent }
+        : { block: element.group(groupId), body: element.groupBody(groupId), inset: nestIndent };
     },
-    nestIndent,
     rowIds: (scope) => rowScopes.get(scope) ?? [],
     autoOnly: (groupId) => {
       const node = model.groupNodes.get(groupId);
@@ -1025,7 +1086,10 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
         }
       }
       if (target.kind === "slot" && projectGrouping) {
-        const { groupId, index } = target;
+        const { index } = target;
+        // Slots are among a group node's entries; its arrangement and the membership are the group's.
+        const groupId = target.groupId === null ? null : groupIdOf(target.groupId);
+        if (item.kind === "row" && groupId !== null && !canPlace(item.key, groupId)) return;
         // The index is among the entries shown, the dragged one left out; their slots in the full arrangement take
         // the new order, hidden ones keeping theirs. Moving in from elsewhere changes the membership in the same save.
         const token =
@@ -1034,14 +1098,14 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
             : item.kind === "project"
               ? projectToken(item.key)
               : workspaceToken(item.key);
-        const visible = arrangedSlots(groupId).map((entry) => entry.token);
+        const visible = arrangedSlots(target.groupId).map((entry) => entry.token);
         const next = arrangeVisible(model.arrangementOf(groupId), moveKey(visible, token, index));
         let patch: ((doc: GroupsDocument) => GroupsDocument) | undefined;
         if (item.kind === "project" && item.groupId !== groupId) {
           const fallbackKeys = model.projects.get(item.key)?.fallbackKeys ?? [];
           patch = (doc) => ({ ...doc, membership: withProjectMembership(doc, item.key, groupId, fallbackKeys) });
         }
-        if (item.kind === "row" && groupId !== null && item.groupId !== groupId) {
+        if (item.kind === "row" && groupId !== null && item.groupId !== target.groupId) {
           const inherited = model.inheritedGroupOf(item.key);
           patch = (doc) => ({
             ...doc,
@@ -1050,7 +1114,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
         }
         reportDrop(arrange(grouping as ArrangedGrouping, groupId, next, patch));
       }
-      if (item.kind === "row" && target.kind === "group") reportDrop(placeWorkspace(item.key, target.groupId));
+      if (item.kind === "row" && target.kind === "group") reportDrop(placeWorkspace(item.key, groupIdOf(target.groupId)));
       if (item.kind === "row" && target.kind === "home") reportDrop(placeWorkspace(item.key, null));
       if (item.kind === "project" && target.kind === "group")
         reportDrop(moveProject(item.key, target.groupId, model.projects.get(item.key)?.fallbackKeys ?? []));
@@ -1222,7 +1286,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
           <Fragment key={row.rowId}>{content}</Fragment>
         );
       // An included row is placed like any workspace row: by the group it is placed in, if any.
-      const groupId = rowDrag.auto !== undefined ? model.workspaceGroupOf(row.key) : rowDrag.groupId;
+      const groupId = rowDrag.auto !== undefined ? model.workspaceGroupNodeOf(row.key) : rowDrag.groupId;
       const home = groupId !== null ? model.homeProjectOf(row.key) : null;
       const item: DragItem = {
         kind: "row",
@@ -1266,12 +1330,14 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
   const renderGroupAuto = (node: GroupNode, parent: string, inset: number) => {
     const auto = node.auto;
     if (!auto || auto.keys.length === 0) return null;
-    const groupId = node.group.id;
+    const groupId = node.id;
     const scope = element.autoRows(groupId);
+    // A project group's rows are inside their project's heading: they read as project rows.
+    const outside = node.projectKey === null;
     const plain = renderRows(
       auto.rows,
       { scope, container: scope, movable: projectGrouping, groupId: null, auto: groupId },
-      { outsideProject: true, indent: HEADING_INSET + inset, projectIcons: true },
+      { outsideProject: outside, indent: HEADING_INSET + inset, projectIcons: outside },
     );
     const plainOf = new Map(auto.rows.rows.map((row, index) => [row.key, plain[index]]));
     /** A virtual group: a heading that folds, then its rows; with "Manual order" it moves among the plain rows. */
@@ -1318,7 +1384,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
           {renderRows(
             group.rows,
             { scope: rowsScope, container: rowsScope, movable: projectGrouping, groupId: null, auto: groupId },
-            { outsideProject: true, indent: metrics.rowIndent + inset, projectIcons: true },
+            { outsideProject: outside, indent: metrics.rowIndent + inset, projectIcons: outside },
           )}
           {group.rows.hidden > 0 ? (
             <ShowMoreRow
@@ -1376,13 +1442,15 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
    * fills span the full width.
    */
   const renderGroupBody = (node: GroupNode, body: string, inset: number) => {
-    const groupId = node.group.id;
+    const groupId = node.id;
     const rows = node.rows;
+    // A project group's rows are inside their project's heading: they read as project rows.
+    const outside = node.projectKey === null;
     const rendered = renderRows(
       rows,
       { scope: body, container: body, movable: true, groupId, arranged: groupId },
       // The status dot lines up with the chevrons of the group's projects.
-      { outsideProject: true, indent: HEADING_INSET + inset, projectIcons: true },
+      { outsideProject: outside, indent: HEADING_INSET + inset, projectIcons: outside },
     );
     const rowOf = new Map(rows.rows.map((row, index) => [row.key, rendered[index]]));
     return (
@@ -1417,7 +1485,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
     const collapsed = project.collapsed;
     const rows = project.rows;
     const pins = project.pins;
-    const count = pins.keys.length + rows.keys.length;
+    const count = project.count;
     /**
      * Top is the row nearest the project name: the first pinned one, else the first one the section shows, or the
      * raw first when the age cap hides them all.
@@ -1472,32 +1540,39 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
         lineHeight={metrics.primaryLineHeight}
       />
     );
-    // Pinned rows on top, then (below a divider, when both show) the others; see `shared/project-pins.ts`.
+    // Pinned rows and project groups on top, then (below a divider, when both show) the others; see
+    // `shared/project-pins.ts`.
     const pinsScope = element.projectPins(key);
-    const body = collapsed ? null : count === 0 ? (
+    const restScope = element.project(key);
+    /** A block's items: its rows (rendered together, for their drag order) and its project groups, in display order. */
+    const renderItems = (entries: readonly ProjectEntry[], container: RowContainer, scope: string, pinned: boolean) => {
+      const rendered = renderRows(
+        container,
+        { scope, container: element.project(key), movable: projectGrouping, groupId: null, pin: { project: key, pinned } },
+        { indent: metrics.rowIndent + inset },
+      );
+      const rowOf = new Map(container.rows.map((row, index) => [row.key, rendered[index]]));
+      return entries.map((entry) =>
+        entry.kind === "row" ? rowOf.get(entry.row.key) : renderProjectGroup(project, entry.group, scope),
+      );
+    };
+    const restShows = project.entries.length > 0 || rows.hidden > 0;
+    const body = collapsed ? null : count === 0 && project.groups.length === 0 ? (
       onNewWorkspace ? (
         <NewWorkspaceRow onPress={() => onNewWorkspace(null)} inset={inset} theme={theme} metrics={metrics} />
       ) : null
     ) : (
       <>
-        {pins.rows.length > 0 ? (
+        {project.pinEntries.length > 0 ? (
           <View onLayout={drag.onLayout(pinsScope, element.project(key))}>
-            {renderRows(
-              pins,
-              { scope: pinsScope, container: element.project(key), movable: projectGrouping, groupId: null, pin: { project: key, pinned: true } },
-              { indent: metrics.rowIndent + inset },
-            )}
-            {rows.keys.length > 0 ? (
+            {renderItems(project.pinEntries, pins, pinsScope, true)}
+            {restShows ? (
               // From the rows' leading inset, as a group's divider starts at its content's.
               <AutoDivider inset={metrics.rowIndent - HEADING_INSET + inset} theme={theme} />
             ) : null}
           </View>
         ) : null}
-        {renderRows(
-          rows,
-          { scope: element.project(key), container: element.project(key), movable: projectGrouping, groupId: null, pin: { project: key, pinned: false } },
-          { indent: metrics.rowIndent + inset },
-        )}
+        {renderItems(project.entries, rows, restScope, false)}
         {rows.hidden > 0 ? (
           <ShowMoreRow
             count={rows.hidden}
@@ -1528,6 +1603,47 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
       </DragBlock>
     );
   };
+  /**
+   * A project group among its project's rows (`scope`: the project's pinned block or rest, whose rows it orders
+   * among): a nested group heading lined up with the project's rows (⋮ menu, double click edits), then its body as a
+   * group's, one step further in; its rows read as the project's rows.
+   */
+  const renderProjectGroup = (project: ProjectNode, node: GroupNode, scope: string) => {
+    const group = node.group;
+    const collapsed = node.collapsed;
+    const block = projectGroupBlock(project, node);
+    const inset = projectGroupInset(project);
+    const body = element.subgroupBody(node.id);
+    return (
+      <View key={`projectGroup:${node.id}`} onLayout={drag.onLayout(block, scope)}>
+        <GroupHeader
+          group={group}
+          collapsed={collapsed}
+          count={node.count}
+          status={collapsed ? node.urgent : null}
+          onToggle={() => void toggle("groups", group.id)}
+          onMenu={(anchor) => {
+            setMenuAnchor(anchor);
+            setGroupMenuId(node.id);
+          }}
+          menuOpen={groupMenuId === node.id}
+          onEdit={() => editGroup(node)}
+          touch={touch}
+          iconFold={settings.iconInsteadOfChevron}
+          inset={inset}
+          small
+          theme={theme}
+          fontSize={metrics.primaryFontSize}
+          lineHeight={metrics.primaryLineHeight}
+        />
+        {collapsed ? null : hasContent(node) ? (
+          <View onLayout={drag.onLayout(body, block)}>{renderGroupBody(node, body, inset + nestIndent)}</View>
+        ) : (
+          emptyGroup(node, inset)
+        )}
+      </View>
+    );
+  };
   /** Dashed placeholder for a group or subgroup with nothing to show; `inset`: its heading's nesting shift. */
   const emptyGroup = (node: GroupNode, inset: number) => (
     <View
@@ -1552,7 +1668,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
           lineHeight: metrics.secondaryLineHeight,
         }}
       >
-        {node.auto ? t("empty.noMatches") : t("empty.group")}
+        {node.auto ? t("empty.noMatches") : node.projectKey ? t("empty.projectGroup") : t("empty.group")}
       </Text>
     </View>
   );
@@ -1582,7 +1698,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
               setGroupMenuId(subgroup.id);
             }}
             menuOpen={groupMenuId === subgroup.id}
-            onEdit={() => setEditing(subgroup)}
+            onEdit={() => editGroup(node)}
             pressProps={pressProps}
             touch={touch}
             iconFold={settings.iconInsteadOfChevron}
@@ -1633,7 +1749,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
               setGroupMenuId(group.id);
             }}
             menuOpen={groupMenuId === group.id}
-            onEdit={() => setEditing(group)}
+            onEdit={() => editGroup(node)}
             pressProps={pressProps}
             touch={touch}
             iconFold={settings.iconInsteadOfChevron}
@@ -1653,9 +1769,29 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
       </DragBlock>
     );
   };
-  const menuGroup = groupsDoc.groups.find((group) => group.id === groupMenuId) ?? null;
+  const menuGroupNode = groupMenuId ? model.groupNodes.get(groupMenuId) : undefined;
+  const menuGroup = menuGroupNode?.group ?? groupsDoc.groups.find((group) => group.id === groupMenuId) ?? null;
   const menuGroupParent = menuGroup ? parentOf(groupsDoc, menuGroup) : null;
-  const menuGroupNode = menuGroup ? model.groupNodes.get(menuGroup.id) : undefined;
+  /** The project of a project group whose menu is open. */
+  const menuGroupProject = menuGroupNode?.projectKey ? model.projects.get(menuGroupNode.projectKey) : undefined;
+  /** Pins a project group to the project it shows under (at the end of its pinned block), or unpins it. */
+  const pinProjectGroup = (node: GroupNode, pinned: boolean): Promise<boolean> => {
+    const project = node.projectKey ? model.projects.get(node.projectKey) : undefined;
+    if (!project) return Promise.resolve(false);
+    if (node.pinned === pinned) return Promise.resolve(true);
+    const token = projectGroupToken(node.group.id);
+    const list = model.projectPinsOf(project.key);
+    return setProjectPins(project.key, project.fallbackKeys, pinned ? withPin(list, token) : withoutPin(list, token), isGone);
+  };
+  /** The project groups a workspace can be placed in: its own project's, titled "<project> / <group>". */
+  const projectGroupChoices = (workspaceKey: string) => {
+    const record = recordsByKey.get(workspaceKey);
+    return record
+      ? groupsDoc.groups
+          .filter((group) => isProjectGroup(group) && ownsWorkspace(group, record))
+          .map((group) => ({ group, title: `${record.projectName} / ${group.name}` }))
+      : [];
+  };
   const menuGroupProjects = menuGroupNode
     ? menuGroupParent
       ? menuGroupNode.projects.map((project) => project.key)
@@ -1870,6 +2006,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
           open={editing !== undefined}
           group={editing ?? null}
           parentId={newGroupParentId}
+          project={editingProject}
           includeChoices={includeChoices}
           onClose={() => setEditing(undefined)}
           theme={theme}
@@ -1879,12 +2016,22 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
           parent={menuGroupParent}
           subgroupCount={menuGroup && !menuGroupParent ? subgroupsOf(groupsDoc, menuGroup.id).length : 0}
           projectKeys={menuGroupProjects}
+          projectGroup={
+            menuGroupNode && menuGroupProject
+              ? {
+                  projectTitle: menuGroupProject.title,
+                  pinned: menuGroupNode.pinned,
+                  onPin: (pinned) => pinProjectGroup(menuGroupNode, pinned),
+                }
+              : null
+          }
           collapse={collapseControls}
           anchor={menuAnchor}
           touch={touch}
           onEdit={(group) => {
             setGroupMenuId(null);
-            setEditing(group);
+            if (menuGroupNode) editGroup(menuGroupNode);
+            else setEditing(group);
           }}
           onNewSubgroup={(group) => {
             setGroupMenuId(null);
@@ -1905,6 +2052,11 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
           onNewGroup={() => {
             setProjectMenu(null);
             newGroup();
+          }}
+          onNewProjectGroup={(target) => {
+            setProjectMenu(null);
+            const project = model.projects.get(target.key);
+            newGroup(null, project ? editorProjectOf(project) : { key: target.key, title: target.title, hosts: target.members.length > 1 });
           }}
           onArchiveMany={(target) => {
             setArchiveBack(projectMenu);
@@ -1986,6 +2138,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
             menuFor && projectGrouping ? { groupId: model.workspaceGroupOf(menuFor.reference.key) } : null
           }
           onPlace={(groupId) => (menuFor ? placeWorkspace(menuFor.reference.key, groupId) : Promise.resolve(false))}
+          projectGroups={menuFor && projectGrouping ? projectGroupChoices(menuFor.reference.key) : []}
           projectPin={menuFor ? model.projectPinOf(menuFor.reference.key) : null}
           onProjectPin={(pinned) => (menuFor ? pinToProject(menuFor.reference.key, pinned) : Promise.resolve(false))}
           onClose={closeWorkspaceMenu}

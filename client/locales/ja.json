@@ -138,7 +138,8 @@
     "hint": "サイドバーのフィルターを変更またはクリアすると表示されます。",
     "clear": "フィルターをクリア",
     "group": "プロジェクトはまだありません",
-    "noMatches": "一致するワークスペースはありません"
+    "noMatches": "一致するワークスペースはありません",
+    "projectGroup": "ワークスペースはまだありません"
   },
   "workspaceMenu": {
     "fallbackTitle": "ワークスペース",
@@ -177,7 +178,10 @@
     "deleteSubgroupTitle": "サブグループを削除",
     "deleteGroupConfirm": "{{name}} を削除しますか？プロジェクトはグループなしになります。ワークスペースには影響しません。",
     "deleteGroupWithSubgroupsConfirm": "{{name}} を削除しますか？サブグループはトップレベルのグループになり、直下のプロジェクトはグループなしになります。ワークスペースには影響しません。",
-    "deleteSubgroupConfirm": "{{name}} を削除しますか？プロジェクトは {{parent}} に移動します。ワークスペースには影響しません。"
+    "deleteSubgroupConfirm": "{{name}} を削除しますか？プロジェクトは {{parent}} に移動します。ワークスペースには影響しません。",
+    "collapseGroup": "グループを折りたたむ",
+    "expandGroup": "グループを展開",
+    "deleteProjectGroupConfirm": "{{name}} を削除しますか？ワークスペースは {{project}} に戻ります。"
   },
   "projectMenu": {
     "fallbackTitle": "プロジェクト",
@@ -204,7 +208,8 @@
     "noIcon": "なし",
     "orEmoji": "または絵文字",
     "emojiIcon": "絵文字アイコン",
-    "projectNote": "このプロジェクトの名前変更や削除は、「設定 > サイドバー」で Paseo の標準サイドバーに切り替えて行ってください。Paseo はまだプラグインにこの操作を許可していません。"
+    "projectNote": "このプロジェクトの名前変更や削除は、「設定 > サイドバー」で Paseo の標準サイドバーに切り替えて行ってください。Paseo はまだプラグインにこの操作を許可していません。",
+    "newProjectGroup": "{{name}} に新規グループ"
   },
   "fields": {
     "branch": "ブランチ",

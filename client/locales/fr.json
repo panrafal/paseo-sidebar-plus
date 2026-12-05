@@ -138,7 +138,8 @@
     "hint": "Modifiez ou effacez les filtres de la barre latérale pour voir les espaces.",
     "clear": "Effacer les filtres",
     "group": "Aucun projet pour l’instant",
-    "noMatches": "Aucun espace correspondant"
+    "noMatches": "Aucun espace correspondant",
+    "projectGroup": "Aucun espace pour l’instant"
   },
   "workspaceMenu": {
     "fallbackTitle": "Espace de travail",
@@ -177,7 +178,10 @@
     "deleteSubgroupTitle": "Supprimer le sous-groupe",
     "deleteGroupConfirm": "Supprimer {{name}} ? Ses projets deviennent sans groupe. Les espaces de travail ne sont pas touchés.",
     "deleteGroupWithSubgroupsConfirm": "Supprimer {{name}} ? Ses sous-groupes deviennent des groupes principaux et ses propres projets deviennent sans groupe. Les espaces de travail ne sont pas touchés.",
-    "deleteSubgroupConfirm": "Supprimer {{name}} ? Ses projets passent dans {{parent}}. Les espaces de travail ne sont pas touchés."
+    "deleteSubgroupConfirm": "Supprimer {{name}} ? Ses projets passent dans {{parent}}. Les espaces de travail ne sont pas touchés.",
+    "collapseGroup": "Replier le groupe",
+    "expandGroup": "Déplier le groupe",
+    "deleteProjectGroupConfirm": "Supprimer {{name}} ? Ses espaces de travail retournent dans {{project}}."
   },
   "projectMenu": {
     "fallbackTitle": "Projet",
@@ -204,7 +208,8 @@
     "noIcon": "Aucune",
     "orEmoji": "Ou emoji",
     "emojiIcon": "Icône emoji",
-    "projectNote": "Pour renommer ou retirer ce projet, passez à la barre latérale par défaut de Paseo dans Réglages > Barre latérale. Paseo ne permet pas encore aux plugins de le faire."
+    "projectNote": "Pour renommer ou retirer ce projet, passez à la barre latérale par défaut de Paseo dans Réglages > Barre latérale. Paseo ne permet pas encore aux plugins de le faire.",
+    "newProjectGroup": "Nouveau groupe dans {{name}}"
   },
   "fields": {
     "branch": "Branche",

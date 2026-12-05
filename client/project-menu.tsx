@@ -67,7 +67,7 @@ function CopyPathItem({
 
 /**
  * A project's ⋮ actions: new workspace, copy path, edit (Sidebar++ icon and color), move to group (a page
- * listing the groups), archive workspaces (bulk sheet). A merged project with members on several hosts asks
+ * listing the groups), new group (a group inside the project), archive workspaces (bulk sheet). A merged project with members on several hosts asks
  * for the host on a page before new workspace, copy path and archive. A popover on pointer layouts, a sheet
  * on touch (see `ActionMenu`). Project settings, open in new window, open in file manager, and remove project
  * are not available to plugins.
@@ -79,6 +79,7 @@ export function ProjectMenu({
   onNewWorkspace,
   onEdit,
   onNewGroup,
+  onNewProjectGroup,
   onArchiveMany,
   onClose,
   theme,
@@ -91,6 +92,8 @@ export function ProjectMenu({
   onEdit(project: ProjectTarget): void;
   /** "New group…" on the move page: opens the group editor. */
   onNewGroup(): void;
+  /** "New group…" in the menu: opens the group editor for a group inside this project. */
+  onNewProjectGroup(project: ProjectMenuTarget): void;
   /** Opens the bulk archive sheet; nothing archives from the menu itself. */
   onArchiveMany(project: ProjectTarget): void;
   onClose(): void;
@@ -204,6 +207,13 @@ export function ProjectMenu({
             icon="FolderInput"
             disabled={busy}
             onPress={() => setPage("move")}
+            theme={theme}
+          />
+          <MenuItem
+            label={t("common.newGroupEllipsis")}
+            icon="FolderPlus"
+            disabled={busy}
+            onPress={() => onNewProjectGroup(project)}
             theme={theme}
           />
           <MenuSeparator theme={theme} />

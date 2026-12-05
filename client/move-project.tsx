@@ -19,9 +19,16 @@ export interface ProjectTarget {
 /** Left padding of a subgroup choice under its group: the leading icon column plus the gap. */
 const SUBGROUP_INDENT = 28;
 
+/** A project group a workspace can be placed in, titled with its project ("<project> / <group>"). */
+export interface ProjectGroupChoice {
+  readonly group: Group;
+  readonly title: string;
+}
+
 /** A group choice: its icon (or color dot) and name tinted by its color, as on the group heading. */
 function GroupChoice({
   group,
+  label,
   selected,
   disabled,
   indent,
@@ -29,6 +36,8 @@ function GroupChoice({
   theme,
 }: {
   group: Group;
+  /** Shown instead of the group name. */
+  label?: string;
   selected: boolean;
   disabled: boolean;
   indent?: number;
@@ -38,7 +47,7 @@ function GroupChoice({
   const color = groupColorValue(group.color, theme);
   return (
     <MenuItem
-      label={group.name}
+      label={label ?? group.name}
       icon={null}
       // As in the group heading: a set color tints the name; no color keeps the default text color.
       labelColor={group.color ? color : undefined}
@@ -137,12 +146,15 @@ export function MoveProjectChoices({
  */
 export function MoveWorkspaceChoices({
   current,
+  projectGroups = [],
   onChoose,
   onDone,
   theme,
 }: {
   /** The group the workspace sits in directly; null while it is in its project. */
   current: string | null;
+  /** Its own project's groups, after the other groups. */
+  projectGroups?: readonly ProjectGroupChoice[];
   onChoose(groupId: string | null): Promise<boolean>;
   onDone(): void;
   theme: PluginTheme;
@@ -181,6 +193,18 @@ export function MoveWorkspaceChoices({
             />
           ))}
         </View>
+      ))}
+      {projectGroups.length > 0 && topLevelGroups(groups).length > 0 ? <MenuSeparator theme={theme} /> : null}
+      {projectGroups.map(({ group, title }) => (
+        <GroupChoice
+          key={group.id}
+          group={group}
+          label={title}
+          selected={current === group.id}
+          disabled={disabled}
+          onPress={() => void choose(group.id)}
+          theme={theme}
+        />
       ))}
       {current !== null ? (
         <>

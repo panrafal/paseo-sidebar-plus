@@ -7,7 +7,7 @@ import { Text, View } from "react-native";
 import { Button } from "./group-editor";
 import { workspaceReadMarks } from "./fork-sdk";
 import { LabelBadge } from "./label-badge";
-import { MoveWorkspaceChoices } from "./move-project";
+import { MoveWorkspaceChoices, type ProjectGroupChoice } from "./move-project";
 import { useT } from "./i18n";
 import {
   ActionMenu,
@@ -96,6 +96,7 @@ export function WorkspaceActionsMenu({
   onRenameInline,
   placement,
   onPlace,
+  projectGroups = [],
   projectPin,
   onProjectPin,
   onClose,
@@ -112,6 +113,8 @@ export function WorkspaceActionsMenu({
   placement: { groupId: string | null } | null;
   /** Places the workspace in a group, or back in its project (null). */
   onPlace(groupId: string | null): Promise<boolean>;
+  /** Its own project's groups, offered on the "Move to group…" page after the other groups. */
+  projectGroups?: readonly ProjectGroupChoice[];
   /**
    * Whether the workspace is pinned to its project (the block at the top of the project, see
    * `shared/project-pins.ts`); null hides the item (a workspace the list does not show).
@@ -376,7 +379,13 @@ export function WorkspaceActionsMenu({
       ) : null}
 
       {target && page === "move" && placement ? (
-        <MoveWorkspaceChoices current={placement.groupId} onChoose={onPlace} onDone={onClose} theme={theme} />
+        <MoveWorkspaceChoices
+          current={placement.groupId}
+          projectGroups={projectGroups}
+          onChoose={onPlace}
+          onDone={onClose}
+          theme={theme}
+        />
       ) : null}
 
       {target && page === "archive" ? (

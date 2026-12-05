@@ -207,10 +207,19 @@ const HEADING_FALLBACK = 24;
  * Drag state for the sidebar list. Positions come from `onLayout` (offsets inside each element's parent,
  * see `element`), so the pointer is tracked as start position + drag distance + scroll since start.
  */
+/** The layout elements of a group, subgroup or project group, and how far its content is shifted right of the list. */
+export interface GroupElements {
+  /** Its block: heading and body (`element.group`, `element.subgroup`, or a project group's block among its project's rows). */
+  readonly block: string;
+  /** The element holding its arranged entries (`element.groupBody` or `element.subgroupBody`). */
+  readonly body: string;
+  /** Leading inset of its content, for the insertion line. */
+  readonly inset: number;
+}
+
 export function useDragController({
   entries,
-  parentOf,
-  nestIndent,
+  groupElements,
   rowIds,
   autoOnly,
   onDrop,
@@ -220,10 +229,8 @@ export function useDragController({
    * the group is folded).
    */
   entries(groupId: string | null): readonly ArrangedSlot[];
-  /** The parent group id of a subgroup; null for a top-level group. */
-  parentOf(groupId: string): string | null;
-  /** How far a group's content is shifted right of the group, for the insertion line. */
-  nestIndent: number;
+  /** A group's (subgroup's, project group's) layout elements, by its instance id (see `GroupNode.id`). */
+  groupElements(groupId: string): GroupElements;
   /** Row ids rendered in a rows block (`RowDragItem.scope`), in display order. */
   rowIds(scope: string): readonly string[];
   /**
@@ -238,8 +245,8 @@ export function useDragController({
   const [dragging, setDragging] = useState<DragItem | null>(null);
   const [armed, setArmed] = useState(false);
   const [target, setTarget] = useState<DropTarget | null>(null);
-  const live = useRef({ entries, parentOf, nestIndent, rowIds, autoOnly, onDrop });
-  live.current = { entries, parentOf, nestIndent, rowIds, autoOnly, onDrop };
+  const live = useRef({ entries, groupElements, rowIds, autoOnly, onDrop });
+  live.current = { entries, groupElements, rowIds, autoOnly, onDrop };
   const session = useRef<Session | null>(null);
   const armedRef = useRef(false);
   const layout = useRef({
@@ -312,11 +319,7 @@ export function useDragController({
 
     /** The element holding a container's arranged entries: the list content (null), or a group's or subgroup's body. */
     const containerElement = (groupId: string | null): string | null =>
-      groupId === null
-        ? null
-        : live.current.parentOf(groupId)
-          ? element.subgroupBody(groupId)
-          : element.groupBody(groupId);
+      groupId === null ? null : live.current.groupElements(groupId).body;
 
     /** Index among `keys` (element ids, `self` excluded) whose midpoints lie above the pointer. */
     const indexAt = (ids: readonly string[], self: string | null, pointer: number): number =>
@@ -619,8 +622,7 @@ export function useDragController({
         const bounds = body ? boundsOf(body) : null;
         if (bounds) y = bounds.y;
       }
-      const depth = groupId === null ? 0 : live.current.parentOf(groupId) ? 2 : 1;
-      return y === null ? null : { y, inset: depth * live.current.nestIndent };
+      return y === null ? null : { y, inset: groupId === null ? 0 : live.current.groupElements(groupId).inset };
     };
 
     return {
@@ -672,7 +674,7 @@ export function useDragController({
       boundsOf,
       /** Bounds to highlight for a project or row drop into a group, in content coordinates. */
       dropBounds(groupId: string): Span | null {
-        return boundsOf(live.current.parentOf(groupId) ? element.subgroup(groupId) : element.group(groupId));
+        return boundsOf(live.current.groupElements(groupId).block);
       },
       /** The element holding a container's arranged entries (null: the list content). */
       entryParent: containerElement,
