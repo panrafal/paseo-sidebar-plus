@@ -305,8 +305,8 @@ export interface GroupNode {
   readonly entries: readonly ArrangedEntry[];
   /**
    * Workspaces the group includes automatically (`Group.include`), shown after its arranged `entries`; null when
-   * inclusion is off. They also stay where they are (their project, Pinned, other groups); the group's own rows
-   * are left out.
+   * inclusion is off. They also stay where they are (their project, Pinned, other groups), except that a project
+   * group's leave its project's own pinned block and rows; the group's own rows are left out.
    */
   readonly auto: AutoNode | null;
   /**
@@ -1574,8 +1574,11 @@ export function buildListModel(input: ListModelInput): ListModel {
       const records = buckets.get(key) ?? [];
       // As in Paseo's sidebar, pinned workspaces leave their project, and so do workspaces placed in a group (a
       // pinned one placed in a group shows there too); the project stays even when all have left. Its project
-      // groups are items among its workspaces.
-      const keys = projectSequence(key, records).filter((entry) => inProject(entry, pinnedSet));
+      // groups are items among its workspaces. A workspace one of its project groups includes automatically (or that
+      // follows an included parent there) shows in that group only, not in the project's pinned block or rows; it
+      // keeps its stored pin and comes back when it stops matching. Read before filters, so a filter never moves it.
+      const groupIncluded = new Set(projectGroupsAt(key).flatMap(({ group }) => instanceMembers(group, key).auto));
+      const keys = projectSequence(key, records).filter((entry) => inProject(entry, pinnedSet) && !groupIncluded.has(entry));
       const split = splitPins(key, keys);
       // While searching, projects whose matches are all pinned hide.
       if (searching && keys.length === 0) continue;
