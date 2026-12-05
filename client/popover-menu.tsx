@@ -4,7 +4,7 @@ import { type ReactNode, createContext, useContext, useEffect, useRef, useState 
 import { Modal, Pressable, ScrollView, Text, View, type ViewStyle, useWindowDimensions } from "react-native";
 import { Button } from "./group-editor";
 import { useT } from "./i18n";
-import { useBlurOpenerOnClose, useContextMenu, useEscapeKey } from "./web";
+import { useBlurOpenerOnClose, useContextMenu, useEscapeKey, useShieldFocus } from "./web";
 
 /**
  * Where a menu opens from, in window coordinates (`measureInWindow`, or the pointer of a right-click).
@@ -60,8 +60,8 @@ export function menuRowMetrics(presentation: MenuPresentation) {
  * A menu: one item list rendered into the container that suits the layout.
  *
  * - Pointer layouts (`touch` false): a popover anchored to `anchor` (the ⋮ button, or the pointer of a
- *   right-click), 260px wide, below the trigger and right-aligned to it, flipping above or left and clamped so
- *   it stays on screen. No title or close button; a press outside, Escape, or an action closes it.
+ *   right-click), 260px wide, below the trigger and right-aligned to it (`align` "start": left-aligned and at
+ *   least as wide, a dropdown), flipping above or left and clamped so it stays on screen. No title or close button; a press outside, Escape, or an action closes it.
  *   Sub-pages show a back row (`onBack`) with the page title at the top.
  * - Touch layouts: the SDK modal (a bottom sheet on compact layouts), titled, with a back button for sub-pages.
  *
@@ -77,11 +77,20 @@ export function ActionMenu({
   onBack,
   onClose,
   theme,
+  align = "end",
+  overModal = false,
   children,
 }: {
   open: boolean;
   touch: boolean;
   anchor: MenuAnchor | null;
+  /** Popover: "end" right-aligns it to a box anchor (a ⋮ menu); "start" drops it down from the box's left edge. */
+  align?: "start" | "end";
+  /**
+   * The menu opens from inside a host modal (the group editor): the popover shields its focus from the modal's
+   * focus trap (`useShieldFocus`). The modal still takes Escape first; its owner closes the menu instead of itself.
+   */
+  overModal?: boolean;
   /** Sheet title; the popover shows it only on sub-pages, in the back row, and names the menu for assistive tech. */
   title: string;
   /** Set on a sub-page: returns to the previous page. */
@@ -107,7 +116,7 @@ export function ActionMenu({
     );
   if (!open) return null;
   return (
-    <Popover anchor={anchor} label={title} onClose={onClose} theme={theme}>
+    <Popover anchor={anchor} align={align} overModal={overModal} label={title} onClose={onClose} theme={theme}>
       {onBack ? <BackRow title={title} onPress={onBack} theme={theme} /> : null}
       {onBack ? <MenuSeparator theme={theme} /> : null}
       {children}
@@ -121,12 +130,16 @@ function clamp(value: number, min: number, max: number): number {
 
 function Popover({
   anchor,
+  align,
+  overModal,
   label,
   onClose,
   theme,
   children,
 }: {
   anchor: MenuAnchor | null;
+  align: "start" | "end";
+  overModal: boolean;
   label: string;
   onClose(): void;
   theme: PluginTheme;
@@ -147,8 +160,12 @@ function Popover({
   useBlurOpenerOnClose();
   // Right-clicking outside closes the menu instead of showing the browser's menu over it.
   const backdropRef = useContextMenu(onClose);
+  const overlayRef = useRef<View>(null);
+  useShieldFocus(overlayRef, overModal);
 
-  const width = Math.min(MENU_WIDTH, screen.width - 2 * WINDOW_MARGIN);
+  const point = anchor !== null && anchor.width === 0 && anchor.height === 0;
+  const dropdown = align === "start" && anchor !== null && !point;
+  const width = Math.min(dropdown ? Math.max(MENU_WIDTH, anchor.width) : MENU_WIDTH, screen.width - 2 * WINDOW_MARGIN);
   const maxHeight = Math.max(0, screen.height - 2 * WINDOW_MARGIN);
   const height = Math.min(contentHeight ?? 0, maxHeight);
   let left: number;
@@ -158,8 +175,7 @@ function Popover({
     left = (screen.width - width) / 2;
     top = (screen.height - height) / 2;
   } else {
-    const point = anchor.width === 0 && anchor.height === 0;
-    left = point ? anchor.x : anchor.x + anchor.width - width;
+    left = point || dropdown ? anchor.x : anchor.x + anchor.width - width;
     // A right-click near the right edge opens to the left of the pointer.
     if (point && left + width > screen.width - WINDOW_MARGIN) left = anchor.x - width;
     const below = anchor.y + anchor.height + (point ? 0 : ANCHOR_GAP);
@@ -196,24 +212,27 @@ function Popover({
   };
   return (
     <Modal transparent visible animationType="none" onRequestClose={onClose} supportedOrientations={["portrait", "landscape"]}>
-      <Pressable
-        ref={backdropRef}
-        accessible={false}
-        onPress={onClose}
-        style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }}
-      />
-      <View accessibilityRole="menu" accessibilityLabel={label} style={surface}>
-        <ScrollView
-          style={{ flexGrow: 0, flexShrink: 1 }}
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ paddingVertical: PAGE_INSET }}
-          onContentSizeChange={(_, contentSize) => {
-            const next = contentSize + 2;
-            setContentHeight((current) => (current !== null && Math.abs(current - next) < 0.5 ? current : next));
-          }}
-        >
-          <PresentationContext.Provider value="popover">{children}</PresentationContext.Provider>
-        </ScrollView>
+      {/* One view around backdrop and surface: what the focus shield covers (`overModal`). */}
+      <View ref={overlayRef} pointerEvents="box-none" style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }}>
+        <Pressable
+          ref={backdropRef}
+          accessible={false}
+          onPress={onClose}
+          style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }}
+        />
+        <View accessibilityRole="menu" accessibilityLabel={label} style={surface}>
+          <ScrollView
+            style={{ flexGrow: 0, flexShrink: 1 }}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={{ paddingVertical: PAGE_INSET }}
+            onContentSizeChange={(_, contentSize) => {
+              const next = contentSize + 2;
+              setContentHeight((current) => (current !== null && Math.abs(current - next) < 0.5 ? current : next));
+            }}
+          >
+            <PresentationContext.Provider value="popover">{children}</PresentationContext.Provider>
+          </ScrollView>
+        </View>
       </View>
     </Modal>
   );

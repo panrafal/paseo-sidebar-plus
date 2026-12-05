@@ -1,6 +1,6 @@
 import type { PluginTheme, WorkspaceIndicator } from "@getpaseo/plugin";
 import { Icon, Modal, TextInput } from "@getpaseo/plugin/client/ui";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 import type { HostColor } from "../shared/display-settings";
 import type { Appearance } from "../shared/appearance";
@@ -376,6 +376,7 @@ export function GroupEditorModal({
   parentId = null,
   project = null,
   includeChoices,
+  touch,
   onClose,
   theme,
 }: {
@@ -390,6 +391,8 @@ export function GroupEditorModal({
   project?: EditorProject | null;
   /** Project and label choices for automatic inclusion. */
   includeChoices: IncludeChoices;
+  /** Touch layout: the inclusion pickers open as sheets rather than popovers. */
+  touch: boolean;
   onClose(): void;
   theme: PluginTheme;
 }) {
@@ -398,6 +401,8 @@ export function GroupEditorModal({
   const [draft, setDraft] = useState<GroupDraft>(EMPTY_DRAFT);
   const [emoji, setEmoji] = useState("");
   const [busy, setBusy] = useState(false);
+  /** Closes the inclusion picker dropdown that is open (see `IncludeFields`); null when none is. */
+  const dropdownDismiss = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -445,7 +450,11 @@ export function GroupEditorModal({
       }
       open={open}
       onOpenChange={(next) => {
-        if (!next) onClose();
+        if (next) return;
+        // Escape reaches the modal before an open picker dropdown: close the dropdown only.
+        const dismissDropdown = dropdownDismiss.current;
+        if (dismissDropdown) dismissDropdown();
+        else onClose();
       }}
     >
       <Modal.Content contentContainerStyle={{ paddingHorizontal: 20, paddingVertical: 16, gap: 16 }}>
@@ -486,6 +495,8 @@ export function GroupEditorModal({
             value={draft.include}
             onChange={(include) => setDraft((current) => ({ ...current, include }))}
             choices={includeChoices}
+            touch={touch}
+            dismissRef={dropdownDismiss}
             pickers={inProject ? (showHosts ? ["hosts", "labels", "statuses"] : ["labels", "statuses"]) : undefined}
             theme={theme}
           />

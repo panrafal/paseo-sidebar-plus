@@ -1,15 +1,16 @@
 import type { PluginTheme, WorkspaceIndicator } from "@getpaseo/plugin";
 import { useHosts } from "@getpaseo/plugin/client";
 import { Icon, TextInput } from "@getpaseo/plugin/client/ui";
-import { useState } from "react";
+import { type MutableRefObject, type ReactNode, useEffect, useRef, useState } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 import { isUnconstrained, patternError } from "../shared/auto-include";
 import { UNLABELLED_KEY, toggleEntry } from "../shared/filters";
 import type { AutoGroupBy, GroupInclude } from "../shared/groups";
 import { type IncludeChoices, STATUS_SECTION_ORDER } from "../shared/list-model";
-import { FilterChoice, type Option, Segmented, SwitchRow, filterSummary } from "./form-controls";
+import { type Option, Segmented, SwitchRow, filterSummary } from "./form-controls";
 import { useT } from "./i18n";
 import { LabelBadge } from "./label-badge";
+import { ActionMenu, type MenuAnchor, MenuItem, MenuSeparator, measureAnchor } from "./popover-menu";
 import { STATUS_TITLES, StatusIndicator } from "./status-indicator";
 
 export type PickerKind = "hosts" | "projects" | "labels" | "statuses";
@@ -44,6 +45,7 @@ function PickerButton({
   active,
   expanded,
   onPress,
+  buttonRef,
   width,
   theme,
 }: {
@@ -52,6 +54,8 @@ function PickerButton({
   active: boolean;
   expanded: boolean;
   onPress(): void;
+  /** The button's view, measured to anchor its dropdown. */
+  buttonRef(node: View | null): void;
   /** Fixed width when the pickers wrap or stack; undefined shares the row equally. */
   width: number | undefined;
   theme: PluginTheme;
@@ -60,6 +64,7 @@ function PickerButton({
   const [hovered, setHovered] = useState(false);
   return (
     <Pressable
+      ref={buttonRef}
       accessibilityRole="button"
       accessibilityLabel={t("a11y.filter", { name: label, value: summary })}
       accessibilityState={{ expanded }}
@@ -111,6 +116,18 @@ function StatusChoice({ indicator, label, theme }: { indicator: string; label: s
         </View>
       ) : null}
       <Text numberOfLines={1} style={{ flexShrink: 1, color: theme.colors.foreground, fontSize: 13 }}>
+        {label}
+      </Text>
+    </View>
+  );
+}
+
+/** A host or project choice: the picker's icon, then the name. */
+function IconChoice({ icon, label, theme }: { icon: string; label: string; theme: PluginTheme }) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0 }}>
+      <Icon name={icon} color={theme.colors.foregroundMuted} size={13} />
+      <Text numberOfLines={1} style={{ flexShrink: 1, color: theme.colors.foreground, fontSize: 13, lineHeight: 18 }}>
         {label}
       </Text>
     </View>
@@ -170,14 +187,18 @@ function PatternField({
 
 /**
  * The group editor's automatic inclusion section: a switch, then (when on) host, project, label and status pickers
- * in one row (two per row when narrower, stacked when narrow; each lists its choices below the row while open, empty selection = all), title
- * and branch patterns, and how the matches sub-group ("Group by").
+ * in one row (two per row when narrower, stacked when narrow; empty selection = all), title and branch patterns,
+ * and how the matches sub-group ("Group by"). Each picker is a dropdown: a popover under its button on pointer
+ * layouts (it stacks over the editor's modal; Escape or a press outside closes only the dropdown), a sheet on
+ * touch layouts, listing the choices as check items that stay open while toggled.
  */
 export function IncludeFields({
   value,
   onChange,
   choices,
   pickers: shownPickers,
+  touch,
+  dismissRef,
   theme,
 }: {
   value: GroupInclude;
@@ -185,11 +206,41 @@ export function IncludeFields({
   choices: IncludeChoices;
   /** The pickers to offer, in their usual order; all by default (a project group has no Projects picker). */
   pickers?: readonly PickerKind[];
+  /** Touch layout: a picker's choices open in a sheet instead of a popover. */
+  touch: boolean;
+  /**
+   * Set while a picker's dropdown is open: closes it. The editor's modal takes Escape (and its other dismissals)
+   * first, and calls this instead of closing while it is set.
+   */
+  dismissRef?: MutableRefObject<(() => void) | null>;
   theme: PluginTheme;
 }) {
   const t = useT();
   const hosts = useHosts();
-  const [open, setOpen] = useState<PickerKind | null>(null);
+  /** The open dropdown and where it hangs from (its button, in window coordinates). */
+  const [open, setOpen] = useState<{ kind: PickerKind; anchor: MenuAnchor | null } | null>(null);
+  const buttons = useRef(new Map<PickerKind, View | null>());
+  const dropdownOpen = open !== null;
+  const openKind = open?.kind ?? null;
+  // A toggle can move the button (the hint above it changes length): keep the dropdown hanging from it.
+  useEffect(() => {
+    if (!openKind) return;
+    measureAnchor(buttons.current.get(openKind) ?? null, (anchor) =>
+      setOpen((current) => {
+        if (!current || current.kind !== openKind || !anchor) return current;
+        const before = current.anchor;
+        const same = before && before.x === anchor.x && before.y === anchor.y && before.width === anchor.width && before.height === anchor.height;
+        return same ? current : { kind: openKind, anchor };
+      }),
+    );
+  }, [openKind, value]);
+  useEffect(() => {
+    if (!dismissRef) return;
+    dismissRef.current = dropdownOpen ? () => setOpen(null) : null;
+    return () => {
+      dismissRef.current = null;
+    };
+  }, [dismissRef, dropdownOpen]);
   const [width, setWidth] = useState(0);
   const stacked = width > 0 && width < STACK_BELOW;
   /** Each picker's width: shared in one row (undefined), half the row, or the whole row. */
@@ -259,7 +310,16 @@ export function IncludeFields({
     },
   ];
   const pickers = shownPickers ? allPickers.filter((picker) => shownPickers.includes(picker.kind)) : allPickers;
-  const openPicker = pickers.find((picker) => picker.kind === open) ?? null;
+  const openPicker = pickers.find((picker) => picker.kind === open?.kind) ?? null;
+  /** A choice as the dropdown shows it: label badges, status marks, and host and project icons. */
+  const choiceContent = (kind: PickerKind, choice: { key: string; label: string }, icon: string): ReactNode => {
+    if (kind === "statuses") return <StatusChoice indicator={choice.key} label={choice.label} theme={theme} />;
+    if (kind === "labels" && choice.key !== UNLABELLED_KEY)
+      return <LabelBadge name={choice.label} hostId={null} theme={theme} fontSize={13} lineHeight={18} accessible={false} />;
+    return <IconChoice icon={kind === "labels" ? "CircleDashed" : icon} label={choice.label} theme={theme} />;
+  };
+  const checkIcon = (checked: boolean) => (checked ? "SquareCheck" : "Square");
+  const checkColor = (checked: boolean) => (checked ? theme.colors.foreground : theme.colors.foregroundMuted);
   return (
     <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)} style={{ gap: 10 }}>
       <SwitchRow
@@ -281,58 +341,59 @@ export function IncludeFields({
                 label={picker.label}
                 summary={filterSummary(picker.selected, all, picker.nameOf, selectedCount)}
                 active={picker.selected.length > 0}
-                expanded={open === picker.kind}
-                onPress={() => setOpen((current) => (current === picker.kind ? null : picker.kind))}
+                expanded={open?.kind === picker.kind}
+                onPress={() =>
+                  measureAnchor(buttons.current.get(picker.kind) ?? null, (anchor) => setOpen({ kind: picker.kind, anchor }))
+                }
+                buttonRef={(node) => {
+                  buttons.current.set(picker.kind, node);
+                }}
                 width={pickerWidth}
                 theme={theme}
               />
             ))}
           </View>
-          {openPicker ? (
-            <View
-              style={{
-                paddingHorizontal: 10,
-                paddingVertical: 4,
-                borderRadius: 8,
-                borderWidth: 1,
-                borderColor: theme.colors.border,
-              }}
-            >
-              <FilterChoice
-                label={all}
-                selected={openPicker.selected.length === 0}
-                onPress={() => onChange({ ...value, [openPicker.kind]: [] })}
-                disabled={false}
-                theme={theme}
-              />
-              {openPicker.choices.map((choice) => (
-                <FilterChoice
-                  key={choice.key}
-                  label={choice.label}
-                  icon={
-                    openPicker.kind === "statuses"
-                      ? undefined
-                      : openPicker.kind !== "labels"
-                        ? openPicker.icon
-                        : choice.key === UNLABELLED_KEY
-                          ? "CircleDashed"
-                          : undefined
-                  }
-                  content={
-                    openPicker.kind === "labels" && choice.key !== UNLABELLED_KEY ? (
-                      <LabelBadge name={choice.label} hostId={null} theme={theme} fontSize={13} lineHeight={18} accessible={false} />
-                    ) : openPicker.kind === "statuses" ? (
-                      <StatusChoice indicator={choice.key} label={choice.label} theme={theme} />
-                    ) : undefined
-                  }
-                  selected={openPicker.selected.includes(choice.key)}
-                  onPress={() => onChange({ ...value, [openPicker.kind]: toggleEntry(openPicker.selected, choice.key) })}
-                  disabled={false}
+          <ActionMenu
+            open={openPicker !== null}
+            touch={touch}
+            anchor={open?.anchor ?? null}
+            align="start"
+            overModal
+            title={openPicker?.label ?? ""}
+            onClose={() => setOpen(null)}
+            theme={theme}
+          >
+            {openPicker ? (
+              <>
+                <MenuItem
+                  label={all}
+                  icon={checkIcon(openPicker.selected.length === 0)}
+                  iconColor={checkColor(openPicker.selected.length === 0)}
+                  role="checkbox"
+                  checked={openPicker.selected.length === 0}
+                  onPress={() => onChange({ ...value, [openPicker.kind]: [] })}
                   theme={theme}
                 />
-              ))}
-            </View>
-          ) : null}
+                <MenuSeparator theme={theme} />
+                {openPicker.choices.map((choice) => {
+                  const checked = openPicker.selected.includes(choice.key);
+                  return (
+                    <MenuItem
+                      key={choice.key}
+                      label={choice.label}
+                      icon={checkIcon(checked)}
+                      iconColor={checkColor(checked)}
+                      content={choiceContent(openPicker.kind, choice, openPicker.icon)}
+                      role="checkbox"
+                      checked={checked}
+                      onPress={() => onChange({ ...value, [openPicker.kind]: toggleEntry(openPicker.selected, choice.key) })}
+                      theme={theme}
+                    />
+                  );
+                })}
+              </>
+            ) : null}
+          </ActionMenu>
           <PatternField
             label={t("include.titlePattern")}
             value={value.title}

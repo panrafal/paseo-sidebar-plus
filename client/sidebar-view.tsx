@@ -2063,6 +2063,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
           parentId={newGroupParentId}
           project={editingProject}
           includeChoices={includeChoices}
+          touch={touch}
           onClose={() => setEditing(undefined)}
           theme={theme}
         />

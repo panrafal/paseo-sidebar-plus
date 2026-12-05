@@ -7,6 +7,9 @@ import type { MenuAnchor } from "./popover-menu";
 interface DomElement {
   parentElement: DomElement | null;
 }
+interface ContainerElement {
+  contains(other: unknown): boolean;
+}
 interface ListenerTarget {
   addEventListener(type: "contextmenu", listener: (event: DomEvent) => void): void;
   removeEventListener(type: "contextmenu", listener: (event: DomEvent) => void): void;
@@ -27,7 +30,13 @@ declare const window: {
   removeEventListener(type: "click", listener: (event: DomEvent) => void, capture: boolean): void;
   addEventListener(type: "keydown", listener: (event: KeyEvent) => void): void;
   removeEventListener(type: "keydown", listener: (event: KeyEvent) => void): void;
+  addEventListener(type: "focusin", listener: (event: FocusInEvent) => void, capture: boolean): void;
+  removeEventListener(type: "focusin", listener: (event: FocusInEvent) => void, capture: boolean): void;
 };
+interface FocusInEvent {
+  readonly target: unknown;
+  stopImmediatePropagation(): void;
+}
 declare const navigator: { readonly userAgent?: string } | undefined;
 interface DomEvent {
   stopPropagation(): void;
@@ -52,6 +61,31 @@ export function useEscapeKey(active: boolean, onEscape: () => void): void {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [active, onEscape]);
+}
+
+/**
+ * Web: while `active`, hides focus moving into the element behind `ref` from listeners further down the page, so an
+ * overlay rendered over a host modal (a dropdown in the group editor) can take focus: the host modal traps focus
+ * and pulls it back into its own card on every `focusin` outside it, while the overlay's own trap pulls it back,
+ * which would never settle. The window's capture listener runs before the host's (on the document). React's
+ * `onFocus` inside the element no longer fires, so use it only for overlays that do not need it. Native: a no-op.
+ */
+export function useShieldFocus(ref: RefObject<View | null>, active: boolean): void {
+  useEffect(() => {
+    if (!IS_WEB || !active) return;
+    const onFocusIn = (event: FocusInEvent) => {
+      const node = ref.current as unknown as Partial<ContainerElement> | null;
+      const target = event.target as Partial<ContainerElement> | null;
+      // Inside the overlay, or the overlay's own focus trap around it (React Native Web's modal focuses that).
+      const inside =
+        node !== null &&
+        typeof node.contains === "function" &&
+        (node.contains(target) || (target !== null && typeof target.contains === "function" && target.contains(node)));
+      if (inside) event.stopImmediatePropagation();
+    };
+    window.addEventListener("focusin", onFocusIn, true);
+    return () => window.removeEventListener("focusin", onFocusIn, true);
+  }, [ref, active]);
 }
 
 /**
