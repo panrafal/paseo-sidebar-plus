@@ -1222,6 +1222,13 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
    * then share the leading column), else a step that grows with the indentation option.
    */
   const childStep = settings.indentation === "none" ? 0 : Math.max(8, Math.round(24 * metrics.indentScale));
+  /**
+   * With indentation "None" a nested group's rows line up with the rows around it, so where an expanded group (a
+   * subgroup, or a project group) ends and its container's own workspace rows resume cannot be seen: the group at
+   * `index` then ends with a divider when the next item shown is a workspace row.
+   */
+  const endsBeforeRow = (entries: readonly { readonly kind: string }[], index: number): boolean =>
+    settings.indentation === "none" && entries[index + 1]?.kind === "row";
   const recordsByKey = useMemo(() => new Map(source.records.map((record) => [record.key, record])), [source.records]);
   /**
    * A row's project, for the icon that leads it outside its project's heading: the project node it belongs to in
@@ -1496,7 +1503,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
           entry.kind === "row"
             ? rowOf.get(entry.row.key)
             : entry.kind === "group"
-              ? renderSubgroup(entry.group, groupId, index, inset)
+              ? renderSubgroup(entry.group, groupId, index, inset, endsBeforeRow(node.entries, index))
               : renderProject(entry.project, index, groupId, inset),
         )}
         {rows.hidden > 0 ? (
@@ -1589,8 +1596,10 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
         { indent: metrics.rowIndent + inset },
       );
       const rowOf = new Map(container.rows.map((row, index) => [row.key, rendered[index]]));
-      return entries.map((entry) =>
-        entry.kind === "row" ? rowOf.get(entry.row.key) : renderProjectGroup(project, entry.group, scope),
+      return entries.map((entry, index) =>
+        entry.kind === "row"
+          ? rowOf.get(entry.row.key)
+          : renderProjectGroup(project, entry.group, scope, endsBeforeRow(entries, index), inset),
       );
     };
     const restShows = project.entries.length > 0 || rows.hidden > 0;
@@ -1645,7 +1654,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
    * among): a nested group heading lined up with the project's rows (⋮ menu, double click edits), then its body as a
    * group's, one step further in; its rows read as the project's rows.
    */
-  const renderProjectGroup = (project: ProjectNode, node: GroupNode, scope: string) => {
+  const renderProjectGroup = (project: ProjectNode, node: GroupNode, scope: string, endDivider = false, projectInset = 0) => {
     const group = node.group;
     const collapsed = node.collapsed;
     const block = projectGroupBlock(project, node);
@@ -1697,6 +1706,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
         ) : (
           emptyGroup(node, inset)
         )}
+        {endDivider && !collapsed ? <AutoDivider inset={metrics.rowIndent - HEADING_INSET + projectInset} theme={theme} /> : null}
       </DragBlock>
     );
   };
@@ -1729,7 +1739,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
     </View>
   );
   /** A subgroup inside its group body: heading (draggable among its siblings, not sticky yet), then its projects. */
-  const renderSubgroup = (node: GroupNode, parentId: string, index: number, inset: number) => {
+  const renderSubgroup = (node: GroupNode, parentId: string, index: number, inset: number, endDivider = false) => {
     const subgroup = node.group;
     const collapsed = node.collapsed;
     const item: DragItem = { kind: "subgroup", id: subgroup.id, parentId };
@@ -1772,6 +1782,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
         ) : (
           emptyGroup(node, inset)
         )}
+        {endDivider && !collapsed ? <AutoDivider inset={inset} theme={theme} /> : null}
       </DragBlock>
     );
   };
