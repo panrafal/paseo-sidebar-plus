@@ -66,6 +66,9 @@ export type Group = z.output<typeof group>;
  * `arrangement` holds the free order of each container (top level, group, subgroup) per project grouping: groups,
  * projects and placed workspaces interleaved (see `shared/arrangement.ts`). Containers without one show the order
  * the fields above give.
+ * `projectPins` lists, per project key (as `membership`: `ProjectRef.key`, or `name:<name>` in project-name grouping),
+ * the workspaces pinned to that project, in their display order: they show in a block at the top of the project,
+ * above a divider (see `shared/project-pins.ts`). Separate from Paseo's own pin (the Pinned section).
  */
 export const groupsSettings = defineSettings({
   id: "groups",
@@ -78,6 +81,7 @@ export const groupsSettings = defineSettings({
       projectOrder: z.array(z.string()).default([]),
       workspaceMembership: z.record(z.string(), z.string()).default({}),
       arrangement: z.record(z.string(), z.array(z.string())).default({}),
+      projectPins: z.record(z.string(), z.array(z.string())).default({}),
     })
     .refine((doc) => new Set(doc.groups.map((entry) => entry.id)).size === doc.groups.length, {
       message: "Group ids must be unique",
