@@ -39,12 +39,22 @@ export const GROUP_ORDERS = ["none", "name", "activity", "created"] as const;
 export type GroupOrder = (typeof GROUP_ORDERS)[number];
 
 /**
+ * Where a group's included workspaces stop showing: "nowhere" (inclusion is only a view), "projects" (they leave
+ * their project's own lists), "groups" (that, and no other group includes them automatically). See
+ * `GroupInclude.exclude` and `groupExcludeOf`.
+ */
+export const GROUP_EXCLUDES = ["nowhere", "projects", "groups"] as const;
+export type GroupExclude = (typeof GROUP_EXCLUDES)[number];
+
+/**
  * Automatic inclusion: with `enabled`, the group also lists every workspace matching all set constraints
  * (empty lists and patterns are no constraint). `hosts` are server ids, `projects` project-name keys
  * (`name:<name>`, so one choice covers the project on every host), `labels` label keys ("" for unlabelled),
  * `statuses` workspace indicators (`WorkspaceIndicator`; an unknown one matches no workspace); `title` and `branch` are case-insensitive regular expression sources. `groupBy` narrows the matches to those it can place (see `qualifiesForGroupBy`) and clusters them.
  * `order` is the included workspaces' predefined order (`GroupOrder`): with one set they cannot be reordered by
  * dragging, and their stored manual orders are ignored, yet kept for when it is set back to "none".
+ * `exclude` (`GroupExclude`) is where the included workspaces stop showing; null (unset, and every document stored
+ * before it existed) means the group kind's default (`groupExcludeOf`).
  */
 const groupInclude = z.object({
   enabled: z.boolean().default(false),
@@ -57,6 +67,7 @@ const groupInclude = z.object({
   // An unknown mode (a newer version's) reads as none rather than dropping the document.
   groupBy: z.enum(AUTO_GROUP_BY).catch("none").default("none"),
   order: z.enum(GROUP_ORDERS).catch("none").default("none"),
+  exclude: z.enum(GROUP_EXCLUDES).nullable().catch(null).default(null),
 });
 export type GroupInclude = z.output<typeof groupInclude>;
 export const DEFAULT_INCLUDE: GroupInclude = groupInclude.parse({});
@@ -95,7 +106,7 @@ export type Group = z.output<typeof group>;
  * project). "" keeps it in its project on purpose (a child workspace that would otherwise follow its parent). Entries naming a
  * deleted group or an archived workspace are ignored, and dropped on the next write.
  * A group's `include` (default: off) makes it also list workspaces by rule (see `GroupInclude`); that is a view, not a
- * placement: they stay where they are too.
+ * placement: they stay where they are too, unless its `exclude` takes them out of their project or other groups.
  * `arrangement` holds the free order of each container (top level, group, subgroup) per project grouping: groups,
  * projects and placed workspaces interleaved (see `shared/arrangement.ts`). Containers without one show the order
  * the fields above give.
@@ -169,6 +180,14 @@ export function groupOfProject(doc: GroupsDocument, projectKey: string): Group |
   if (!groupId) return null;
   const group = doc.groups.find((entry) => entry.id === groupId);
   return group && !isProjectGroup(group) ? group : null;
+}
+
+/** The exclusion a group kind has while its own is unset: "projects" for a project group, "nowhere" for the others. */
+export const defaultExcludeOf = (projectGroup: boolean): GroupExclude => (projectGroup ? "projects" : "nowhere");
+
+/** Where the group's included workspaces stop showing: its own setting, else its kind's default. */
+export function groupExcludeOf(group: Group): GroupExclude {
+  return group.include.exclude ?? defaultExcludeOf(isProjectGroup(group));
 }
 
 /**

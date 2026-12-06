@@ -31,7 +31,9 @@ import {
   type GroupOrder,
   type GroupsDocument,
   isProjectGroup,
+  groupExcludeOf,
   ownsWorkspace,
+  parentOf as parentGroupOf,
   projectGroupIdOf,
   projectGroupToken,
   projectGroupsOf,
@@ -318,8 +320,9 @@ export interface GroupNode {
   readonly entries: readonly ArrangedEntry[];
   /**
    * Workspaces the group includes automatically (`Group.include`), shown after its arranged `entries`; null when
-   * inclusion is off. They also stay where they are (their project, Pinned, other groups), except that a project
-   * group's leave its project's own pinned block and rows; the group's own rows are left out.
+   * inclusion is off. They also stay where they are (their project, Pinned, other groups), except as the groups'
+   * exclusion takes them out of their project's own pinned block and rows, or out of other groups (see `claimedBy`
+   * in `buildListModel`); the group's own rows are left out.
    */
   readonly auto: AutoNode | null;
   /**
@@ -1145,7 +1148,13 @@ export function buildListModel(input: ListModelInput): ListModel {
      * (qualifying or not), in `records` order, then the stored manual order.
      */
     const includedKeys = (group: Group, rule: CompiledInclude, records: readonly WorkspaceRecord[], own: ReadonlySet<string>) => {
-      const groupId = group.id;
+      const included = includedSet(group, rule, records, own);
+      const keys = records.filter((record) => included.has(record.key)).map((record) => record.key);
+      const stored = manualAuto(group) ? input.workspaceOrders[autoContainerId(group.id)] : undefined;
+      return stored ? [...applyStoredOrder(keys, stored, (key) => key)] : keys;
+    };
+    /** `includedKeys` as a set, in no order. */
+    const includedSet = (group: Group, rule: CompiledInclude, records: readonly WorkspaceRecord[], own: ReadonlySet<string>) => {
       const groupBy = group.include.groupBy;
       const available = new Set(records.map((record) => record.key));
       const included = new Set<string>();
@@ -1164,9 +1173,7 @@ export function buildListModel(input: ListModelInput): ListModel {
           queue.push(child);
         }
       }
-      const keys = records.filter((record) => included.has(record.key)).map((record) => record.key);
-      const stored = manualAuto(group) ? input.workspaceOrders[autoContainerId(groupId)] : undefined;
-      return stored ? [...applyStoredOrder(keys, stored, (key) => key)] : keys;
+      return included;
     };
     /** Per PR stack id, the listed workspace of each member PR number (the first one listed), for stack headings. */
     const stackMembers = new Map<string, Map<number, WorkspaceRecord>>();
@@ -1366,12 +1373,6 @@ export function buildListModel(input: ListModelInput): ListModel {
       }
       autoBuckets.set(nodeId, names);
     };
-    for (const group of doc.groups) {
-      const rule = rules.get(group.id);
-      // Project groups: per project node they show under, below.
-      if (!rule || isProjectGroup(group)) continue;
-      setAutoOrders(group, rule, group.id, includedKeys(group, rule, sortedListed, new Set(fullGroupRows.get(group.id))));
-    }
     // Each project node's workspaces in the selected order, before filters (`buckets`, below: after them).
     const listedByNode = bucketize(sortedListed, nodeKeyOf);
     const nodeGroups = new Map<string, readonly { readonly group: Group; readonly id: string }[]>();
@@ -1386,24 +1387,30 @@ export function buildListModel(input: ListModelInput): ListModel {
       nodeGroups.set(nodeKey, list);
       return list;
     };
-    const instanceKeys = new Map<string, { readonly own: readonly string[]; readonly auto: readonly string[] }>();
+    interface Members {
+      readonly own: readonly string[];
+      readonly auto: readonly string[];
+    }
+    const rawInstanceKeys = new Map<string, Members>();
     /**
-     * A project group's workspaces under a project node, before filters: those placed in it (of this project), and
-     * those its rule includes from this project's workspaces it can hold (`ownsWorkspace`; children only of the same
-     * project).
+     * A project group's workspaces under a project node, before filters and before other groups' claims (see
+     * `claimedBy`): those placed in it (of this project), and those its rule includes from this project's workspaces
+     * it can hold (`ownsWorkspace`; children only of the same project).
      */
-    const instanceMembers = (group: Group, nodeKey: string) => {
+    const rawInstanceMembers = (group: Group, nodeKey: string): Members => {
       const cacheKey = `${group.id}@${nodeKey}`;
-      const known = instanceKeys.get(cacheKey);
+      const known = rawInstanceKeys.get(cacheKey);
       if (known) return known;
       const own = (fullGroupRows.get(group.id) ?? []).filter((key) => homes.get(key) === nodeKey);
       const rule = rules.get(group.id);
-      const records = (listedByNode.get(nodeKey) ?? []).filter((record) => ownsWorkspace(group, record));
-      const auto = rule ? includedKeys(group, rule, records, new Set(own)) : [];
+      const auto = rule ? includedKeys(group, rule, instanceRecords(group, nodeKey), new Set(own)) : [];
       const entry = { own, auto };
-      instanceKeys.set(cacheKey, entry);
+      rawInstanceKeys.set(cacheKey, entry);
       return entry;
     };
+    /** The workspaces a project group may include under a project node, before filters. */
+    const instanceRecords = (group: Group, nodeKey: string) =>
+      (listedByNode.get(nodeKey) ?? []).filter((record) => ownsWorkspace(group, record));
     /**
      * A project's items in display order: its workspaces (`records`, sorted) and the project groups it shows, then the
      * stored manual order (its tokens: workspace keys and `g:<group id>`). A project group sorts like a workspace by the
@@ -1411,7 +1418,12 @@ export function buildListModel(input: ListModelInput): ListModel {
      * (its workspaces before filters). An empty group sorts last among equals, groups among themselves in creation
      * order. Ties keep the workspaces first.
      */
-    const projectSequence = (nodeKey: string, records: readonly WorkspaceRecord[]): string[] => {
+    const projectSequence = (
+      nodeKey: string,
+      records: readonly WorkspaceRecord[],
+      // Display order by default; the exclusion pass reads it before the claims, with `rawInstanceMembers`.
+      membersOf: (group: Group, nodeKey: string) => Members = (group, at) => instanceMembers(group, at),
+    ): string[] => {
       interface Item {
         readonly token: string;
         readonly label: string;
@@ -1433,7 +1445,7 @@ export function buildListModel(input: ListModelInput): ListModel {
         seq,
       }));
       projectGroupsAt(nodeKey).forEach(({ group }, seq) => {
-        const { own, auto } = instanceMembers(group, nodeKey);
+        const { own, auto } = membersOf(group, nodeKey);
         const members = [...own, ...auto].flatMap((key) => recordOf.get(key) ?? []);
         items.push({
           token: projectGroupToken(group.id),
@@ -1463,14 +1475,7 @@ export function buildListModel(input: ListModelInput): ListModel {
       const ranks = new Map(keys.map((key) => [key, projectRank(orderIndex, key, fallbacksOf(key))]));
       return [...keys].sort((a, b) => (ranks.get(a) ?? 0) - (ranks.get(b) ?? 0));
     };
-    // Full orders, before filters: drags made while filtered keep the hidden rows' places. A project's hold its
-    // project groups' tokens too.
     const allBuckets = listedByNode;
-    for (const [key, records] of allBuckets) {
-      // Pinned ones included: the project's manual order keeps their slots for when they are unpinned.
-      fullOrders.set(projectContainerId(key), projectSequence(key, records).filter((entry) => inProject(entry, allPinnedSet)));
-      fullOrders.set(projectPinsContainerId(key), projectPinsOf(key));
-    }
 
     // Free arrangement (see `shared/arrangement.ts`): each container's full order, before filters.
     const arranged: ArrangedGrouping = byName ? "projectName" : "project";
@@ -1554,6 +1559,114 @@ export function buildListModel(input: ListModelInput): ListModel {
       const at = (key: string) => rank.get(workspaceToken(key)) ?? Number.MAX_SAFE_INTEGER;
       return [...keys].sort((a, b) => at(a) - at(b));
     };
+
+    /*
+     * Exclusion (`GroupInclude.exclude`, `groupExcludeOf`). Every group that includes workspaces is an instance (a
+     * project group one per project node it shows under), taken in display order: depth-first as the list shows them,
+     * a group, then its arranged subgroups and projects, a project's groups in its display order (pinned ones first).
+     * All of it reads the workspaces before filters and search, so a filter never moves a workspace. A disabled rule
+     * claims nothing, and so does a project group whose project is not listed (it has no instance).
+     * - "groups" (greedy): the first greedy instance (in that order) whose rule matches a workspace claims it; no other
+     *   instance, greedy or not, above or below it, includes it automatically. A workspace an included parent brings
+     *   along counts as matched. Without a greedy claim, every matching instance includes it, as before.
+     * - "projects" and "groups": a workspace such an instance ends up including (after the claims) leaves its
+     *   project's own lists, the pinned block and rows; it keeps its stored pin and comes back when it stops matching.
+     * - "nowhere": inclusion is only a view; the workspace stays in its project too.
+     * Exclusion only concerns automatic inclusion. A workspace placed in a group stays there whatever claims it; a
+     * greedy group matching a workspace placed in it still claims it (it shows there as a placed row, so other groups
+     * do not include it), and lists it in its included block only when it is placed elsewhere (a group never includes
+     * its own placed rows).
+     */
+    interface Instance {
+      readonly id: string;
+      readonly group: Group;
+      /** Its included workspaces before claims (`includedKeys`), in order. */
+      readonly auto: readonly string[];
+      /** What its rule matches, its own placed rows included (`includedSet`): what a greedy instance claims. */
+      readonly matched: ReadonlySet<string>;
+    }
+    const instances: Instance[] = [];
+    const instanceIds = new Set<string>();
+    const addInstance = (group: Group, id: string, records: readonly WorkspaceRecord[], own: readonly string[]) => {
+      const rule = rules.get(group.id);
+      if (!rule || instanceIds.has(id)) return;
+      instanceIds.add(id);
+      const auto = includedKeys(group, rule, records, new Set(own));
+      instances.push({ id, group, auto, matched: includedSet(group, rule, records, new Set()) });
+    };
+    const walkedProjects = new Set<string>();
+    const walkProject = (nodeKey: string) => {
+      if (!listedProjectSet.has(nodeKey) || walkedProjects.has(nodeKey)) return;
+      walkedProjects.add(nodeKey);
+      const byToken = new Map(projectGroupsAt(nodeKey).map((entry) => [projectGroupToken(entry.group.id), entry]));
+      // As the project shows them: its pinned project groups in pinned order, then the others in its sequence.
+      const rank = pinRankOf(nodeKey);
+      const tokens = projectSequence(nodeKey, listedByNode.get(nodeKey) ?? [], rawInstanceMembers).filter((token) => byToken.has(token));
+      const ordered = [
+        ...tokens.filter((token) => rank.has(token)).sort((a, b) => (rank.get(a) ?? 0) - (rank.get(b) ?? 0)),
+        ...tokens.filter((token) => !rank.has(token)),
+      ];
+      for (const token of ordered) {
+        const entry = byToken.get(token);
+        if (entry) addInstance(entry.group, entry.id, instanceRecords(entry.group, nodeKey), rawInstanceMembers(entry.group, nodeKey).own);
+      }
+    };
+    const walkedGroups = new Set<string>();
+    const walkGroup = (group: Group) => {
+      if (walkedGroups.has(group.id) || isProjectGroup(group)) return;
+      walkedGroups.add(group.id);
+      addInstance(group, group.id, sortedListed, fullGroupRows.get(group.id) ?? []);
+      for (const token of arrangementOf(group.id)) {
+        const item = parseToken(token);
+        const subgroup = item?.kind === "group" ? groupById.get(item.key) : undefined;
+        if (subgroup && parentGroupOf(doc, subgroup)?.id === group.id) walkGroup(subgroup);
+        else if (item?.kind === "project") walkProject(item.key);
+      }
+    };
+    for (const token of arrangementOf(null)) {
+      const item = parseToken(token);
+      const group = item?.kind === "group" ? groupById.get(item.key) : undefined;
+      if (group && parentGroupOf(doc, group) === null) walkGroup(group);
+      else if (item?.kind === "project") walkProject(item.key);
+    }
+    // Anything the arrangements left out (none expected), after the rest.
+    for (const group of topLevelGroups(doc)) walkGroup(group);
+    for (const group of doc.groups) if (parentGroupOf(doc, group)) walkGroup(group);
+    for (const nodeKey of listedProjects) walkProject(nodeKey);
+    /** Per workspace, the greedy instance that claims it. */
+    const claimedBy = new Map<string, string>();
+    for (const instance of instances)
+      if (groupExcludeOf(instance.group) === "groups")
+        for (const key of instance.matched) if (!claimedBy.has(key)) claimedBy.set(key, instance.id);
+    /** Per instance id, its included workspaces after the claims, before filters, in order. */
+    const finalAuto = new Map<string, readonly string[]>();
+    /** Workspaces that leave their project's own lists: a "projects" or "groups" instance includes them. */
+    const leavesProject = new Set<string>();
+    for (const instance of instances) {
+      const keys = instance.auto.filter((key) => (claimedBy.get(key) ?? instance.id) === instance.id);
+      finalAuto.set(instance.id, keys);
+      if (groupExcludeOf(instance.group) !== "nowhere") for (const key of keys) leavesProject.add(key);
+    }
+    /** A project group's workspaces under a project node, before filters, after the claims (see `rawInstanceMembers`). */
+    const instanceMembers = (group: Group, nodeKey: string): Members => {
+      const raw = rawInstanceMembers(group, nodeKey);
+      const id = projectGroupsAt(nodeKey).find((entry) => entry.group.id === group.id)?.id;
+      return { own: raw.own, auto: (id !== undefined ? finalAuto.get(id) : undefined) ?? raw.auto };
+    };
+
+    // Full orders, before filters: drags made while filtered keep the hidden rows' places. A project's hold its
+    // project groups' tokens too.
+    for (const [key, records] of allBuckets) {
+      // Pinned ones included: the project's manual order keeps their slots for when they are unpinned.
+      fullOrders.set(projectContainerId(key), projectSequence(key, records).filter((entry) => inProject(entry, allPinnedSet)));
+      fullOrders.set(projectPinsContainerId(key), projectPinsOf(key));
+    }
+    for (const group of doc.groups) {
+      const rule = rules.get(group.id);
+      // Project groups: per project node they show under, below.
+      if (!rule || isProjectGroup(group)) continue;
+      setAutoOrders(group, rule, group.id, finalAuto.get(group.id) ?? []);
+    }
     for (const [groupId, keys] of fullGroupRows) fullOrders.set(groupContainerId(groupId), inArrangedOrder(groupId, keys));
     for (const nodeKey of allBuckets.keys())
       for (const { group, id } of projectGroupsAt(nodeKey)) {
@@ -1587,9 +1700,16 @@ export function buildListModel(input: ListModelInput): ListModel {
       if (rule) {
         const autoId = autoContainerId(nodeId);
         // A project group includes from its project's workspaces only (those it can hold: in "Name" grouping a
-        // group made under one host's project includes that host's).
+        // group made under one host's project includes that host's). Only what it keeps after the claims (read
+        // before filters, see `claimedBy`); one that follows a parent the filters hide stays, so none is lost.
         const records = scope ? (buckets.get(scope.key) ?? []).filter((record) => ownsWorkspace(group, record)) : sortedShown;
-        const layout = layoutAuto(group, rule, includedKeys(group, rule, records, new Set(rows.keys)));
+        const kept = finalAuto.get(nodeId) ?? [];
+        const keptSet = new Set(kept);
+        const matched = includedKeys(group, rule, records, new Set(rows.keys)).filter((key) => keptSet.has(key));
+        const matchedSet = new Set(matched);
+        const placedSet = new Set(rows.keys);
+        const stray = kept.filter((key) => shownKeys.has(key) && !matchedSet.has(key) && !placedSet.has(key));
+        const layout = layoutAuto(group, rule, [...matched, ...stray]);
         // A predefined order keeps them still (they can still be placed in the group, above its divider).
         const reorderable = manualAuto(group);
         const plainRows = container(autoId, layout.plain, autoContainerId(group.id), reorderable, true, layout.prefixes);
@@ -1665,11 +1785,10 @@ export function buildListModel(input: ListModelInput): ListModel {
       const records = buckets.get(key) ?? [];
       // As in Paseo's sidebar, pinned workspaces leave their project, and so do workspaces placed in a group (a
       // pinned one placed in a group shows there too); the project stays even when all have left. Its project
-      // groups are items among its workspaces. A workspace one of its project groups includes automatically (or that
-      // follows an included parent there) shows in that group only, not in the project's pinned block or rows; it
-      // keeps its stored pin and comes back when it stops matching. Read before filters, so a filter never moves it.
-      const groupIncluded = new Set(projectGroupsAt(key).flatMap(({ group }) => instanceMembers(group, key).auto));
-      const keys = projectSequence(key, records).filter((entry) => inProject(entry, pinnedSet) && !groupIncluded.has(entry));
+      // groups are items among its workspaces. A workspace a group that excludes from projects includes
+      // automatically (or that follows an included parent there) shows in that group only, not in the project's
+      // pinned block or rows (`leavesProject`); it keeps its stored pin and comes back when it stops matching.
+      const keys = projectSequence(key, records).filter((entry) => inProject(entry, pinnedSet) && !leavesProject.has(entry));
       const split = splitPins(key, keys);
       // While searching, projects whose matches are all pinned hide.
       if (searching && keys.length === 0) continue;
