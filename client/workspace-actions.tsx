@@ -101,6 +101,7 @@ export function WorkspaceActionsMenu({
   projectPin,
   onProjectPin,
   onArchiveNow = null,
+  onMarkAllRead = null,
   onClose,
   theme,
 }: {
@@ -122,6 +123,8 @@ export function WorkspaceActionsMenu({
    * `shared/project-pins.ts`); null hides the item (a workspace the list does not show).
    */
   projectPin: { readonly pinned: boolean } | null;
+  /** A parent with unread child workspaces: marks it and all of them read. Null hides the item. */
+  onMarkAllRead?: (() => Promise<boolean>) | null;
   /** Pins the workspace to its project (true, at the end of its pinned block) or unpins it; false when the save failed. */
   onProjectPin(pinned: boolean): Promise<boolean>;
   /**
@@ -284,6 +287,15 @@ export function WorkspaceActionsMenu({
               icon={readAction.icon}
               disabled={busy}
               onPress={() => void run(readAction.run, true)}
+              theme={theme}
+            />
+          ) : null}
+          {onMarkAllRead ? (
+            <MenuItem
+              label={t("common.markAllRead")}
+              icon="CheckCheck"
+              disabled={busy}
+              onPress={() => void run(onMarkAllRead, true)}
               theme={theme}
             />
           ) : null}

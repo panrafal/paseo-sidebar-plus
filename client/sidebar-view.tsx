@@ -1902,6 +1902,32 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
    * "Mark all as read" of a heading's menu: marks every unread (or failed) workspace among `keys` read, however
    * deep under the heading. Null when none is unread, or when the app's workspace handle cannot mark (stock Paseo).
    */
+  /**
+   * "Mark all as read" of a parent workspace's menu: the workspace and every child workspace under it, however
+   * deep, wherever they show. Null unless one of its children is unread or failed.
+   */
+  const markFamilyRead = (key: string): (() => Promise<boolean>) | null => {
+    const childrenOf = new Map<string, string[]>();
+    for (const record of source.records)
+      if (record.parentKey) childrenOf.set(record.parentKey, [...(childrenOf.get(record.parentKey) ?? []), record.key]);
+    const descendants: string[] = [];
+    const seen = new Set([key]);
+    for (let queue = childrenOf.get(key) ?? []; queue.length > 0; ) {
+      const next: string[] = [];
+      for (const child of queue) {
+        if (seen.has(child)) continue;
+        seen.add(child);
+        descendants.push(child);
+        next.push(...(childrenOf.get(child) ?? []));
+      }
+      queue = next;
+    }
+    const unread = (entry: string) => {
+      const indicator = recordsByKey.get(entry)?.indicator;
+      return indicator === "attention" || indicator === "failed";
+    };
+    return descendants.some(unread) ? markAllRead([key, ...descendants]) : null;
+  };
   const markAllRead = (keys: readonly string[]): (() => Promise<boolean>) | null => {
     const unread = [...new Set(keys)].flatMap((key) => {
       const indicator = recordsByKey.get(key)?.indicator;
@@ -2335,6 +2361,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
           onPlace={(groupId) => (menuFor ? placeWorkspace(menuFor.reference.key, groupId) : Promise.resolve(false))}
           projectGroups={menuFor && projectGrouping ? projectGroupChoices(menuFor.reference.key) : []}
           projectPin={menuFor ? model.projectPinOf(menuFor.reference.key) : null}
+          onMarkAllRead={menuFor ? markFamilyRead(menuFor.reference.key) : null}
           onProjectPin={(pinned) => (menuFor ? pinToProject(menuFor.reference.key, pinned) : Promise.resolve(false))}
           onArchiveNow={
             menuFor && archiveWithoutAsking.current
