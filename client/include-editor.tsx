@@ -5,10 +5,10 @@ import { type MutableRefObject, type ReactNode, useEffect, useRef, useState } fr
 import { Platform, Pressable, Text, View } from "react-native";
 import { isUnconstrained, patternError } from "../shared/auto-include";
 import { UNLABELLED_KEY, toggleEntry } from "../shared/filters";
-import type { AutoGroupBy, GroupInclude, GroupOrder } from "../shared/groups";
+import { type AutoGroupBy, type GroupExclude, type GroupInclude, type GroupOrder, defaultExcludeOf } from "../shared/groups";
 import { type IncludeChoices, STATUS_SECTION_ORDER } from "../shared/list-model";
 import { type Option, Segmented, SwitchRow, filterSummary } from "./form-controls";
-import { useT } from "./i18n";
+import { type MessageKey, useT } from "./i18n";
 import { LabelBadge } from "./label-badge";
 import { ActionMenu, type MenuAnchor, MenuItem, MenuSeparator, measureAnchor } from "./popover-menu";
 import { STATUS_TITLES, StatusIndicator } from "./status-indicator";
@@ -27,7 +27,17 @@ const ORDER_OPTIONS: readonly Option<GroupOrder>[] = [
   { label: "options.activity", value: "activity" },
   { label: "options.created", value: "created" },
 ];
-/** Widest the "Group by" and "Order" controls get. */
+const EXCLUDE_OPTIONS: readonly Option<GroupExclude>[] = [
+  { label: "include.excludeNowhere", value: "nowhere" },
+  { label: "include.excludeProjects", value: "projects" },
+  { label: "include.excludeGroups", value: "groups" },
+];
+const EXCLUDE_HINTS: Record<GroupExclude, MessageKey> = {
+  nowhere: "include.excludeNowhereHint",
+  projects: "include.excludeProjectsHint",
+  groups: "include.excludeGroupsHint",
+};
+/** Widest the "Group by", "Order" and exclusion controls get. */
 const GROUP_BY_WIDTH = 340;
 
 /** From this width the four pickers share one row; below it they wrap two per row. */
@@ -194,7 +204,8 @@ function PatternField({
 /**
  * The group editor's automatic inclusion section: a switch, then (when on) host, project, label and status pickers
  * in one row (two per row when narrower, stacked when narrow; empty selection = all), title and branch patterns,
- * how the matches sub-group ("Group by"), and their predefined order ("Order"). Each picker is a dropdown: a
+ * how the matches sub-group ("Group by"), their predefined order ("Order"), and where they stop showing (exclusion,
+ * `GroupInclude.exclude`; unset shows the group kind's default). Each picker is a dropdown: a
  * popover under its button on pointer layouts (it stacks over the editor's modal; Escape or a press outside closes
  * only the dropdown), a sheet on touch layouts, listing the choices as check items that stay open while toggled.
  */
@@ -203,6 +214,7 @@ export function IncludeFields({
   onChange,
   choices,
   pickers: shownPickers,
+  projectGroup,
   touch,
   dismissRef,
   theme,
@@ -212,6 +224,8 @@ export function IncludeFields({
   choices: IncludeChoices;
   /** The pickers to offer, in their usual order; all by default (a project group has no Projects picker). */
   pickers?: readonly PickerKind[];
+  /** The group is a project group: its exclusion defaults to "projects" rather than "nowhere". */
+  projectGroup: boolean;
   /** Touch layout: a picker's choices open in a sheet instead of a popover. */
   touch: boolean;
   /**
@@ -252,6 +266,8 @@ export function IncludeFields({
   /** Each picker's width: shared in one row (undefined), half the row, or the whole row. */
   const pickerWidth = width === 0 || width >= ONE_ROW_FROM ? undefined : stacked ? width : (width - PICKER_GAP) / 2;
   const errors = includeErrors(value);
+  const exclude = value.exclude ?? defaultExcludeOf(projectGroup);
+  const controlWidth = Math.max(200, Math.min(GROUP_BY_WIDTH, width > 0 ? width : GROUP_BY_WIDTH));
   const hostName = (id: string) => hosts.find((host) => host.serverId === id)?.label?.trim() || id;
   const projectName = (key: string) =>
     choices.projects.find((project) => project.key === key)?.title ?? key.replace(/^name:/, "");
@@ -430,7 +446,7 @@ export function IncludeFields({
                 value={value.groupBy}
                 onChange={(groupBy) => onChange({ ...value, groupBy })}
                 disabled={false}
-                width={Math.max(200, Math.min(GROUP_BY_WIDTH, width > 0 ? width : GROUP_BY_WIDTH))}
+                width={controlWidth}
                 theme={theme}
               />
             </View>
@@ -455,13 +471,30 @@ export function IncludeFields({
                 value={value.order}
                 onChange={(order) => onChange({ ...value, order })}
                 disabled={false}
-                width={Math.max(200, Math.min(GROUP_BY_WIDTH, width > 0 ? width : GROUP_BY_WIDTH))}
+                width={controlWidth}
                 theme={theme}
               />
             </View>
             {value.order !== "none" ? (
               <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{t("include.orderHint")}</Text>
             ) : null}
+          </View>
+          <View style={{ gap: 6, marginTop: 4 }}>
+            <View style={{ flexDirection: stacked ? "column" : "row", alignItems: stacked ? "flex-start" : "center", gap: 8 }}>
+              <Text numberOfLines={2} style={{ flex: stacked ? undefined : 1, color: theme.colors.foreground, fontSize: 13 }}>
+                {t("include.exclude")}
+              </Text>
+              <Segmented
+                label={t("include.exclude")}
+                options={EXCLUDE_OPTIONS}
+                value={exclude}
+                onChange={(next) => onChange({ ...value, exclude: next })}
+                disabled={false}
+                width={controlWidth}
+                theme={theme}
+              />
+            </View>
+            <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{t(EXCLUDE_HINTS[exclude])}</Text>
           </View>
         </>
       ) : null}

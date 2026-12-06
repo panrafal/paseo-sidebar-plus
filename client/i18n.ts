@@ -33,5 +33,5 @@ export type Translate = ReturnType<typeof useT>;
 /** A plain label key (no placeholders), for tables of labels translated at render time. */
 export type MessageKey = Extract<
   Parameters<Translate>[0],
-  `options.${string}` | `fields.${string}` | `statusSection.${string}`
+  `options.${string}` | `fields.${string}` | `statusSection.${string}` | `include.exclude${string}`
 >;

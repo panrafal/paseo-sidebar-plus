@@ -555,6 +555,7 @@ export function GroupEditorModal({
             touch={touch}
             dismissRef={dropdownDismiss}
             pickers={inProject ? (showHosts ? ["hosts", "labels", "statuses"] : ["labels", "statuses"]) : undefined}
+            projectGroup={inProject}
             theme={theme}
           />
         </View>

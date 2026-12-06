@@ -366,7 +366,7 @@
   },
   "include": {
     "title": "Incluir espacios automáticamente",
-    "hint": "El grupo también muestra cada espacio que cumpla todo esto. También siguen en sus proyectos.",
+    "hint": "El grupo también muestra cada espacio que cumpla todo esto.",
     "everything": "Sin condiciones: coinciden todos los espacios.",
     "hosts": "Hosts",
     "projects": "Proyectos",
@@ -381,7 +381,14 @@
     "groupByPullRequestHint": "Solo se incluyen los espacios con pull request; sus espacios hijos los siguen. Una pull request de una pila se une al subgrupo de su pila; las demás tienen el suyo propio. Los subgrupos de dos o más espacios tienen un encabezado; un espacio solo muestra el número de su pull request antes de su título.",
     "groupByStackHint": "Solo se incluyen los espacios cuyo pull request está en una pila; sus espacios hijos los siguen. Los subgrupos de dos o más espacios tienen un encabezado; un espacio solo muestra el nombre del subgrupo antes de su título.",
     "groupByNameHint": "Se nombra con el primer grupo de captura del patrón del título; si no, con el de la rama; si no, con el título exacto. Si un patrón tiene un grupo de captura, solo se incluyen los espacios de los que capturó algo; sus espacios hijos los siguen.",
-    "orderHint": "Los espacios incluidos siguen siempre este orden, diga lo que diga el Orden de la lista, y no se pueden reordenar arrastrando. Arrastra uno por encima del separador para colocarlo en el grupo, donde lo ordenas libremente."
+    "orderHint": "Los espacios incluidos siguen siempre este orden, diga lo que diga el Orden de la lista, y no se pueden reordenar arrastrando. Arrastra uno por encima del separador para colocarlo en el grupo, donde lo ordenas libremente.",
+    "exclude": "Ocultar los espacios incluidos de",
+    "excludeNowhere": "Ningún sitio",
+    "excludeProjects": "Proyectos",
+    "excludeGroups": "Grupos",
+    "excludeNowhereHint": "También siguen en su proyecto y en cualquier otro grupo que los incluya.",
+    "excludeProjectsHint": "Salen de la lista de su proyecto y se muestran aquí. Otros grupos aún pueden incluirlos.",
+    "excludeGroupsHint": "Salen de la lista de su proyecto y ningún otro grupo los incluye. Si varios grupos hacen esto, se los queda el más alto de la lista."
   },
   "board": {
     "chipA11y": "{{field}}, en {{zone}}. Arrastra para moverlo o púlsalo para ver los botones de mover",

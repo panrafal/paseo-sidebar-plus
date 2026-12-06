@@ -366,7 +366,7 @@
   },
   "include": {
     "title": "Inclure des espaces automatiquement",
-    "hint": "Le groupe affiche aussi chaque espace qui remplit toutes ces conditions. Ils restent aussi dans leurs projets.",
+    "hint": "Le groupe affiche aussi chaque espace qui remplit toutes ces conditions.",
     "everything": "Aucune condition : tous les espaces correspondent.",
     "hosts": "Hôtes",
     "projects": "Projets",
@@ -381,7 +381,14 @@
     "groupByPullRequestHint": "Seuls les espaces ayant une pull request sont inclus ; leurs espaces enfants les suivent. Une pull request d'une pile rejoint le sous-groupe de sa pile ; les autres ont le leur. Les sous-groupes de deux espaces ou plus ont un en-tête ; un espace seul affiche le numéro de sa pull request devant son titre.",
     "groupByStackHint": "Seuls les espaces dont la pull request fait partie d’une pile sont inclus ; leurs espaces enfants les suivent. Les sous-groupes de deux espaces ou plus ont un en-tête ; un espace seul affiche le nom du sous-groupe devant son titre.",
     "groupByNameHint": "Nommé par le premier groupe de capture du motif du titre, sinon celui de la branche, sinon le titre exact. Si un motif a un groupe de capture, seuls les espaces dont il a capturé quelque chose sont inclus ; leurs espaces enfants les suivent.",
-    "orderHint": "Les espaces inclus suivent toujours cet ordre, quel que soit l'Ordre de la liste, et ne peuvent pas être réordonnés par glisser-déposer. Faites-en glisser un au-dessus du séparateur pour le placer dans le groupe, où vous l'organisez librement."
+    "orderHint": "Les espaces inclus suivent toujours cet ordre, quel que soit l'Ordre de la liste, et ne peuvent pas être réordonnés par glisser-déposer. Faites-en glisser un au-dessus du séparateur pour le placer dans le groupe, où vous l'organisez librement.",
+    "exclude": "Masquer les espaces inclus dans",
+    "excludeNowhere": "Nulle part",
+    "excludeProjects": "Projets",
+    "excludeGroups": "Groupes",
+    "excludeNowhereHint": "Ils restent aussi dans leur projet et dans tout autre groupe qui les inclut.",
+    "excludeProjectsHint": "Ils quittent la liste de leur projet et s'affichent ici à la place. D'autres groupes peuvent encore les inclure.",
+    "excludeGroupsHint": "Ils quittent la liste de leur projet, et aucun autre groupe ne les inclut. Si plusieurs groupes font cela, le plus haut dans la liste les obtient."
   },
   "board": {
     "chipA11y": "{{field}}, dans {{zone}}. Faites glisser pour déplacer, ou appuyez pour afficher les boutons de déplacement",
