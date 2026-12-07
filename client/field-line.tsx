@@ -32,6 +32,26 @@ export interface FieldSpec {
    * by this much, so its text lands on the line's rail as Paseo's label chips do.
    */
   readonly leadingInset?: number;
+  /** The content is icons only, no text (a host glyph, a checks mark, review thumbs): see `mergedFieldLines`. */
+  readonly iconOnly?: boolean;
+}
+
+/**
+ * "Merge icon-only lines": when both lines have something to show and one of them shows nothing but icons, the
+ * two read as one line (line 2's fields, then line 3's), so a lone glyph does not take a line of its own. Returns
+ * the merged field list, or null to keep two lines.
+ */
+export function mergedFieldLines(line2: readonly RowField[], line3: readonly RowField[], values: RowFieldValues): RowField[] | null {
+  const shown = (fields: readonly RowField[]) => fields.filter((field) => hasValue(values[field]));
+  const iconsOnly = (fields: readonly RowField[]) =>
+    fields.every((field) => {
+      const value = values[field];
+      return typeof value === "object" && value !== null && value.iconOnly === true;
+    });
+  const first = shown(line2);
+  const second = shown(line3);
+  if (first.length === 0 || second.length === 0) return null;
+  return iconsOnly(first) || iconsOnly(second) ? [...first, ...second] : null;
 }
 
 /** A plain string renders as muted line text that shrinks with an ellipsis. */

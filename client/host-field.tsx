@@ -114,7 +114,7 @@ export function useHostFieldValue(hostId: string, font: FieldFont): Pick<RowFiel
         {iconView}
       </View>
     );
-    if (appearance.display === "icon") return { host: { content: iconOnly, shrink: "none" } satisfies FieldSpec };
+    if (appearance.display === "icon") return { host: { content: iconOnly, shrink: "none", iconOnly: true } satisfies FieldSpec };
     const spec: FieldSpec = {
       content: (
         <View

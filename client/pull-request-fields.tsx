@@ -167,7 +167,7 @@ function checksBadge(
       />
     </View>
   );
-  if (display === "icon") return { content: badge(false), shrink: "none" };
+  if (display === "icon") return { content: badge(false), shrink: "none", iconOnly: true };
   return { content: badge(true), shrink: "none", compact: badge(false) };
 }
 
@@ -198,6 +198,7 @@ function reviewBadge(theme: PluginTheme, review: ReviewSummary | null, font: Fie
       </View>
     ),
     shrink: "none",
+    iconOnly: true,
   };
 }
 

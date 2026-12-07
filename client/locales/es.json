@@ -277,6 +277,7 @@
     "textSize": "Tamaño de texto",
     "rowHeight": "Alto de fila",
     "indentation": "Sangría",
+    "mergeIconLines": "Unir una línea solo de iconos con la otra",
     "indentOnlyWhenWide": "Sangrar solo cuando la barra lateral es ancha",
     "iconInsteadOfChevron": "Mostrar iconos en lugar de flechas",
     "line2": "Línea 2",

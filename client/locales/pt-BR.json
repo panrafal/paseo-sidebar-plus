@@ -277,6 +277,7 @@
     "textSize": "Tamanho do texto",
     "rowHeight": "Altura da linha",
     "indentation": "Recuo",
+    "mergeIconLines": "Unir uma linha só de ícones à outra",
     "indentOnlyWhenWide": "Recuar só quando a barra lateral estiver larga",
     "iconInsteadOfChevron": "Mostrar ícones em vez de setas",
     "line2": "Linha 2",

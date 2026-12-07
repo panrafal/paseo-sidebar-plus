@@ -263,6 +263,8 @@ export const displaySettings = defineSettings({
      * as with indentation "None" (see `effectiveSettings`).
      */
     indentOnlyWhenWide: z.boolean().default(false),
+    /** A row line showing nothing but icons joins the other line, so the row takes one line less. */
+    mergeIconLines: z.boolean().default(true),
     /**
      * Group, project, and Pinned headings with an icon show it in the collapse chevron's place (not again
      * by the name); pointer layouts show the chevron there while the heading is hovered.

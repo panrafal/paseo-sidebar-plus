@@ -825,6 +825,13 @@ export function ViewOptionsHeader({
                 theme={theme}
               />
               <SwitchRow
+                label={t("options.mergeIconLines")}
+                value={settings.mergeIconLines}
+                onChange={(value) => void setOption("mergeIconLines", value)}
+                disabled={disabled}
+                theme={theme}
+              />
+              <SwitchRow
                 label={t("options.showLastActivity")}
                 value={settings.showLastActivity}
                 onChange={(value) => void setOption("showLastActivity", value)}

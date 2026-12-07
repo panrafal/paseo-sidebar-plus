@@ -17,7 +17,7 @@ import { BUCKET_PREFIX_SEPARATOR } from "../shared/auto-include";
 import { placeholderColor } from "./form-controls";
 import { CountChip } from "./count-chip";
 import { useDoublePress } from "./double-press";
-import { FIELD_MIN_EMS, FieldLine, type FieldValue, type RowFieldValues } from "./field-line";
+import { FIELD_MIN_EMS, FieldLine, type FieldValue, type RowFieldValues, mergedFieldLines } from "./field-line";
 import { groupColorValue } from "./group-editor";
 import { HoverFill, type HoverReveal, RowRevealContext, useClearOnUnmount, useHoverReveal } from "./hover-reveal";
 import { type Translate, useT } from "./i18n";
@@ -291,7 +291,7 @@ function projectFieldSpec(
       {icon}
     </View>
   );
-  if (display === "icon") return { content: iconOnly, shrink: "none" };
+  if (display === "icon") return { content: iconOnly, shrink: "none", iconOnly: true };
   return {
     content: (
       <View
@@ -582,6 +582,9 @@ export const WorkspaceRow = memo(function WorkspaceRow({
   const timeShown = !archiving && lastActivity !== null && (touch || !reveal.revealed);
   const buttonSize = touch ? BUTTON_TOUCH : BUTTON_POINTER;
   const fieldsOutside = outsideProject || project !== null;
+  const line2Fields = rowFieldsOnLine(settings, "line2", fieldsOutside);
+  const line3Fields = rowFieldsOnLine(settings, "line3", fieldsOutside);
+  const mergedLine = settings.mergeIconLines ? mergedFieldLines(line2Fields, line3Fields, values) : null;
   /** The project field shows on line 2 or 3: it names the project, so the leading slot need not. */
   const projectOnLine = fieldsOutside && settings.fields.project !== "hidden" && values.project != null;
   const leadingProject = projectOnLine ? null : project;
@@ -738,20 +741,14 @@ export const WorkspaceRow = memo(function WorkspaceRow({
       </View>
       {/* Pressable fields (the PR badge) report their hover to the row, so hovering them keeps it highlighted. */}
       <RowRevealContext.Provider value={touch ? null : reveal}>
-        <FieldLine
-          fields={rowFieldsOnLine(settings, "line2", fieldsOutside)}
-          values={values}
-          paddingLeft={STATUS_SLOT_SIZE + DOT_GAP}
-          theme={theme}
-          metrics={metrics}
-        />
-        <FieldLine
-          fields={rowFieldsOnLine(settings, "line3", fieldsOutside)}
-          values={values}
-          paddingLeft={STATUS_SLOT_SIZE + DOT_GAP}
-          theme={theme}
-          metrics={metrics}
-        />
+        {mergedLine ? (
+          <FieldLine fields={mergedLine} values={values} paddingLeft={STATUS_SLOT_SIZE + DOT_GAP} theme={theme} metrics={metrics} />
+        ) : (
+          <>
+            <FieldLine fields={line2Fields} values={values} paddingLeft={STATUS_SLOT_SIZE + DOT_GAP} theme={theme} metrics={metrics} />
+            <FieldLine fields={line3Fields} values={values} paddingLeft={STATUS_SLOT_SIZE + DOT_GAP} theme={theme} metrics={metrics} />
+          </>
+        )}
       </RowRevealContext.Provider>
     </Pressable>
   );

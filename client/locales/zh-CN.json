@@ -277,6 +277,7 @@
     "textSize": "文字大小",
     "rowHeight": "行高",
     "indentation": "缩进",
+    "mergeIconLines": "将仅含图标的行并入另一行",
     "indentOnlyWhenWide": "仅在侧边栏较宽时缩进",
     "iconInsteadOfChevron": "显示图标而非箭头",
     "line2": "第 2 行",

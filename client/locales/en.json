@@ -277,6 +277,7 @@
     "textSize": "Text size",
     "rowHeight": "Row height",
     "indentation": "Indentation",
+    "mergeIconLines": "Merge a line of only icons into the other line",
     "indentOnlyWhenWide": "Indent only when the sidebar is wide",
     "iconInsteadOfChevron": "Show icons instead of arrows",
     "line2": "Line 2",
