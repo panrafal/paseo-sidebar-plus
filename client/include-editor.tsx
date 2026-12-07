@@ -7,7 +7,7 @@ import { isUnconstrained, patternError } from "../shared/auto-include";
 import { UNLABELLED_KEY, toggleEntry } from "../shared/filters";
 import { type AutoGroupBy, type GroupExclude, type GroupInclude, type GroupOrder, defaultExcludeOf } from "../shared/groups";
 import { type IncludeChoices, STATUS_SECTION_ORDER } from "../shared/list-model";
-import { type Option, Segmented, SwitchRow, filterSummary } from "./form-controls";
+import { type Option, Segmented, SwitchRow, filterSummary, placeholderColor } from "./form-controls";
 import { type MessageKey, useT } from "./i18n";
 import { LabelBadge } from "./label-badge";
 import { ActionMenu, type MenuAnchor, MenuItem, MenuSeparator, measureAnchor } from "./popover-menu";
@@ -174,7 +174,7 @@ function PatternField({
         value={value}
         onChangeText={onChange}
         placeholder={placeholder}
-        placeholderTextColor={theme.colors.foregroundMuted}
+        placeholderTextColor={placeholderColor(theme)}
         autoCapitalize="none"
         autoCorrect={false}
         spellCheck={false}
@@ -419,7 +419,7 @@ export function IncludeFields({
           <PatternField
             label={t("include.titlePattern")}
             value={value.title}
-            placeholder="(CT-\d+)"
+            placeholder={t("common.example", { value: "(CT-\\d+)" })}
             error={errors.title}
             onChange={(title) => onChange({ ...value, title })}
             theme={theme}
@@ -427,7 +427,7 @@ export function IncludeFields({
           <PatternField
             label={t("include.branchPattern")}
             value={value.branch}
-            placeholder="^feat/"
+            placeholder={t("common.example", { value: "^feat/" })}
             error={errors.branch}
             onChange={(branch) => onChange({ ...value, branch })}
             theme={theme}

@@ -2,7 +2,7 @@ import type { PluginTheme } from "@getpaseo/plugin";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { type ReactNode, useEffect, useRef } from "react";
 import { Animated, Easing, Platform, Pressable, Text, View } from "react-native";
-import { themeScheme } from "./fork-sdk";
+import { sidebarColors, themeScheme } from "./fork-sdk";
 import { type MessageKey, useT } from "./i18n";
 
 /**
@@ -28,6 +28,25 @@ function withAlpha(color: string, alpha: number): string {
   return `${color}${Math.round(alpha * 255)
     .toString(16)
     .padStart(2, "0")}`;
+}
+
+/** Opacity of a text field's placeholder over the extra-muted foreground. */
+const PLACEHOLDER_ALPHA = 0.6;
+
+/**
+ * A text field's placeholder color: the extra-muted foreground (`sidebarColors(theme).tertiary`) faded, so an
+ * example never reads as an entered value. `#rgb`, `#rrggbb` and `rgb()` colors fade; others stay solid.
+ */
+export function placeholderColor(theme: PluginTheme): string {
+  const color = sidebarColors(theme).tertiary.trim();
+  const short = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/i.exec(color);
+  if (short) return withAlpha(`#${short[1]}${short[1]}${short[2]}${short[2]}${short[3]}${short[3]}`, PLACEHOLDER_ALPHA);
+  const rgb = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:[\s,/]+([\d.]+%?))?\s*\)$/i.exec(color);
+  if (rgb) {
+    const base = rgb[4] === undefined ? 1 : rgb[4].endsWith("%") ? Number.parseFloat(rgb[4]) / 100 : Number.parseFloat(rgb[4]);
+    return `rgba(${rgb[1]}, ${rgb[2]}, ${rgb[3]}, ${Math.round(base * PLACEHOLDER_ALPHA * 1000) / 1000})`;
+  }
+  return withAlpha(color, PLACEHOLDER_ALPHA);
 }
 
 /** True when the theme is dark (see `themeScheme`). */

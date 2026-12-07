@@ -2,6 +2,7 @@ import type { PluginSidebarViewProps } from "@getpaseo/plugin/client";
 import { Icon, TextInput } from "@getpaseo/plugin/client/ui";
 import { useState } from "react";
 import { Platform, Pressable, View } from "react-native";
+import { placeholderColor } from "./form-controls";
 import { useT } from "./i18n";
 
 /** Search field in the view header: search icon, query input, and a Clear button while a query is typed. Fills the free width. */
@@ -41,7 +42,7 @@ export function SearchBox({
           if (event.nativeEvent.key === "Escape") onChange("");
         }}
         placeholder={t("search.placeholder")}
-        placeholderTextColor={theme.colors.foregroundMuted}
+        placeholderTextColor={placeholderColor(theme)}
         accessibilityLabel={t("search.placeholder")}
         autoCapitalize="none"
         autoCorrect={false}

@@ -3,6 +3,7 @@ import { type WorkspaceRef, usePaseo, useWorkspace, useWorkspaces } from "@getpa
 import { FlatList, Icon, Modal, TextInput, useToast } from "@getpaseo/plugin/client/ui";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
+import { placeholderColor } from "./form-controls";
 import { Button } from "./group-editor";
 import { type MessageKey, useT } from "./i18n";
 import type { ProjectTarget } from "./move-project";
@@ -453,7 +454,7 @@ function BulkArchiveBody({
             value={query}
             onChangeText={setQuery}
             placeholder={t("bulkArchive.filter")}
-            placeholderTextColor={theme.colors.foregroundMuted}
+            placeholderTextColor={placeholderColor(theme)}
             accessibilityLabel={t("bulkArchive.filter")}
             autoCapitalize="none"
             autoCorrect={false}

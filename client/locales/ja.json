@@ -23,7 +23,8 @@
     "ungrouped": "グループなし",
     "unlabelled": "ラベルなし",
     "showMore_one": "さらに{{count}}件を表示",
-    "showMore_other": "さらに{{count}}件を表示"
+    "showMore_other": "さらに{{count}}件を表示",
+    "example": "例: {{value}}"
   },
   "search": {
     "placeholder": "ワークスペースを検索",

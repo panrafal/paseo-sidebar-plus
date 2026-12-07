@@ -19,7 +19,7 @@ import {
 import type { IncludeChoices } from "../shared/list-model";
 import { type GroupDraft, useGroups } from "./groups";
 import { useDoublePress } from "./double-press";
-import { SwitchRow } from "./form-controls";
+import { SwitchRow, placeholderColor } from "./form-controls";
 import { HeadingTrailing } from "./heading-actions";
 import { HoverFill, useHoverReveal } from "./hover-reveal";
 import { IncludeFields, includeErrors } from "./include-editor";
@@ -378,12 +378,12 @@ export function AppearanceFields({
                 icon: typed ? { kind: "emoji", value: typed } : value.icon?.kind === "emoji" ? null : value.icon,
               });
             }}
-            placeholder="🚀"
-            placeholderTextColor={theme.colors.foregroundMuted}
+            placeholder={t("common.example", { value: "🚀" })}
+            placeholderTextColor={placeholderColor(theme)}
             maxLength={16}
             accessibilityLabel={t("editor.emojiIcon")}
             style={{
-              width: 64,
+              width: 84,
               minHeight: 34,
               paddingHorizontal: 10,
               borderRadius: 8,
@@ -513,7 +513,7 @@ export function GroupEditorModal({
             onChangeText={(text) => setDraft((current) => ({ ...current, name: text }))}
             onSubmitEditing={save}
             placeholder={t("editor.groupName")}
-            placeholderTextColor={theme.colors.foregroundMuted}
+            placeholderTextColor={placeholderColor(theme)}
             maxLength={80}
             autoFocus
             accessibilityLabel={t("editor.groupName")}

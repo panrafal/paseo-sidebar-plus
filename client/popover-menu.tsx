@@ -2,6 +2,7 @@ import type { PluginTheme } from "@getpaseo/plugin";
 import { Icon, Modal as SheetModal, TextInput } from "@getpaseo/plugin/client/ui";
 import { type ReactNode, createContext, useContext, useEffect, useRef, useState } from "react";
 import { Modal, Pressable, ScrollView, Text, View, type ViewStyle, useWindowDimensions } from "react-native";
+import { placeholderColor } from "./form-controls";
 import { Button } from "./group-editor";
 import { useT } from "./i18n";
 import { useBlurOpenerOnClose, useContextMenu, useEscapeKey, useShieldFocus } from "./web";
@@ -459,7 +460,7 @@ export function MenuTextField({
         onChangeText={onChangeText}
         onSubmitEditing={onSubmitEditing}
         placeholder={placeholder}
-        placeholderTextColor={theme.colors.foregroundMuted}
+        placeholderTextColor={placeholderColor(theme)}
         maxLength={maxLength}
         autoFocus
         selectTextOnFocus={selectTextOnFocus}

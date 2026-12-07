@@ -14,6 +14,7 @@ import {
   fieldsOnLine,
 } from "../shared/display-settings";
 import { BUCKET_PREFIX_SEPARATOR } from "../shared/auto-include";
+import { placeholderColor } from "./form-controls";
 import { CountChip } from "./count-chip";
 import { useDoublePress } from "./double-press";
 import { FIELD_MIN_EMS, FieldLine, type FieldValue, type RowFieldValues } from "./field-line";
@@ -413,7 +414,7 @@ function TitleEditor({
         if (event.nativeEvent.key === "Escape") finish(false);
       }}
       placeholder={placeholder}
-      placeholderTextColor={theme.colors.foregroundMuted}
+      placeholderTextColor={placeholderColor(theme)}
       maxLength={200}
       autoFocus
       selectTextOnFocus

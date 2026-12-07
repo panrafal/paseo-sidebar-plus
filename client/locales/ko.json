@@ -23,7 +23,8 @@
     "ungrouped": "그룹 없음",
     "unlabelled": "레이블 없음",
     "showMore_one": "{{count}}개 더 보기",
-    "showMore_other": "{{count}}개 더 보기"
+    "showMore_other": "{{count}}개 더 보기",
+    "example": "예: {{value}}"
   },
   "search": {
     "placeholder": "워크스페이스 검색",

@@ -27,7 +27,8 @@
     "showMore_two": "إظهار المزيد ({{count}})",
     "showMore_few": "إظهار المزيد ({{count}})",
     "showMore_many": "إظهار المزيد ({{count}})",
-    "showMore_other": "إظهار المزيد ({{count}})"
+    "showMore_other": "إظهار المزيد ({{count}})",
+    "example": "مثال: {{value}}"
   },
   "search": {
     "placeholder": "البحث في مساحات العمل",

@@ -23,7 +23,8 @@
     "ungrouped": "Sans groupe",
     "unlabelled": "Sans libellé",
     "showMore_one": "Afficher {{count}} de plus",
-    "showMore_other": "Afficher {{count}} de plus"
+    "showMore_other": "Afficher {{count}} de plus",
+    "example": "ex. : {{value}}"
   },
   "search": {
     "placeholder": "Rechercher des espaces",
