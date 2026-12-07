@@ -9,6 +9,7 @@ import { themeScheme } from "./fork-sdk";
 import {
   BASE_GROUP_COLORS,
   type BaseGroupColor,
+  type Condition,
   DEFAULT_INCLUDE,
   MUTED_GROUP_COLORS,
   type Group,
@@ -473,10 +474,15 @@ export function GroupEditorModal({
   };
   /** A project group (being created in `project`, or edited). */
   const inProject = group ? isProjectGroup(group) : project !== null;
-  const showHosts = !inProject || (project?.hosts ?? false) || (group?.include.hosts.length ?? 0) > 0;
+  const showHosts =
+    !inProject ||
+    (project?.hosts ?? false) ||
+    (group?.include.sections.some((section) => section.some((condition) => condition.field === "host")) ?? false);
   const save = () => {
     if (!canSave) return;
-    const include = inProject ? { ...draft.include, projects: [], hosts: showHosts ? draft.include.hosts : [] } : draft.include;
+    // A project group's rule holds no Project conditions (nor Host ones unless offered): its project restricts it.
+    const offered = (condition: Condition) => !inProject || (condition.field !== "project" && (showHosts || condition.field !== "host"));
+    const include = { ...draft.include, sections: draft.include.sections.map((section) => section.filter(offered)) };
     const next = { ...draft, name, include };
     void run(() =>
       group ? updateGroup(group.id, next) : createGroup(next, parentId, inProject && project ? project.key : null),

@@ -5,7 +5,7 @@ import { type MutableRefObject, type ReactNode, useEffect, useRef, useState } fr
 import { Platform, Pressable, Text, View } from "react-native";
 import { isUnconstrained, patternError } from "../shared/auto-include";
 import { UNLABELLED_KEY, toggleEntry } from "../shared/filters";
-import { type AutoGroupBy, type GroupExclude, type GroupInclude, type GroupOrder, defaultExcludeOf } from "../shared/groups";
+import { type AutoGroupBy, type ConditionField, type GroupExclude, type GroupInclude, type GroupOrder, defaultExcludeOf } from "../shared/groups";
 import { type IncludeChoices, STATUS_SECTION_ORDER } from "../shared/list-model";
 import { type Option, Segmented, SwitchRow, filterSummary, placeholderColor } from "./form-controls";
 import { type MessageKey, useT } from "./i18n";
@@ -51,8 +51,24 @@ const MONOSPACE = Platform.select({ web: "ui-monospace, SFMono-Regular, Menlo, m
 /** The rule's regular expressions that do not compile (only while inclusion is on): they block saving. */
 export function includeErrors(include: GroupInclude): { title: string | null; branch: string | null } {
   if (!include.enabled) return { title: null, branch: null };
-  return { title: patternError(include.title), branch: patternError(include.branch) };
+  return { title: patternError(fieldValues(include, "title")[0] ?? ""), branch: patternError(fieldValues(include, "branch")[0] ?? "") };
 }
+
+/** The values of the first section's condition on a field (this editor edits one section). */
+function fieldValues(include: GroupInclude, field: ConditionField): string[] {
+  return include.sections[0]?.find((condition) => condition.field === field && !condition.not)?.values ?? [];
+}
+
+/** The rule with the first section's condition on a field set to `values` (removed when empty). */
+function withFieldValues(include: GroupInclude, field: ConditionField, values: string[]): GroupInclude {
+  const [first = [], ...rest] = include.sections;
+  const others = first.filter((condition) => condition.field !== field || condition.not);
+  const keep = values.some((value) => value.trim() !== "") || (values.length > 0 && field !== "title" && field !== "branch");
+  const section = keep ? [...others, { field, values, not: false }] : others;
+  return { ...include, sections: section.length > 0 || rest.length > 0 ? [section, ...rest] : [] };
+}
+
+const PICKER_FIELDS: Record<PickerKind, ConditionField> = { hosts: "host", projects: "project", labels: "label", statuses: "status" };
 
 /** One picker's button: its name over the current selection, and a chevron. */
 function PickerButton({
@@ -285,48 +301,48 @@ export function IncludeFields({
     {
       kind: "hosts",
       label: t("include.hosts"),
-      selected: value.hosts,
+      selected: fieldValues(value, PICKER_FIELDS.hosts),
       nameOf: hostName,
       icon: "Server",
       choices: withStale(
         hosts.map((host) => ({ key: host.serverId, label: hostName(host.serverId) })),
-        value.hosts,
+        fieldValues(value, PICKER_FIELDS.hosts),
         hostName,
       ),
     },
     {
       kind: "projects",
       label: t("include.projects"),
-      selected: value.projects,
+      selected: fieldValues(value, PICKER_FIELDS.projects),
       nameOf: projectName,
       icon: "Folder",
       choices: withStale(
         choices.projects.map((project) => ({ key: project.key, label: project.title })),
-        value.projects,
+        fieldValues(value, PICKER_FIELDS.projects),
         projectName,
       ),
     },
     {
       kind: "labels",
       label: t("include.labels"),
-      selected: value.labels,
+      selected: fieldValues(value, PICKER_FIELDS.labels),
       nameOf: labelName,
       icon: "Tag",
       choices: withStale(
         [...choices.labels.map((label) => ({ key: label.key, label: label.name })), { key: UNLABELLED_KEY, label: t("common.unlabelled") }],
-        value.labels,
+        fieldValues(value, PICKER_FIELDS.labels),
         labelName,
       ),
     },
     {
       kind: "statuses",
       label: t("include.statuses"),
-      selected: value.statuses,
+      selected: fieldValues(value, PICKER_FIELDS.statuses),
       nameOf: statusName,
       icon: "CircleDashed",
       choices: withStale(
         STATUS_SECTION_ORDER.map((indicator) => ({ key: indicator, label: statusName(indicator) })),
-        value.statuses,
+        fieldValues(value, PICKER_FIELDS.statuses),
         statusName,
       ),
     },
@@ -393,7 +409,7 @@ export function IncludeFields({
                   iconColor={checkColor(openPicker.selected.length === 0)}
                   role="checkbox"
                   checked={openPicker.selected.length === 0}
-                  onPress={() => onChange({ ...value, [openPicker.kind]: [] })}
+                  onPress={() => onChange(withFieldValues(value, PICKER_FIELDS[openPicker.kind], []))}
                   theme={theme}
                 />
                 <MenuSeparator theme={theme} />
@@ -408,7 +424,7 @@ export function IncludeFields({
                       content={choiceContent(openPicker.kind, choice, openPicker.icon)}
                       role="checkbox"
                       checked={checked}
-                      onPress={() => onChange({ ...value, [openPicker.kind]: toggleEntry(openPicker.selected, choice.key) })}
+                      onPress={() => onChange(withFieldValues(value, PICKER_FIELDS[openPicker.kind], toggleEntry(openPicker.selected, choice.key)))}
                       theme={theme}
                     />
                   );
@@ -418,18 +434,18 @@ export function IncludeFields({
           </ActionMenu>
           <PatternField
             label={t("include.titlePattern")}
-            value={value.title}
+            value={fieldValues(value, "title")[0] ?? ""}
             placeholder={t("common.example", { value: "(CT-\\d+)" })}
             error={errors.title}
-            onChange={(title) => onChange({ ...value, title })}
+            onChange={(title) => onChange(withFieldValues(value, "title", [title]))}
             theme={theme}
           />
           <PatternField
             label={t("include.branchPattern")}
-            value={value.branch}
+            value={fieldValues(value, "branch")[0] ?? ""}
             placeholder={t("common.example", { value: "^feat/" })}
             error={errors.branch}
-            onChange={(branch) => onChange({ ...value, branch })}
+            onChange={(branch) => onChange(withFieldValues(value, "branch", [branch]))}
             theme={theme}
           />
           <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, lineHeight: 17, marginTop: -4 }}>

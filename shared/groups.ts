@@ -46,29 +46,84 @@ export type GroupOrder = (typeof GROUP_ORDERS)[number];
 export const GROUP_EXCLUDES = ["nowhere", "projects", "groups"] as const;
 export type GroupExclude = (typeof GROUP_EXCLUDES)[number];
 
+/** What a rule condition tests: a choice field (any of its values) or a pattern field (one regular expression). */
+export const CONDITION_FIELDS = ["host", "project", "label", "status", "title", "branch"] as const;
+export type ConditionField = (typeof CONDITION_FIELDS)[number];
+/** The fields whose condition holds one regular expression source rather than a list of choices. */
+export const PATTERN_FIELDS: readonly ConditionField[] = ["title", "branch"];
+export const isPatternField = (field: ConditionField): boolean => PATTERN_FIELDS.includes(field);
+
 /**
- * Automatic inclusion: with `enabled`, the group also lists every workspace matching all set constraints
- * (empty lists and patterns are no constraint). `hosts` are server ids, `projects` project-name keys
- * (`name:<name>`, so one choice covers the project on every host), `labels` label keys ("" for unlabelled),
- * `statuses` workspace indicators (`WorkspaceIndicator`; an unknown one matches no workspace); `title` and `branch` are case-insensitive regular expression sources. `groupBy` narrows the matches to those it can place (see `qualifiesForGroupBy`) and clusters them.
+ * One condition of a rule section. Choice fields hold the values any of which matches: `host` server ids, `project`
+ * project-name keys (`name:<name>`, so one choice covers the project on every host), `label` label keys ("" for
+ * unlabelled: the workspace carries any of them), `status` workspace indicators (`WorkspaceIndicator`; an unknown
+ * one matches no workspace). `title` and `branch` hold one case-insensitive regular expression source (`values[0]`).
+ * `not` negates it ("and not": none of the values matches, the pattern does not match). A condition without a
+ * value (no choice, an empty pattern) is no constraint.
+ */
+const condition = z.object({
+  field: z.enum(CONDITION_FIELDS),
+  values: z.array(z.string()).default([]),
+  not: z.boolean().default(false),
+});
+export type Condition = z.output<typeof condition>;
+
+/** The fields stored before rules had sections, in the order their conditions are migrated. */
+const LEGACY_FIELDS = [
+  ["hosts", "host"],
+  ["projects", "project"],
+  ["labels", "label"],
+  ["statuses", "status"],
+  ["title", "title"],
+  ["branch", "branch"],
+] as const;
+
+/**
+ * A rule stored before sections (`hosts`, `projects`, `labels`, `statuses` any-of lists and `title` / `branch`
+ * patterns, all ANDed, an empty one no constraint) as one section with the same meaning: one any-of condition per
+ * non-empty list and one per non-blank pattern. The old fields are dropped, so they are never written again. A
+ * value that already has `sections` (or is not an object) passes through.
+ */
+export function migrateInclude(value: unknown): unknown {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return value;
+  const raw = value as Record<string, unknown>;
+  const legacy = LEGACY_FIELDS.some(([key]) => key in raw);
+  if (!legacy) return value;
+  const { hosts: _h, projects: _p, labels: _l, statuses: _s, title: _t, branch: _b, ...rest } = raw;
+  if ("sections" in raw) return rest;
+  const section: { field: ConditionField; values: string[]; not: boolean }[] = [];
+  for (const [key, field] of LEGACY_FIELDS) {
+    const stored = raw[key];
+    if (Array.isArray(stored)) {
+      const values = stored.filter((entry): entry is string => typeof entry === "string");
+      if (values.length > 0) section.push({ field, values, not: false });
+    } else if (typeof stored === "string" && stored.trim() !== "") section.push({ field, values: [stored], not: false });
+  }
+  return { ...rest, sections: section.length > 0 ? [section] : [] };
+}
+
+/**
+ * Automatic inclusion: with `enabled`, the group also lists every workspace its rule matches. The rule is
+ * `sections`: a workspace matches when ANY section matches, and a section matches when ALL its conditions hold (see
+ * `Condition`; several conditions on one field are ANDed as written). An empty section, and a rule without sections,
+ * match every workspace. Documents stored before sections are converted on read (`migrateInclude`).
+ * `groupBy` narrows the matches to those it can place (see `qualifiesForGroupBy`) and clusters them.
  * `order` is the included workspaces' predefined order (`GroupOrder`): with one set they cannot be reordered by
  * dragging, and their stored manual orders are ignored, yet kept for when it is set back to "none".
  * `exclude` (`GroupExclude`) is where the included workspaces stop showing; null (unset, and every document stored
  * before it existed) means the group kind's default (`groupExcludeOf`).
  */
-const groupInclude = z.object({
-  enabled: z.boolean().default(false),
-  hosts: z.array(z.string()).default([]),
-  projects: z.array(z.string()).default([]),
-  labels: z.array(z.string()).default([]),
-  statuses: z.array(z.string()).default([]),
-  title: z.string().default(""),
-  branch: z.string().default(""),
-  // An unknown mode (a newer version's) reads as none rather than dropping the document.
-  groupBy: z.enum(AUTO_GROUP_BY).catch("none").default("none"),
-  order: z.enum(GROUP_ORDERS).catch("none").default("none"),
-  exclude: z.enum(GROUP_EXCLUDES).nullable().catch(null).default(null),
-});
+const groupInclude = z.preprocess(
+  migrateInclude,
+  z.object({
+    enabled: z.boolean().default(false),
+    sections: z.array(z.array(condition)).default([]),
+    // An unknown mode (a newer version's) reads as none rather than dropping the document.
+    groupBy: z.enum(AUTO_GROUP_BY).catch("none").default("none"),
+    order: z.enum(GROUP_ORDERS).catch("none").default("none"),
+    exclude: z.enum(GROUP_EXCLUDES).nullable().catch(null).default(null),
+  }),
+);
 export type GroupInclude = z.output<typeof groupInclude>;
 export const DEFAULT_INCLUDE: GroupInclude = groupInclude.parse({});
 

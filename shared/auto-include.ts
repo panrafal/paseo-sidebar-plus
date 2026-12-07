@@ -1,5 +1,5 @@
 import { UNLABELLED_KEY, labelKey } from "./filters";
-import type { GroupInclude } from "./groups";
+import { type Condition, type ConditionField, type GroupInclude, isPatternField } from "./groups";
 import { projectNameKey } from "./project-identity";
 
 /**
@@ -20,17 +20,20 @@ export interface IncludeSubject {
   readonly indicator: string;
 }
 
-/** A rule ready to test: each null field is no constraint. */
+/** A condition ready to test: its values as a set, or its pattern compiled. */
+interface CompiledCondition {
+  readonly field: ConditionField;
+  /** Choice fields: the values any of which matches (label keys for `label`, `UNLABELLED_KEY` for no labels). */
+  readonly values: ReadonlySet<string>;
+  /** Pattern fields: the regular expression. */
+  readonly pattern: RegExp | null;
+  readonly not: boolean;
+}
+
+/** A rule ready to test: any section matches when all its conditions hold (none: every workspace). */
 export interface CompiledInclude {
-  readonly hosts: ReadonlySet<string> | null;
-  /** Project-name keys. */
-  readonly projects: ReadonlySet<string> | null;
-  /** Label keys; `UNLABELLED_KEY` matches workspaces without labels. */
-  readonly labels: readonly string[] | null;
-  /** Workspace indicators. */
-  readonly statuses: ReadonlySet<string> | null;
-  readonly title: RegExp | null;
-  readonly branch: RegExp | null;
+  /** The sections, their conditions without a value (no constraint) left out. */
+  readonly sections: readonly (readonly CompiledCondition[])[];
   /** A stored pattern does not compile: the rule matches nothing rather than everything. */
   readonly invalid: boolean;
 }
@@ -51,61 +54,76 @@ export function patternError(source: string): string | null {
   }
 }
 
-/** The rule has no constraint at all: with `enabled` it includes every workspace. */
+/** A pattern condition's source (its one value; "" when it has none). */
+export const patternOf = (condition: Condition): string => condition.values[0] ?? "";
+
+/** The condition constrains something: a choice field with a value, a pattern field with a non-blank pattern. */
+export function isEffective(condition: Condition): boolean {
+  return isPatternField(condition.field) ? patternOf(condition).trim() !== "" : condition.values.length > 0;
+}
+
+/** The rule has no constraint at all (no section has an effective condition): with `enabled` it includes every workspace. */
 export function isUnconstrained(include: GroupInclude): boolean {
-  return (
-    include.hosts.length === 0 &&
-    include.projects.length === 0 &&
-    include.labels.length === 0 &&
-    include.statuses.length === 0 &&
-    include.title.trim() === "" &&
-    include.branch.trim() === ""
-  );
+  return include.sections.every((section) => !section.some(isEffective));
 }
 
 /** The rule compiled; null when inclusion is off. */
 export function compileInclude(include: GroupInclude): CompiledInclude | null {
   if (!include.enabled) return null;
-  let title: RegExp | null = null;
-  let branch: RegExp | null = null;
   let invalid = false;
-  try {
-    title = compilePattern(include.title);
-    branch = compilePattern(include.branch);
-  } catch {
-    invalid = true;
-  }
-  return {
-    hosts: include.hosts.length > 0 ? new Set(include.hosts) : null,
-    projects: include.projects.length > 0 ? new Set(include.projects) : null,
-    labels: include.labels.length > 0 ? include.labels : null,
-    statuses: include.statuses.length > 0 ? new Set(include.statuses) : null,
-    title,
-    branch,
-    invalid,
-  };
+  const sections = include.sections.map((section) =>
+    section.filter(isEffective).map((condition): CompiledCondition => {
+      let pattern: RegExp | null = null;
+      if (isPatternField(condition.field)) {
+        try {
+          pattern = compilePattern(patternOf(condition));
+        } catch {
+          invalid = true;
+        }
+      }
+      return { field: condition.field, values: new Set(condition.values), pattern, not: condition.not };
+    }),
+  );
+  return { sections, invalid };
 }
 
 /** The title a rule matches: the workspace title, else its name (as the row shows it by default). */
 export const displayTitleOf = (subject: IncludeSubject): string => subject.title ?? subject.name;
 
 /**
- * Every set constraint holds: host, project (by name, on any host), any selected label (or no labels for
- * Unlabelled), any selected status (the workspace's indicator), title pattern on the display title, branch pattern on the branch (no branch never matches a
- * branch pattern).
+ * The condition holds, before negation: host, project (by name, on any host), any of its labels (or no labels for
+ * Unlabelled), any of its statuses (the workspace's indicator), the title pattern on the display title, the branch
+ * pattern on the branch (no branch never matches a branch pattern).
  */
+function conditionMatches(subject: IncludeSubject, condition: CompiledCondition): boolean {
+  switch (condition.field) {
+    case "host":
+      return condition.values.has(subject.hostId);
+    case "project":
+      return condition.values.has(projectNameKey(subject.projectName));
+    case "label": {
+      const keys = new Set(subject.labels.map(labelKey).filter(Boolean));
+      for (const key of condition.values) if (key === UNLABELLED_KEY ? keys.size === 0 : keys.has(key)) return true;
+      return false;
+    }
+    case "status":
+      return condition.values.has(subject.indicator);
+    case "title":
+      return condition.pattern !== null && condition.pattern.test(displayTitleOf(subject));
+    case "branch":
+      return condition.pattern !== null && subject.branch !== null && condition.pattern.test(subject.branch);
+  }
+}
+
+/** Every condition of the section holds (a negated one: does not match). */
+function sectionMatches(subject: IncludeSubject, section: readonly CompiledCondition[]): boolean {
+  return section.every((condition) => conditionMatches(subject, condition) !== condition.not);
+}
+
+/** Any section of the rule matches (a rule without sections matches every workspace); never with an invalid pattern. */
 export function matchesInclude(subject: IncludeSubject, rule: CompiledInclude): boolean {
   if (rule.invalid) return false;
-  if (rule.hosts && !rule.hosts.has(subject.hostId)) return false;
-  if (rule.projects && !rule.projects.has(projectNameKey(subject.projectName))) return false;
-  if (rule.labels) {
-    const keys = new Set(subject.labels.map(labelKey).filter(Boolean));
-    if (!rule.labels.some((key) => (key === UNLABELLED_KEY ? keys.size === 0 : keys.has(key)))) return false;
-  }
-  if (rule.statuses && !rule.statuses.has(subject.indicator)) return false;
-  if (rule.title && !rule.title.test(displayTitleOf(subject))) return false;
-  if (rule.branch && (subject.branch === null || !rule.branch.test(subject.branch))) return false;
-  return true;
+  return rule.sections.length === 0 || rule.sections.some((section) => sectionMatches(subject, section));
 }
 
 /**
@@ -180,6 +198,15 @@ function firstCapture(pattern: RegExp | null, text: string | null): string | nul
   return captured !== undefined && captured.trim() !== "" ? captured.trim() : null;
 }
 
+/** The first non-null result of `read` over `items`. */
+function firstOf<T, R>(items: readonly T[], read: (item: T) => R | null): R | null {
+  for (const item of items) {
+    const result = read(item);
+    if (result !== null) return result;
+  }
+  return null;
+}
+
 /** A PR stack's bucket: keyed by the stack id, named with its PR numbers until the list titles it. */
 const stackBucket = (stack: NonNullable<PullRequestIdentity["stack"]>): Bucket => ({
   key: `stack:${stack.id}`,
@@ -190,9 +217,10 @@ const stackBucket = (stack: NonNullable<PullRequestIdentity["stack"]>): Bucket =
  * The bucket a workspace falls into under a group's `groupBy`; null when it has none, and then (any mode but
  * "none") the group does not include it on its own (see `qualifiesForGroupBy`). Pull request: its PR's stack when
  * the PR is in one, else its PR (so stacks and PRs mix in one list); PR stack: its PR's stack only. "Name": capture
- * group 1 of the title pattern when it has one and it took part, else of the branch pattern; when neither pattern
- * has a capture group, the exact display title (every workspace has one). When a pattern has a capture group but
- * none captured, there is no bucket.
+ * group 1 of the first title pattern that captured something, else of the first branch pattern that did, among the
+ * non-negated conditions of the sections the workspace matched (in order); when none of those patterns has a capture
+ * group, the exact display title (every workspace has one). When one has a capture group but none captured, there is
+ * no bucket: a workspace qualifies when a section it matched yields a capture, or none of them has a capture group.
  */
 export function bucketOf(
   subject: IncludeSubject,
@@ -209,8 +237,19 @@ export function bucketOf(
     case "pullRequestStack":
       return identity?.stack ? stackBucket(identity.stack) : null;
     case "name": {
-      const captured = firstCapture(rule.title, displayTitleOf(subject)) ?? firstCapture(rule.branch, subject.branch);
-      if (captured === null && (hasCaptureGroup(rule.title) || hasCaptureGroup(rule.branch))) return null;
+      // The sections the workspace matched name it (any section when it matched none: it follows its parent).
+      const matched = rule.sections.filter((section) => sectionMatches(subject, section));
+      const sections = matched.length > 0 ? matched : rule.sections;
+      const patterns = (field: "title" | "branch") =>
+        sections.flatMap((section) =>
+          section.filter((condition) => condition.field === field && !condition.not).map((condition) => condition.pattern),
+        );
+      const titles = patterns("title");
+      const branches = patterns("branch");
+      const captured =
+        firstOf(titles, (pattern) => firstCapture(pattern, displayTitleOf(subject))) ??
+        firstOf(branches, (pattern) => firstCapture(pattern, subject.branch));
+      if (captured === null && [...titles, ...branches].some(hasCaptureGroup)) return null;
       const name = captured ?? displayTitleOf(subject);
       return { key: `name:${name.toLowerCase()}`, name };
     }
