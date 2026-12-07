@@ -40,10 +40,11 @@ export type GroupOrder = (typeof GROUP_ORDERS)[number];
 
 /**
  * Where a group's included workspaces stop showing: "nowhere" (inclusion is only a view), "projects" (they leave
- * their project's own lists), "groups" (that, and no other group includes them automatically). See
+ * their project's own lists), "groups" (that, and no other group includes them automatically), "parent" (that, and
+ * a child among them leaves its parent's tree: it shows nowhere under its parent, see `buildListModel`). See
  * `GroupInclude.exclude` and `groupExcludeOf`.
  */
-export const GROUP_EXCLUDES = ["nowhere", "projects", "groups"] as const;
+export const GROUP_EXCLUDES = ["nowhere", "projects", "groups", "parent"] as const;
 export type GroupExclude = (typeof GROUP_EXCLUDES)[number];
 
 /** What a rule condition tests: a choice field (any of its values) or a pattern field (one regular expression). */

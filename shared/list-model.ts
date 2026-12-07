@@ -395,6 +395,11 @@ export interface Placement {
 
 export interface ListModel {
   readonly grouping: Grouping;
+  /**
+   * Child workspaces a "parent" exclusion took out of their parent's tree (see `buildListModel`): they show as
+   * top-level rows, nowhere under their parent, and do not follow its placement. Empty in other groupings.
+   */
+  readonly detachedFromParent: ReadonlySet<string>;
   /** Filters or a search narrow the list. */
   readonly filtered: boolean;
   /** Filters or a search hide every workspace while there are some. */
@@ -696,7 +701,22 @@ function hostOfWorkspaceKey(key: string): string | null {
 }
 
 /** Builds the list: containers, their rows, caps, and the lookups the view needs for jumps and drags. */
+/**
+ * The list model. A group excluding its included workspaces from their parents' trees too ("parent", see
+ * `GroupExclude`) claims workspaces whose parent it does not claim: those are detached (`detachedFromParent`), and
+ * the model is built again with their parent links cut, so they show nowhere under their parent and do not follow
+ * its placement (their own descendants still follow them). Cutting the links only takes workspaces away from other
+ * groups' inclusion through a parent, never from the claiming group (it matched them itself), so the claims hold.
+ */
 export function buildListModel(input: ListModelInput): ListModel {
+  const first = buildListModelOnce(input);
+  if (first.detachedFromParent.size === 0) return first;
+  const detached = first.detachedFromParent;
+  const records = input.records.map((record) => (detached.has(record.key) ? { ...record, parentKey: null } : record));
+  return { ...buildListModelOnce({ ...input, records }), detachedFromParent: detached };
+}
+
+function buildListModelOnce(input: ListModelInput): ListModel {
   const { grouping, groups: doc, isCollapsed } = input;
   const listed = input.showBackground ? input.records : input.records.filter((record) => !record.background);
   const filtersActive = hasActiveFilters(input.filters);
@@ -890,6 +910,7 @@ export function buildListModel(input: ListModelInput): ListModel {
   let arrangementOf: (groupId: string | null) => readonly string[] = () => [];
   let sections: SectionNode[] = [];
   let multiHost = false;
+  let detachedFromParent: ReadonlySet<string> = new Set();
 
   /**
    * Search results: best score first, then the most recent activity (last prompt, else creation). Rows are
@@ -1569,7 +1590,9 @@ export function buildListModel(input: ListModelInput): ListModel {
      * - "groups" (greedy): the first greedy instance (in that order) whose rule matches a workspace claims it; no other
      *   instance, greedy or not, above or below it, includes it automatically. A workspace an included parent brings
      *   along counts as matched. Without a greedy claim, every matching instance includes it, as before.
-     * - "projects" and "groups": a workspace such an instance ends up including (after the claims) leaves its
+     * - "parent" (greedy, ranking with "groups"): as "groups", and a child it claims whose parent it does not claim
+     *   leaves its parent's tree everywhere (see `buildListModel`).
+     * - "projects", "groups" and "parent": a workspace such an instance ends up including (after the claims) leaves its
      *   project's own lists, the pinned block and rows; it keeps its stored pin and comes back when it stops matching.
      * - "nowhere": inclusion is only a view; the workspace stays in its project too.
      * Exclusion only concerns automatic inclusion. A workspace placed in a group stays there whatever claims it; a
@@ -1635,9 +1658,25 @@ export function buildListModel(input: ListModelInput): ListModel {
     for (const nodeKey of listedProjects) walkProject(nodeKey);
     /** Per workspace, the greedy instance that claims it. */
     const claimedBy = new Map<string, string>();
+    const greedy = (group: Group) => {
+      const exclude = groupExcludeOf(group);
+      return exclude === "groups" || exclude === "parent";
+    };
     for (const instance of instances)
-      if (groupExcludeOf(instance.group) === "groups")
+      if (greedy(instance.group))
         for (const key of instance.matched) if (!claimedBy.has(key)) claimedBy.set(key, instance.id);
+    // "parent": a claimed child whose parent the same instance does not claim leaves its parent's tree (unless it
+    // has a placement of its own, which wins over claims).
+    const parentClaimers = new Set(instances.filter((instance) => groupExcludeOf(instance.group) === "parent").map((instance) => instance.id));
+    if (parentClaimers.size > 0) {
+      const detached = new Set<string>();
+      for (const [key, instanceId] of claimedBy) {
+        const parent = parentKeys.get(key);
+        if (parentClaimers.has(instanceId) && parent && listedKeys.has(parent) && claimedBy.get(parent) !== instanceId && ownGroup(key) === undefined)
+          detached.add(key);
+      }
+      detachedFromParent = detached;
+    }
     /** Per instance id, its included workspaces after the claims, before filters, in order. */
     const finalAuto = new Map<string, readonly string[]>();
     /** Workspaces that leave their project's own lists: a "projects" or "groups" instance includes them. */
@@ -2027,6 +2066,7 @@ export function buildListModel(input: ListModelInput): ListModel {
 
   return {
     grouping,
+    detachedFromParent,
     filtered,
     empty: filtered && listed.length > 0 && shown.length === 0,
     pinned,

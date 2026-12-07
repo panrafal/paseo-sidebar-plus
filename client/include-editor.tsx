@@ -25,11 +25,13 @@ const EXCLUDE_OPTIONS: readonly Option<GroupExclude>[] = [
   { label: "include.excludeNowhere", value: "nowhere" },
   { label: "include.excludeProjects", value: "projects" },
   { label: "include.excludeGroups", value: "groups" },
+  { label: "include.excludeParent", value: "parent" },
 ];
 const EXCLUDE_HINTS: Record<GroupExclude, MessageKey> = {
   nowhere: "include.excludeNowhereHint",
   projects: "include.excludeProjectsHint",
   groups: "include.excludeGroupsHint",
+  parent: "include.excludeParentHint",
 };
 /** Widest the "Group by", "Order" and exclusion controls get. */
 const GROUP_BY_WIDTH = 340;

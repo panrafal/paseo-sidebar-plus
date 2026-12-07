@@ -1931,12 +1931,14 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
    */
   /**
    * "Mark all as read" of a parent workspace's menu: the workspace and every child workspace under it, however
-   * deep, wherever they show. Null unless one of its children is unread or failed.
+   * deep, wherever they show (children detached from it by a group's "parent" exclusion left out). Null unless one of its children is unread or failed.
    */
   const markFamilyRead = (key: string): (() => Promise<boolean>) | null => {
     const childrenOf = new Map<string, string[]>();
+    // A child a group took out of its parent's tree ("parent" exclusion) no longer shows under it.
     for (const record of source.records)
-      if (record.parentKey) childrenOf.set(record.parentKey, [...(childrenOf.get(record.parentKey) ?? []), record.key]);
+      if (record.parentKey && !model.detachedFromParent.has(record.key))
+        childrenOf.set(record.parentKey, [...(childrenOf.get(record.parentKey) ?? []), record.key]);
     const descendants: string[] = [];
     const seen = new Set([key]);
     for (let queue = childrenOf.get(key) ?? []; queue.length > 0; ) {
