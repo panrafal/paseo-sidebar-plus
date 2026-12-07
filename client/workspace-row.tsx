@@ -133,26 +133,9 @@ function TreeLines({ tree, metrics, theme }: { tree: RowTree; metrics: DensityMe
     lines.push({ key: "down", left: center(tree.depth), top: elbowY + STATUS_SLOT_SIZE / 2, width: TREE_LINE, bottom: 0 });
   return (
     <View pointerEvents="none" style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, opacity: tone.opacity }}>
-      {lines.map(({ key, ...line }) => {
-        // Dotted: each line is a 1px window onto one edge of a dotted box (borders dot evenly on every platform
-        // only when all four sides match), the other three edges clipped away.
-        const vertical = line.width === TREE_LINE;
-        return (
-          <View key={key} style={{ position: "absolute", overflow: "hidden", ...line }}>
-            <View
-              style={{
-                position: "absolute",
-                borderWidth: TREE_LINE,
-                borderStyle: "dotted",
-                borderColor: tone.color,
-                ...(vertical
-                  ? { left: 0, width: 8, top: -TREE_LINE, bottom: -TREE_LINE }
-                  : { top: 0, height: 8, left: -TREE_LINE, right: -TREE_LINE }),
-              }}
-            />
-          </View>
-        );
-      })}
+      {lines.map(({ key, ...line }) => (
+        <View key={key} style={{ position: "absolute", backgroundColor: tone.color, ...line }} />
+      ))}
     </View>
   );
 }
