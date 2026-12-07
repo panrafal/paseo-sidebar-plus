@@ -67,6 +67,28 @@ export function isUnconstrained(include: GroupInclude): boolean {
   return include.sections.every((section) => !section.some(isEffective));
 }
 
+/**
+ * Sections as saved: conditions without a value (and those `keep` rejects) dropped, then sections left empty
+ * dropped while another section still has conditions (an empty row left behind would match everything).
+ */
+export function normalizeSections(
+  sections: readonly (readonly Condition[])[],
+  keep: (condition: Condition) => boolean = () => true,
+): Condition[][] {
+  const cleaned = sections.map((section) => section.filter((condition) => isEffective(condition) && keep(condition)));
+  return cleaned.filter((section) => section.length > 0);
+}
+
+/** The rule's patterns that do not compile, for blocking save (none while inclusion is off). */
+export function includeHasPatternErrors(include: GroupInclude): boolean {
+  return (
+    include.enabled &&
+    include.sections.some((section) =>
+      section.some((condition) => isPatternField(condition.field) && patternError(patternOf(condition)) !== null),
+    )
+  );
+}
+
 /** The rule compiled; null when inclusion is off. */
 export function compileInclude(include: GroupInclude): CompiledInclude | null {
   if (!include.enabled) return null;

@@ -8,6 +8,7 @@ import { mutedColor } from "../shared/color";
 import { themeScheme } from "./fork-sdk";
 import {
   BASE_GROUP_COLORS,
+  CONDITION_FIELDS,
   type BaseGroupColor,
   type Condition,
   DEFAULT_INCLUDE,
@@ -23,7 +24,8 @@ import { useDoublePress } from "./double-press";
 import { SwitchRow, placeholderColor } from "./form-controls";
 import { HeadingTrailing } from "./heading-actions";
 import { HoverFill, useHoverReveal } from "./hover-reveal";
-import { IncludeFields, includeErrors } from "./include-editor";
+import { includeHasPatternErrors, normalizeSections } from "../shared/auto-include";
+import { IncludeFields } from "./include-editor";
 import { LIST_INSET } from "../shared/display-settings";
 import { ROW_PROJECT_ICON_SIZE, STATUS_SLOT_GAP, STATUS_SLOT_SIZE } from "./status-indicator";
 import { useT } from "./i18n";
@@ -414,8 +416,8 @@ export interface EditorProject {
 /**
  * Create or edit a group: name, color, a Lucide icon or emoji, and automatic inclusion of workspaces (see
  * `IncludeFields`). Delete lives in the group ⋮ menu. `group` null with `open` true creates a new group. A project
- * group's rule matches its project's workspaces only: its editor has no Projects picker, and no Hosts picker unless
- * the project spans several hosts (or the rule has hosts set already); saving clears what they would have held.
+ * group's rule matches its project's workspaces only: its editor offers no Project condition, and no Host one unless
+ * the project spans several hosts (or the rule has one already); saving drops those it does not offer.
  */
 export function GroupEditorModal({
   open,
@@ -438,7 +440,7 @@ export function GroupEditorModal({
   project?: EditorProject | null;
   /** Project and label choices for automatic inclusion. */
   includeChoices: IncludeChoices;
-  /** Touch layout: the inclusion pickers open as sheets rather than popovers. */
+  /** Touch layout: the rule builder's dropdowns open as sheets rather than popovers. */
   touch: boolean;
   onClose(): void;
   theme: PluginTheme;
@@ -463,8 +465,7 @@ export function GroupEditorModal({
 
   const ready = state.status === "ready";
   const name = draft.name.trim();
-  const patternErrors = includeErrors(draft.include);
-  const canSave = ready && !busy && name.length > 0 && !patternErrors.title && !patternErrors.branch;
+  const canSave = ready && !busy && name.length > 0 && !includeHasPatternErrors(draft.include);
 
   const run = async (action: () => Promise<boolean>) => {
     setBusy(true);
@@ -482,7 +483,7 @@ export function GroupEditorModal({
     if (!canSave) return;
     // A project group's rule holds no Project conditions (nor Host ones unless offered): its project restricts it.
     const offered = (condition: Condition) => !inProject || (condition.field !== "project" && (showHosts || condition.field !== "host"));
-    const include = { ...draft.include, sections: draft.include.sections.map((section) => section.filter(offered)) };
+    const include = { ...draft.include, sections: normalizeSections(draft.include.sections, offered) };
     const next = { ...draft, name, include };
     void run(() =>
       group ? updateGroup(group.id, next) : createGroup(next, parentId, inProject && project ? project.key : null),
@@ -560,7 +561,7 @@ export function GroupEditorModal({
             choices={includeChoices}
             touch={touch}
             dismissRef={dropdownDismiss}
-            pickers={inProject ? (showHosts ? ["hosts", "labels", "statuses"] : ["labels", "statuses"]) : undefined}
+            fields={CONDITION_FIELDS.filter((field) => !inProject || (field !== "project" && (showHosts || field !== "host")))}
             projectGroup={inProject}
             theme={theme}
           />

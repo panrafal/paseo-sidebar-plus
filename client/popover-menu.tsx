@@ -1,7 +1,7 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import { Icon, Modal as SheetModal, TextInput } from "@getpaseo/plugin/client/ui";
 import { type ReactNode, createContext, useContext, useEffect, useRef, useState } from "react";
-import { Modal, Pressable, ScrollView, Text, View, type ViewStyle, useWindowDimensions } from "react-native";
+import { Modal, type TextInput as NativeTextInput, Pressable, ScrollView, Text, View, type ViewStyle, useWindowDimensions } from "react-native";
 import { placeholderColor } from "./form-controls";
 import { Button } from "./group-editor";
 import { useT } from "./i18n";
@@ -453,9 +453,16 @@ export function MenuTextField({
 }) {
   const presentation = useMenuPresentation();
   const row = menuRowMetrics(presentation);
+  const input = useRef<NativeTextInput>(null);
+  // In a popover over the group editor, autoFocus loses to the editor modal's focus handling: focus once settled.
+  useEffect(() => {
+    const timer = setTimeout(() => input.current?.focus(), 50);
+    return () => clearTimeout(timer);
+  }, []);
   return (
     <View style={{ marginHorizontal: row.marginHorizontal, paddingBottom: presentation === "popover" ? 4 : 6 }}>
       <TextInput
+        ref={input}
         value={value}
         onChangeText={onChangeText}
         onSubmitEditing={onSubmitEditing}
