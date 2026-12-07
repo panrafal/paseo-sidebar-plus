@@ -34,6 +34,7 @@ import {
   sectionContainerId,
   virtualGroupContainerOf,
 } from "../shared/list-model";
+import { isProjectBucket } from "../shared/auto-include";
 import type { AutoGroupBy } from "../shared/groups";
 import type { CollapseKind, CollapseTargets } from "../shared/collapse";
 import { type CollapseControls, useCollapse, useViewCollapse } from "./collapse";
@@ -545,6 +546,7 @@ function SectionHeader({
   iconFold,
   inset = 0,
   small = false,
+  project = null,
   theme,
   fontSize,
   lineHeight,
@@ -570,6 +572,11 @@ function SectionHeader({
   inset?: number;
   /** A virtual group: a fold-slot icon is drawn smaller than a top-level heading's (see `foldIconSize`). */
   small?: boolean;
+  /**
+   * A project's virtual group ("Group by" project): its icon (Sidebar++ icon, else its default one) instead of
+   * `icon`, in the fold slot or before the name as a project heading's, and its name in the project's color.
+   */
+  project?: RowProject | null;
   theme: PluginSidebarViewProps["theme"];
   fontSize: number;
   lineHeight: number;
@@ -577,8 +584,19 @@ function SectionHeader({
   const t = useT();
   const reveal = useHoverReveal();
   /** The icon as an appearance (muted, no color), for the fold slot; null where the heading has no icon. */
-  const iconAppearance: Appearance | null =
-    label === null && !indicator ? { color: null, icon: { kind: "lucide", name: icon } } : null;
+  const iconAppearance: Appearance | null = project
+    ? project.appearance
+    : label === null && !indicator
+      ? { color: null, icon: { kind: "lucide", name: icon } }
+      : null;
+  const projectIcon = (size: number) =>
+    project ? (
+      <DefaultProjectIcon
+        project={project.source}
+        size={size}
+        color={project.appearance.color ? groupColorValue(project.appearance.color, theme) : undefined}
+      />
+    ) : null;
   const foldsIcon = iconFold && iconAppearance !== null;
   const statusChip = useStatusChip(collapsed ? status : null, count, theme);
   return (
@@ -606,6 +624,7 @@ function SectionHeader({
       <HeadingFold
         collapsed={collapsed}
         appearance={iconAppearance ?? NO_APPEARANCE}
+        fallbackIcon={projectIcon(foldIconSize(fontSize, small))}
         iconFold={iconFold}
         small={small}
         revealed={reveal.revealed}
@@ -623,12 +642,14 @@ function SectionHeader({
             <View style={{ width: fontSize, alignItems: "center" }}>
               <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: indicatorColor(theme, indicator) }} />
             </View>
+          ) : project ? (
+            <HeadingMark appearance={project.appearance} fallbackIcon={projectIcon(fontSize)} iconFold={iconFold} theme={theme} fontSize={fontSize} />
           ) : foldsIcon ? null : (
             <Icon name={icon} color={theme.colors.foregroundMuted} size={fontSize} />
           )}
           <HeadingTitle
             title={title}
-            color={theme.colors.foregroundMuted}
+            color={project ? headingNameColor(project.appearance, theme, theme.colors.foregroundMuted) : theme.colors.foregroundMuted}
             fontSize={fontSize}
             lineHeight={lineHeight}
             arrow={foldsIcon ? { collapsed, revealed: reveal.revealed && !touch } : null}
@@ -695,6 +716,7 @@ function revealKeysOf(kind: CollapseKind, id: string): ContainerId[] {
 
 /** The icon of a virtual group heading, by its group's "Group by". */
 const VIRTUAL_GROUP_ICONS: Record<AutoGroupBy, string> = {
+  project: "Folder",
   none: "Folder",
   pullRequest: "GitPullRequest",
   pullRequestStack: "Layers",
@@ -1472,10 +1494,15 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
         project: null,
       };
       const rowsScope = element.virtualRows(group.rows.id);
+      // A project's virtual group heads its rows as their project heading does: they read as inside it.
+      const projectBucket = isProjectBucket(group.key);
+      const bucketProject = projectBucket && group.rows.keys.length > 0 ? rowProjectOf(group.rows.keys[0]) : null;
+      const rowsOutside = outside && !projectBucket;
       const header = (
         <SectionHeader
           title={group.name}
           indicator={null}
+          project={bucketProject}
           icon={virtualGroupIcon(node.group.include.groupBy, group.key)}
           status={group.collapsed ? group.urgent : null}
           collapsed={group.collapsed}
@@ -1496,7 +1523,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
           {renderRows(
             group.rows,
             { scope: rowsScope, container: rowsScope, movable: projectGrouping, groupId: null, auto: groupId },
-            { outsideProject: outside, indent: metrics.rowIndent + inset, projectIcons: outside },
+            { outsideProject: rowsOutside, indent: metrics.rowIndent + inset, projectIcons: rowsOutside },
           )}
           {group.rows.hidden > 0 ? (
             <ShowMoreRow

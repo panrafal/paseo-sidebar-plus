@@ -369,6 +369,7 @@
     "title": "Incluir espaços automaticamente",
     "everything": "Nenhuma condição: todos os espaços correspondem.",
     "invalidPattern": "Expressão regular inválida: {{message}}",
+    "groupByProjectHint": "Subagrupados por projeto (o mesmo projeto em vários hosts conta como um). Subgrupos de dois ou mais workspaces recebem o cabeçalho do projeto; um workspace sozinho fica como linha comum.",
     "groupByPullRequestHint": "Só são incluídos espaços com pull request; seus espaços filhos os acompanham. Uma pull request de uma pilha entra no subgrupo da pilha; as demais ganham o seu próprio. Subgrupos de dois ou mais espaços ganham um cabeçalho; um espaço sozinho mostra o número da pull request antes do título.",
     "groupByStackHint": "Só são incluídos espaços cujo pull request está em uma pilha; seus espaços filhos os acompanham. Subgrupos de dois ou mais espaços ganham um cabeçalho; um espaço sozinho mostra o nome do subgrupo antes do título.",
     "groupByNameHint": "Nomeado pelo primeiro grupo de captura do padrão do título; senão, pelo do branch; senão, pelo título exato. Se um padrão tem um grupo de captura, só são incluídos os espaços dos quais ele capturou algo; seus espaços filhos os acompanham.",

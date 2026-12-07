@@ -28,7 +28,7 @@ export const groupIcon = z.discriminatedUnion("kind", [
 export type GroupIcon = z.output<typeof groupIcon>;
 
 /** How a group sub-groups the workspaces it includes automatically (see `shared/auto-include.ts`). */
-export const AUTO_GROUP_BY = ["none", "pullRequest", "pullRequestStack", "name"] as const;
+export const AUTO_GROUP_BY = ["none", "project", "pullRequest", "pullRequestStack", "name"] as const;
 export type AutoGroupBy = (typeof AUTO_GROUP_BY)[number];
 
 /**

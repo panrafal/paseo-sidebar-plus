@@ -10,6 +10,7 @@ import { RuleBuilder } from "./rule-builder";
 
 const GROUP_BY_OPTIONS: readonly Option<AutoGroupBy>[] = [
   { label: "options.none", value: "none" },
+  { label: "options.project", value: "project" },
   { label: "fields.pullRequest", value: "pullRequest" },
   { label: "fields.pullRequestStack", value: "pullRequestStack" },
   { label: "options.name", value: "name" },
@@ -32,6 +33,8 @@ const EXCLUDE_HINTS: Record<GroupExclude, MessageKey> = {
 };
 /** Widest the "Group by", "Order" and exclusion controls get. */
 const GROUP_BY_WIDTH = 340;
+/** "Group by" has five options: it may take more of the row, leaving its name room for a short label. */
+const WIDE_GROUP_BY_WIDTH = 400;
 /** Below this width a control goes under its name. */
 const STACK_BELOW = 300;
 
@@ -71,6 +74,9 @@ export function IncludeFields({
   const stacked = width > 0 && width < STACK_BELOW;
   const exclude = value.exclude ?? defaultExcludeOf(projectGroup);
   const controlWidth = Math.max(200, Math.min(GROUP_BY_WIDTH, width > 0 ? width : GROUP_BY_WIDTH));
+  const groupByOptions = projectGroup ? GROUP_BY_OPTIONS.filter((option) => option.value !== "project") : GROUP_BY_OPTIONS;
+  const groupByWidth =
+    groupByOptions.length > 4 ? Math.max(200, Math.min(WIDE_GROUP_BY_WIDTH, width > 0 ? (stacked ? width : width - 80) : WIDE_GROUP_BY_WIDTH)) : controlWidth;
   return (
     <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)} style={{ gap: 10 }}>
       <SwitchRow
@@ -103,17 +109,20 @@ export function IncludeFields({
               </Text>
               <Segmented
                 label={t("options.groupBy")}
-                options={GROUP_BY_OPTIONS}
+                // A project group holds one project: grouping by project would make one sub-group.
+                options={groupByOptions}
                 value={value.groupBy}
                 onChange={(groupBy) => onChange({ ...value, groupBy })}
                 disabled={false}
-                width={controlWidth}
+                width={groupByWidth}
                 theme={theme}
               />
             </View>
             {value.groupBy !== "none" ? (
               <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
-                {value.groupBy === "name"
+                {value.groupBy === "project"
+                  ? t("include.groupByProjectHint")
+                  : value.groupBy === "name"
                   ? t("include.groupByNameHint")
                   : value.groupBy === "pullRequestStack"
                     ? t("include.groupByStackHint")

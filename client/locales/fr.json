@@ -369,6 +369,7 @@
     "title": "Inclure des espaces automatiquement",
     "everything": "Aucune condition : tous les espaces correspondent.",
     "invalidPattern": "Expression régulière non valide : {{message}}",
+    "groupByProjectHint": "Sous-groupés par projet (le même projet sur plusieurs hôtes n’en fait qu’un). Les sous-groupes de deux espaces de travail ou plus reçoivent l’en-tête du projet ; un espace de travail seul reste une ligne simple.",
     "groupByPullRequestHint": "Seuls les espaces ayant une pull request sont inclus ; leurs espaces enfants les suivent. Une pull request d'une pile rejoint le sous-groupe de sa pile ; les autres ont le leur. Les sous-groupes de deux espaces ou plus ont un en-tête ; un espace seul affiche le numéro de sa pull request devant son titre.",
     "groupByStackHint": "Seuls les espaces dont la pull request fait partie d’une pile sont inclus ; leurs espaces enfants les suivent. Les sous-groupes de deux espaces ou plus ont un en-tête ; un espace seul affiche le nom du sous-groupe devant son titre.",
     "groupByNameHint": "Nommé par le premier groupe de capture du motif du titre, sinon celui de la branche, sinon le titre exact. Si un motif a un groupe de capture, seuls les espaces dont il a capturé quelque chose sont inclus ; leurs espaces enfants les suivent.",

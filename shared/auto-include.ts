@@ -164,10 +164,13 @@ export interface PullRequestIdentity {
 
 /** One sub-group of a group's included workspaces: a stable key and the name it shows. */
 export interface Bucket {
-  /** Case-insensitive identity, namespaced by mode (`pr:`, `stack:`, `name:`). */
+  /** Case-insensitive identity, namespaced by mode (`project:`, `pr:`, `stack:`, `name:`). */
   readonly key: string;
   readonly name: string;
 }
+
+/** A bucket of "Group by" project (`project:<project name key>`). */
+export const isProjectBucket = (key: string): boolean => key.startsWith("project:");
 
 /** Separator between a single workspace's bucket name and its title (`#1961 · Title`). */
 export const BUCKET_PREFIX_SEPARATOR = " · ";
@@ -238,7 +241,8 @@ const stackBucket = (stack: NonNullable<PullRequestIdentity["stack"]>): Bucket =
 /**
  * The bucket a workspace falls into under a group's `groupBy`; null when it has none, and then (any mode but
  * "none") the group does not include it on its own (see `qualifiesForGroupBy`). Pull request: its PR's stack when
- * the PR is in one, else its PR (so stacks and PRs mix in one list); PR stack: its PR's stack only. "Name": capture
+ * the PR is in one, else its PR (so stacks and PRs mix in one list); PR stack: its PR's stack only. Project: its
+ * project, by name (every workspace has one), named as written. "Name": capture
  * group 1 of the first title pattern that captured something, else of the first branch pattern that did, among the
  * non-negated conditions of the sections the workspace matched (in order); when none of those patterns has a capture
  * group, the exact display title (every workspace has one). When one has a capture group but none captured, there is
@@ -251,6 +255,11 @@ export function bucketOf(
   identity: PullRequestIdentity | undefined,
 ): Bucket | null {
   switch (groupBy) {
+    case "project": {
+      // By name, so the project on every host is one bucket (in either project grouping).
+      const name = subject.projectName.trim();
+      return { key: `project:${projectNameKey(subject.projectName)}`, name };
+    }
     case "pullRequest":
       if (!identity?.pullRequest || identity.number === null) return null;
       return identity.stack
@@ -299,6 +308,8 @@ export function qualifiesForGroupBy(
  * lone workspace of a PR or stack bucket shows its own PR number (`#1952`), not the bucket's heading.
  */
 export function bucketPrefix(bucket: Bucket, subject: IncludeSubject, identity?: PullRequestIdentity): string | null {
+  // A lone workspace of a project bucket shows its project's icon already.
+  if (isProjectBucket(bucket.key)) return null;
   const pullRequestBucket = bucket.key.startsWith("stack:") || bucket.key.startsWith("pr:");
   const name = pullRequestBucket && identity?.number != null ? `#${identity.number}` : bucket.name;
   return displayTitleOf(subject).toLowerCase().startsWith(name.toLowerCase()) ? null : name;
