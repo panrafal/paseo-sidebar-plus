@@ -5,7 +5,7 @@ import { Icon, copyText, useToast } from "@getpaseo/plugin/client/ui";
 import { useEffect, useMemo, useState } from "react";
 import { Text, View } from "react-native";
 import { Button } from "./group-editor";
-import { workspaceReadMarks } from "./fork-sdk";
+import { useWorkspaceLabelColors, workspaceReadMarks } from "./fork-sdk";
 import { LabelBadge } from "./label-badge";
 import { MoveWorkspaceChoices, type ProjectGroupChoice } from "./move-project";
 import { useT } from "./i18n";
@@ -155,7 +155,9 @@ export function WorkspaceActionsMenu({
     setQuery("");
   }, [reference, initialPage]);
 
-  // Labels already in use on this workspace's host; the SDK has no label catalog.
+  // The host's labels: its catalog where the app shares it (forked Paseo), so labels no workspace carries yet can
+  // be assigned too; plus the labels in use on the host, which is all stock Paseo lets a plugin see.
+  const catalog = useWorkspaceLabelColors();
   const labelGroups = useWorkspaces({
     where: (workspace) => workspace.hostId === target?.hostId,
     groupBy: byLabel,
@@ -163,8 +165,9 @@ export function WorkspaceActionsMenu({
   const knownLabels = useMemo(() => {
     const names = new Set(labelGroups.map((group) => group.key));
     for (const label of target?.labels ?? []) names.add(label);
+    for (const label of catalog ?? []) if (label.hostId === target?.hostId) names.add(label.name);
     return [...names].sort((a, b) => a.localeCompare(b));
-  }, [labelGroups, target?.labels]);
+  }, [labelGroups, target?.labels, target?.hostId, catalog]);
 
   const open = reference !== null && target !== null;
   const handle = () => paseo.workspaces.ref(reference!);
