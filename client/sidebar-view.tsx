@@ -107,7 +107,7 @@ import { workspaceReadMarks } from "./fork-sdk";
 import { WorkspaceDescriptorFeed, descriptorKey, useDescriptorStore, usePullRequestIdentities } from "./workspace-descriptors";
 import { type RowProject, type RowTree, WorkspaceRow } from "./workspace-row";
 import { SearchBox } from "./search-box";
-import { type HeadingCheck, ModifierSelectContext, RowSelectionContext, checkStateOf, pressOrSelect } from "./selection-checkbox";
+import { type HeadingCheck, type ModifierSelect, ModifierSelectContext, RowIdContext, type SelectMode, type SelectTarget, RowSelectionContext, checkStateOf, pressOrSelect } from "./selection-checkbox";
 import { SelectionPanel } from "./selection-panel";
 import { type JumpTracker, JumpPills, jumpPillsClearance, useJumpToRow } from "./jump-to-active";
 import { useSectionReveal } from "./reveal";
@@ -115,7 +115,7 @@ import { useMinuteNow } from "./snapshot-fields";
 import { cutoffOf } from "../shared/section-cap";
 import { useListModel, useListSource } from "./use-list-model";
 import { UNDO_BAR_GAP, UndoArchiveBar, useArchiveUndo } from "./archive-undo";
-import { stickyStyle, useContextMenu, useSurfaceBehind } from "./web";
+import { isRangeSelectPress, stickyStyle, useContextMenu, useSurfaceBehind } from "./web";
 
 const DEFAULT_SETTINGS: DisplaySettings = displaySettings.schema.parse({});
 
@@ -159,7 +159,7 @@ function ProjectHeader({
   lineHeight,
 }: {
   /** Cmd/Ctrl+click (web): toggles the heading's workspaces in the selection, entering selection mode (see `pressOrSelect`). */
-  modifierSelect?: (() => void) | null;
+  modifierSelect?: ((mode: SelectMode) => void) | null;
   title: string;
   /** Sidebar+ icon and color for the project; none keeps the muted default. */
   appearance: Appearance;
@@ -479,7 +479,7 @@ function PinnedHeader({
   lineHeight,
 }: {
   /** Cmd/Ctrl+click (web): toggles the heading's workspaces in the selection, entering selection mode (see `pressOrSelect`). */
-  modifierSelect?: (() => void) | null;
+  modifierSelect?: ((mode: SelectMode) => void) | null;
   appearance: Appearance;
   collapsed: boolean;
   count: number;
@@ -589,7 +589,7 @@ function SectionHeader({
   lineHeight,
 }: {
   /** Cmd/Ctrl+click (web): toggles the heading's workspaces in the selection, entering selection mode (see `pressOrSelect`). */
-  modifierSelect?: (() => void) | null;
+  modifierSelect?: ((mode: SelectMode) => void) | null;
   title: string;
   /** Opens the heading's menu (see `SectionMenu`), anchored to the ⋮ button or the right-click position. */
   onMenu(anchor: MenuAnchor | null): void;
@@ -946,23 +946,71 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
     setSectionMenu(null);
     setSelection(new Set(keys));
   };
-  const exitSelection = useCallback(() => setSelection(null), []);
+  const exitSelection = useCallback(() => {
+    selectionAnchor.current = null;
+    setSelection(null);
+  }, []);
+  /**
+   * Where a Shift+click range starts: the last item toggled (by checkbox, click in selection mode, or Cmd/Ctrl+click),
+   * else the open workspace. Ranges run over `model.displayOrder`.
+   */
+  const selectionAnchor = useRef<{ key: string; at?: SelectTarget } | null>(null);
+  /**
+   * Shift+click on `keys` (a row, or a heading's workspaces): every workspace from the anchor to them, in display
+   * order, is selected; when all of `keys` are selected already, the range is deselected instead (the anchor kept).
+   * Without an anchor (nothing toggled yet, no open workspace), it toggles `keys` alone.
+   */
+  const rangeSelected = (current: ReadonlySet<string>, keys: readonly string[], at?: SelectTarget): ReadonlySet<string> => {
+    const order = model.displayOrder;
+    const anchor = selectionAnchor.current ?? (activeKey !== null ? { key: activeKey } : null);
+    /** Positions in `displayOrder` of a place: a heading's first and last row, a row, else every place the keys show. */
+    const placesOf = (placeKeys: readonly string[], place?: SelectTarget): number[] => {
+      const span = place?.spanId !== undefined ? model.headingSpans.get(place.spanId) : undefined;
+      if (span !== undefined && span[1] > span[0]) return [span[0], span[1] - 1];
+      const row = place?.rowId !== undefined ? model.displayRowIds.indexOf(place.rowId) : -1;
+      if (row >= 0) return [row];
+      return order.flatMap((entry, position) => (placeKeys.includes(entry) ? [position] : []));
+    };
+    const targets = placesOf(keys, at);
+    const anchors = anchor ? placesOf([anchor.key], anchor.at) : [];
+    // The anchor stays where it is (as in file lists); of the places the two show, the closest pair bounds the range.
+    let best: [number, number] | null = null;
+    for (const a of anchors)
+      for (const b of targets) if (best === null || Math.abs(a - b) < Math.abs(best[0] - best[1])) best = [a, b];
+    const range = best === null ? [...keys] : [...new Set([...order.slice(Math.min(...best), Math.max(...best) + 1), ...keys])];
+    const anchorKey = anchor?.key ?? null;
+    const next = new Set(current);
+    if (keys.every((key) => current.has(key))) {
+      for (const key of range) if (key !== anchorKey) next.delete(key);
+    } else for (const key of range) next.add(key);
+    return next;
+  };
   /** Selects every one of `keys` unless all are selected already, else deselects them all. */
-  const toggleSelected = useCallback(
-    (keys: readonly string[]) => setSelection((current) => (current ? toggledIn(current, keys) : current)),
-    [],
-  );
+  const toggleSelected = useCallback((keys: readonly string[], at?: SelectTarget) => {
+    if (keys.length > 0) selectionAnchor.current = { key: keys[0], at };
+    setSelection((current) => (current ? toggledIn(current, keys) : current));
+  }, []);
   /**
    * Cmd/Ctrl+click on a row or heading (web): toggles its workspaces as its checkbox does, entering selection mode
    * first when the list is not selecting.
    */
-  const selectByModifier = useCallback(
+  const selectByModifier = (keys: readonly string[], mode: SelectMode = "toggle", at?: SelectTarget) => {
     // A heading with no workspaces under it does not enter selection mode.
-    (keys: readonly string[]) => setSelection((current) => (current || keys.length > 0 ? toggledIn(current ?? new Set(), keys) : current)),
-    [],
-  );
-  /** A heading's Cmd/Ctrl+click: toggles the workspaces under it (`keys`, as for `headingCheck`). */
-  const modifierSelectOf = (keys: readonly string[]) => () => selectByModifier(keys);
+    if (keys.length === 0) return;
+    if (mode === "range") {
+      setSelection((current) => rangeSelected(current ?? new Set(), keys, at));
+      return;
+    }
+    selectionAnchor.current = { key: keys[0], at };
+    setSelection((current) => toggledIn(current ?? new Set(), keys));
+  };
+  /** `selectByModifier` behind a stable identity, so rows (memoised) do not re-render whenever the view does. */
+  const latestSelectByModifier = useRef(selectByModifier);
+  latestSelectByModifier.current = selectByModifier;
+  const stableSelectByModifier = useCallback<ModifierSelect>((keys, mode, at) => latestSelectByModifier.current(keys, mode, at), []);
+  /** A heading's Cmd/Ctrl+click, or Shift+click: toggles the workspaces under it (`keys`, as for `headingCheck`). */
+  const modifierSelectOf = (keys: readonly string[], spanId?: string) => (mode: SelectMode) =>
+    selectByModifier(keys, mode, { spanId });
   const deselect = useCallback(
     (keys: readonly string[]) =>
       setSelection((current) => {
@@ -974,16 +1022,21 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
     [],
   );
   const rowSelection = useMemo(
-    () => (selection ? { selected: selection, toggle: (key: string) => toggleSelected([key]) } : null),
+    () => (selection ? { selected: selection, toggle: (key: string, rowId?: string) => toggleSelected([key], { rowId }) } : null),
     [selection, toggleSelected],
   );
   /**
    * A heading's checkbox in selection mode, over the workspaces under it (`keys`: what the list holds under it now,
    * filters and search applied, folded and capped ones included); null outside selection mode.
    */
-  const headingCheck = (keys: readonly string[], name: string): HeadingCheck | null =>
+  const headingCheck = (keys: readonly string[], name: string, spanId?: string): HeadingCheck | null =>
     selection
-      ? { state: checkStateOf(keys, selection), onPress: () => toggleSelected(keys), label: t("selection.selectAllIn", { name }) }
+      ? {
+          state: checkStateOf(keys, selection),
+          onPress: (event?: unknown) =>
+            isRangeSelectPress(event) ? selectByModifier(keys, "range", { spanId }) : toggleSelected(keys, { spanId }),
+          label: t("selection.selectAllIn", { name }),
+        }
       : null;
   /** The heading whose Sidebar+ icon and color are being edited, or null when the editor is closed. */
   const [editingAppearance, setEditingAppearance] = useState<{ kind: "project"; project: ProjectTarget } | { kind: "pinned" } | null>(null);
@@ -1534,6 +1587,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
       // and no project field, as children under a project heading show.
       const sameProject = row.depth > 0 && sameProjectAsParent(row.key);
       const content = trackRow(
+        <RowIdContext.Provider value={row.rowId}>
         <WorkspaceRow
           reference={reference}
           active={activeKey === row.key}
@@ -1549,7 +1603,8 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
           pressProps={draggable ? pressProps : undefined}
           touch={touch}
           onMenu={openWorkspaceMenu}
-        />,
+        />
+        </RowIdContext.Provider>,
         row.rowId,
       );
       const childScope = element.children(row.rowId);
@@ -1667,8 +1722,8 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
           menuOpen={sectionMenu?.collapseId === group.collapseId}
           menuLabel={t("a11y.groupActions", { name: group.name })}
           pressProps={reorderable ? pressProps : undefined}
-          check={headingCheck(group.rows.keys, group.name)}
-          modifierSelect={modifierSelectOf(group.rows.keys)}
+          check={headingCheck(group.rows.keys, group.name, group.collapseId)}
+          modifierSelect={modifierSelectOf(group.rows.keys, group.collapseId)}
           touch={touch}
           iconFold={settings.iconInsteadOfChevron}
           inset={inset}
@@ -1824,8 +1879,8 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
         menuOpen={projectMenu?.key === key}
         onEdit={() => setEditingAppearance({ kind: "project", project: { key, title, fallbackKeys: project.fallbackKeys } })}
         pressProps={pressProps}
-        check={headingCheck(projectKeysOf(project), title)}
-        modifierSelect={modifierSelectOf(projectKeysOf(project))}
+        check={headingCheck(projectKeysOf(project), title, project.key)}
+        modifierSelect={modifierSelectOf(projectKeysOf(project), project.key)}
         touch={touch}
         iconFold={settings.iconInsteadOfChevron}
         inset={inset}
@@ -1943,8 +1998,8 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
             menuOpen={groupMenuId === node.id}
             onEdit={() => editGroup(node)}
             pressProps={pressProps}
-            check={headingCheck(groupKeysOf(node), group.name)}
-            modifierSelect={modifierSelectOf(groupKeysOf(node))}
+            check={headingCheck(groupKeysOf(node), group.name, node.id)}
+            modifierSelect={modifierSelectOf(groupKeysOf(node), node.id)}
             touch={touch}
             iconFold={settings.iconInsteadOfChevron}
             inset={inset}
@@ -2020,8 +2075,8 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
             menuOpen={groupMenuId === subgroup.id}
             onEdit={() => editGroup(node)}
             pressProps={pressProps}
-            check={headingCheck(groupKeysOf(node), subgroup.name)}
-            modifierSelect={modifierSelectOf(groupKeysOf(node))}
+            check={headingCheck(groupKeysOf(node), subgroup.name, node.id)}
+            modifierSelect={modifierSelectOf(groupKeysOf(node), node.id)}
             touch={touch}
             iconFold={settings.iconInsteadOfChevron}
             inset={inset}
@@ -2075,8 +2130,8 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
             menuOpen={groupMenuId === group.id}
             onEdit={() => editGroup(node)}
             pressProps={pressProps}
-            check={headingCheck(groupKeysOf(node), group.name)}
-            modifierSelect={modifierSelectOf(groupKeysOf(node))}
+            check={headingCheck(groupKeysOf(node), group.name, node.id)}
+            modifierSelect={modifierSelectOf(groupKeysOf(node), node.id)}
             touch={touch}
             iconFold={settings.iconInsteadOfChevron}
             theme={theme}
@@ -2266,7 +2321,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
         <RowSurfaceContext.Provider value={surface}>
         <RowMenuContext.Provider value={rowMenus}>
         <RowSelectionContext.Provider value={rowSelection}>
-        <ModifierSelectContext.Provider value={selectByModifier}>
+        <ModifierSelectContext.Provider value={stableSelectByModifier}>
           <View ref={viewportRef} collapsable={false} style={{ flex: 1 }}>
             <ScrollView
               ref={drag.scrollRef}
@@ -2331,8 +2386,8 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
                         setPinnedMenuOpen(true);
                       }}
                       menuOpen={pinnedMenuOpen}
-                      check={headingCheck(pinned.rows.keys, t("pinned.title"))}
-                      modifierSelect={modifierSelectOf(pinned.rows.keys)}
+                      check={headingCheck(pinned.rows.keys, t("pinned.title"), PINNED_CONTAINER)}
+                      modifierSelect={modifierSelectOf(pinned.rows.keys, PINNED_CONTAINER)}
                       touch={touch}
                       iconFold={settings.iconInsteadOfChevron}
                       theme={theme}
@@ -2394,8 +2449,8 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
                         }}
                         menuOpen={sectionMenu?.collapseId === section.key}
                         menuLabel={t("a11y.sectionActions", { name: title })}
-                        check={headingCheck(rows.keys, title)}
-                        modifierSelect={modifierSelectOf(rows.keys)}
+                        check={headingCheck(rows.keys, title, section.key)}
+                        modifierSelect={modifierSelectOf(rows.keys, section.key)}
                         touch={touch}
                         iconFold={settings.iconInsteadOfChevron}
                         theme={theme}

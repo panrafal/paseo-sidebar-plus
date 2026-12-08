@@ -462,6 +462,18 @@ export interface ListModel {
   /** The first row instance of a workspace, in display order; null when it is not listed. */
   placementOf(key: string | null): Placement | null;
   /**
+   * The rows as drawn, top to bottom, as workspace keys (one appearing in several places appears several times;
+   * children after their parent; rows behind "Show more" left out): what a Shift+click range runs over.
+   */
+  readonly displayOrder: readonly string[];
+  /**
+   * Per heading, the `[start, end)` slice of `displayOrder` its rows take: group node ids, project keys,
+   * `PINNED_CONTAINER`, section keys and virtual group collapse ids.
+   */
+  readonly headingSpans: ReadonlyMap<string, readonly [number, number]>;
+  /** The row id of each entry of `displayOrder` (same index): which place of a workspace a click was on. */
+  readonly displayRowIds: readonly string[];
+  /**
    * Full order of a container's workspaces before filters and caps, the stored manual order applied, so a
    * drag made while filtered keeps the hidden workspaces' places. Children are in it too: their order among
    * their siblings is their order here. A group's included workspaces: workspace keys and virtual group tokens
@@ -2023,6 +2035,19 @@ function buildListModelOnce(input: ListModelInput): ListModel {
   // belongs: its project or the group it is placed in; then its Pinned row; and to a row a group merely includes
   // (its auto block) only when that is its only one.
   const placements = new Map<string, Placement>();
+  const displayOrder: string[] = [];
+  const headingSpans = new Map<string, readonly [number, number]>();
+  const displayRowIds: string[] = [];
+  const addToDisplayOrder = (key: string, rowId: string) => {
+    displayOrder.push(key);
+    displayRowIds.push(rowId);
+  };
+  /** Runs `draw` and records the slice of `displayOrder` it adds as `id`'s span. */
+  const spanOf = (id: string, draw: () => void) => {
+    const start = displayOrder.length;
+    draw();
+    headingSpans.set(id, [start, displayOrder.length]);
+  };
   const pinnedPlacements = new Map<string, Placement>();
   const includedPlacements = new Map<string, Placement>();
   const place = (rows: RowContainer, parents: CollapseTargets, kind: "home" | "pinned" | "included" = "home") => {
@@ -2099,6 +2124,48 @@ function buildListModelOnce(input: ListModelInput): ListModel {
   for (const section of sections) place(section.rows, { sections: [section.key] });
   if (searchResults) place(searchResults, {});
 
+  // The rows as drawn, top to bottom (children after their parent; rows behind "Show more" left out): the order a
+  // Shift+click range runs over. Placements above go container by container, not row by row.
+  const orderRow = (row: RowNode) => {
+    addToDisplayOrder(row.key, row.rowId);
+    for (const child of row.children) orderRow(child);
+  };
+  const orderProjectEntries = (entries: readonly ProjectEntry[]) => {
+    for (const entry of entries) if (entry.kind === "row") orderRow(entry.row);
+    else orderGroup(entry.group);
+  };
+  const orderProject = (project: ProjectNode) =>
+    spanOf(project.key, () => {
+      orderProjectEntries(project.pinEntries);
+      orderProjectEntries(project.entries);
+    });
+  function orderGroup(node: GroupNode): void {
+    spanOf(node.id, () => {
+      for (const entry of node.entries)
+        if (entry.kind === "row") orderRow(entry.row);
+        else if (entry.kind === "group") orderGroup(entry.group);
+        else orderProject(entry.project);
+      for (const entry of node.auto?.entries ?? [])
+        if (entry.kind === "virtualGroup")
+          spanOf(entry.group.collapseId, () => {
+            for (const row of entry.group.rows.rows) orderRow(row);
+          });
+        else orderRow(entry.row);
+    });
+  }
+  if (pinned)
+    spanOf(PINNED_CONTAINER, () => {
+      for (const row of pinned.rows.rows) orderRow(row);
+    });
+  for (const entry of topEntries)
+    if (entry.kind === "group") orderGroup(entry.group);
+    else if (entry.kind === "project") orderProject(entry.project);
+  for (const section of sections)
+    spanOf(section.key, () => {
+      for (const row of section.rows.rows) orderRow(row);
+    });
+  if (searchResults) for (const row of searchResults.rows) orderRow(row);
+
   // The most recently prompted workspace on display (pins included).
   let latest: WorkspaceRecord | null = null;
   for (const record of shown) if (latest === null || SORTERS.lastActivity(record, latest) < 0) latest = record;
@@ -2171,6 +2238,9 @@ function buildListModelOnce(input: ListModelInput): ListModel {
     },
     inheritedGroupOf: (key) => inherited.get(key) ?? null,
     latestKey: latest?.key ?? null,
+    displayOrder,
+    headingSpans,
+    displayRowIds,
     placementOf: (key) => (key ? (placements.get(key) ?? pinnedPlacements.get(key) ?? includedPlacements.get(key) ?? null) : null),
     fullOrderOf: (id) => fullOrders.get(id) ?? [],
     arrangementOf,

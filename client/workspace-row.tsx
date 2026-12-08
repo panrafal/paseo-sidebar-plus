@@ -2,7 +2,7 @@ import type { PluginTheme, WorkspaceIndicator } from "@getpaseo/plugin";
 import type { PluginSidebarViewProps, WorkspaceRef } from "@getpaseo/plugin/client";
 import { usePaseo, useWorkspace } from "@getpaseo/plugin/client";
 import { Icon, TextInput, useToast } from "@getpaseo/plugin/client/ui";
-import { memo, useCallback, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useMemo, useRef, useState, useContext } from "react";
 import { ActivityIndicator, Pressable, Text, type TextStyle, View } from "react-native";
 import {
   type DensityMetrics,
@@ -33,7 +33,7 @@ import { STATUS_SLOT_GAP, STATUS_SLOT_SIZE, StatusIndicator, doneDotTone, indica
 import { lastActivityText, selectSnapshotFields, snapshotFieldText, useMinuteNow } from "./snapshot-fields";
 import { type MenuAnchor, measureAnchor } from "./popover-menu";
 import { useRowMenu } from "./row-menu";
-import { SelectionCheckbox, pressOrSelect, useModifierSelect, useRowSelection } from "./selection-checkbox";
+import { SelectionCheckbox, pressOrSelect, useModifierSelect, useRowSelection, RowIdContext } from "./selection-checkbox";
 import { useContextMenu } from "./web";
 import type { WorkspaceMenuRequest } from "./workspace-actions";
 
@@ -561,6 +561,7 @@ export const WorkspaceRow = memo(function WorkspaceRow({
   const selection = useRowSelection();
   /** Cmd/Ctrl+click (web) toggles the row in the selection, entering selection mode, instead of opening it. */
   const modifierSelect = useModifierSelect();
+  const rowId = useContext(RowIdContext);
   const checked = selection?.selected.has(reference.key) ?? false;
   const openMenu = (page: WorkspaceMenuRequest["page"], anchor: MenuAnchor | null) =>
     onMenu({ reference, page, anchor, owner: rowMenu.id });
@@ -620,8 +621,8 @@ export const WorkspaceRow = memo(function WorkspaceRow({
       // While renaming, clicks in the field must not open the workspace.
       disabled={archiving || editingTitle}
       onPress={pressOrSelect(
-        selection ? () => selection.toggle(reference.key) : onPress,
-        modifierSelect ? () => modifierSelect([reference.key]) : null,
+        selection ? () => selection.toggle(reference.key, rowId ?? undefined) : onPress,
+        modifierSelect ? (mode) => modifierSelect([reference.key], mode, { rowId: rowId ?? undefined }) : null,
       )}
       {...(touch ? null : reveal.handlers("row"))}
       {...(selection ? null : pressProps)}

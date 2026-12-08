@@ -186,6 +186,14 @@ export function isSelectModifierPress(event: unknown): boolean {
   return source.metaKey === true || source.ctrlKey === true;
 }
 
+/** Web: the press was a Shift+click (range selection). Native: always false. */
+export function isRangeSelectPress(event: unknown): boolean {
+  if (!IS_WEB || typeof event !== "object" || event === null) return false;
+  const native = (event as { nativeEvent?: unknown }).nativeEvent;
+  const source = (typeof native === "object" && native !== null ? native : event) as { shiftKey?: unknown };
+  return source.shiftKey === true;
+}
+
 /**
  * Web: whether a focus event comes from keyboard navigation (CSS `:focus-visible`) rather than a click, so
  * hover-only actions show for keyboard users without sticking around after a mouse click. Native: false.

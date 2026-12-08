@@ -2,7 +2,7 @@ import type { PluginTheme } from "@getpaseo/plugin";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { createContext, useContext } from "react";
 import { Pressable, View } from "react-native";
-import { isSelectModifierPress } from "./web";
+import { isRangeSelectPress, isSelectModifierPress } from "./web";
 
 /** A checkbox's state: every workspace under it selected, some of them, or none. */
 export type CheckState = "checked" | "mixed" | "unchecked";
@@ -13,7 +13,7 @@ export type CheckState = "checked" | "mixed" | "unchecked";
  */
 export interface RowSelection {
   readonly selected: ReadonlySet<string>;
-  toggle(workspaceKey: string): void;
+  toggle(workspaceKey: string, rowId?: string): void;
 }
 
 export const RowSelectionContext = createContext<RowSelection | null>(null);
@@ -27,7 +27,19 @@ export function useRowSelection(): RowSelection | null {
  * Cmd/Ctrl+click (web): toggles the given workspaces in the selection, entering selection mode first when the list is
  * not selecting (see `pressOrSelect`). Provided by the view whether or not it is selecting.
  */
-export type ModifierSelect = (workspaceKeys: readonly string[]) => void;
+export type ModifierSelect = (workspaceKeys: readonly string[], mode?: SelectMode, at?: SelectTarget) => void;
+
+/** Which place in the list a selection click was on: a row (`rowId`) or a heading (`spanId`, see `headingSpans`). */
+export interface SelectTarget {
+  readonly rowId?: string;
+  readonly spanId?: string;
+}
+
+/** The row id of the row being drawn, so its clicks say which of a workspace's places they were on. */
+export const RowIdContext = createContext<string | null>(null);
+
+/** A modifier click: Cmd/Ctrl toggles the item; Shift selects (or deselects) everything from the anchor to it. */
+export type SelectMode = "toggle" | "range";
 
 export const ModifierSelectContext = createContext<ModifierSelect | null>(null);
 
@@ -40,15 +52,23 @@ export function useModifierSelect(): ModifierSelect | null {
  * A press handler that runs `select` for a press with the selection modifier held (⌘ or Ctrl, web; see
  * `isSelectModifierPress`) and `press` for any other press. `select` null: every press runs `press`.
  */
-export function pressOrSelect(press: () => void, select: (() => void) | null | undefined): (event: unknown) => void {
-  return (event) => (select && isSelectModifierPress(event) ? select() : press());
+export function pressOrSelect(
+  press: () => void,
+  select: ((mode: SelectMode) => void) | null | undefined,
+): (event: unknown) => void {
+  return (event) => {
+    if (select && isRangeSelectPress(event)) select("range");
+    else if (select && isSelectModifierPress(event)) select("toggle");
+    else press();
+  };
 }
 
 /** A heading's checkbox in selection mode: its state over the workspaces under it, and what pressing it does. */
 export interface HeadingCheck {
   readonly state: CheckState;
   /** Selects every workspace under the heading unless all are selected, else deselects them all. */
-  onPress(): void;
+  /** Shift+press (`event`) selects the range from the anchor, as Shift+click on a heading does. */
+  onPress(event?: unknown): void;
   /** Names the checkbox for assistive tech. */
   readonly label: string;
 }

@@ -29,7 +29,7 @@ import { IncludeFields } from "./include-editor";
 import { LIST_INSET } from "../shared/display-settings";
 import { ROW_PROJECT_ICON_SIZE, STATUS_SLOT_GAP, STATUS_SLOT_SIZE } from "./status-indicator";
 import { useT } from "./i18n";
-import { type HeadingCheck, HeadingCheckButton, pressOrSelect } from "./selection-checkbox";
+import { type HeadingCheck, HeadingCheckButton, type SelectMode, pressOrSelect } from "./selection-checkbox";
 import type { MenuAnchor } from "./popover-menu";
 import { APPLE_EMOJI_FONT, useContextMenu } from "./web";
 
@@ -954,7 +954,7 @@ export function GroupHeader({
   lineHeight,
 }: {
   /** Cmd/Ctrl+click (web): toggles the heading's workspaces in the selection, entering selection mode (see `pressOrSelect`). */
-  modifierSelect?: (() => void) | null;
+  modifierSelect?: ((mode: SelectMode) => void) | null;
   group: Group;
   collapsed: boolean;
   count: number;
