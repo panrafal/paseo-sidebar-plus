@@ -328,15 +328,12 @@ export interface GroupNode {
    */
   readonly auto: AutoNode | null;
   /**
-   * The heading count: projects and workspaces placed directly in the group, subgroups' included; with automatic
-   * inclusion on, the distinct workspaces shown in it.
+   * The heading count: the distinct workspaces under the heading, however deep (`groupKeysOf`): its rows, included
+   * rows, subgroups, projects and their project groups, hidden rows ("Show more", folded children) too.
    */
   readonly count: number;
   readonly urgent: WorkspaceIndicator | null;
-  /**
-   * The distinct workspaces under the heading per status, however deep (`groupKeysOf`), from the same workspaces as
-   * `urgent`. Unlike `count` without automatic inclusion (projects plus workspaces), these count workspaces only.
-   */
+  /** `count` per status, from the same workspaces as `urgent` (see `statusCountsOf`): they add up to `count`. */
   readonly statusCounts: StatusCounts;
 }
 
@@ -1749,6 +1746,8 @@ function buildListModelOnce(input: ListModelInput): ListModel {
 
     const buckets = bucketize(sortedShown, nodeKeyOf);
     const shownProjects: ProjectNode[] = [];
+    /** Group instances that still show while filtered (see `groupNode`). */
+    const keepsWhileFiltered = new Map<string, boolean>();
 
     /**
      * A group's node. `scope`: a project group, the project node it shows under (it then holds only that project's
@@ -1843,13 +1842,20 @@ function buildListModelOnce(input: ListModelInput): ListModel {
         allProjectKeys: [...subgroups.flatMap((subgroup) => subgroup.allProjectKeys), ...members.map((project) => project.key)],
         rows,
         auto,
-        count: auto
-          ? new Set(keys).size
-          : members.length + rows.keys.length + subgroups.reduce((sum, subgroup) => sum + subgroup.count, 0),
+        count: new Set(keys).size,
         urgent: mostUrgent(keys, indicators),
         statusCounts: statusCountsOf(keys, indicators),
       };
       groupNodes.set(nodeId, node);
+      // What keeps it showing while filtered, as before the count became workspaces only: with automatic
+      // inclusion its workspaces, else its projects (shown even without a match) and workspaces, subgroups'
+      // included.
+      keepsWhileFiltered.set(
+        nodeId,
+        auto
+          ? node.count > 0
+          : members.length + rows.keys.length > 0 || subgroups.some((subgroup) => keepsWhileFiltered.get(subgroup.id) === true),
+      );
       return node;
     };
 
@@ -1874,7 +1880,7 @@ function buildListModelOnce(input: ListModelInput): ListModel {
         projectGroupsAt(key).flatMap(({ group, id }) => {
           const token = projectGroupToken(group.id);
           const node = groupNode(group, null, [], { key, id, pinned: pinnedTokens.has(token) });
-          return !filtered || node.count > 0 ? [[token, node] as const] : [];
+          return !filtered || keepsWhileFiltered.get(node.id) ? [[token, node] as const] : [];
         }),
       );
       // Pinned rows always reorder (by their pinned list) and are never capped; they do not count against it.
@@ -1928,9 +1934,9 @@ function buildListModelOnce(input: ListModelInput): ListModel {
     topGroups = topLevelGroups(doc).flatMap((group) => {
       const subgroups = subgroupsOf(doc, group.id)
         .map((subgroup) => groupNode(subgroup, group.id, []))
-        .filter((subgroup) => !filtered || subgroup.count > 0);
+        .filter((subgroup) => !filtered || keepsWhileFiltered.get(subgroup.id));
       const node = groupNode(group, null, subgroups);
-      return !filtered || node.count > 0 ? [node] : [];
+      return !filtered || keepsWhileFiltered.get(node.id) ? [node] : [];
     });
 
     topEntries = arrangedEntries(arrangementOf(null), [
