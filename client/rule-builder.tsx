@@ -2,12 +2,13 @@ import type { PluginTheme, WorkspaceIndicator } from "@getpaseo/plugin";
 import { useHosts } from "@getpaseo/plugin/client";
 import { Icon, TextInput } from "@getpaseo/plugin/client/ui";
 import { Fragment, type MutableRefObject, type ReactNode, useEffect, useRef, useState } from "react";
-import { type TextInput as NativeTextInput, Platform, Pressable, Text, View } from "react-native";
+import { type TextInput as NativeTextInput, PanResponder, Platform, Pressable, Text, View, type ViewStyle } from "react-native";
 import { isEffective, patternError, patternOf } from "../shared/auto-include";
 import { UNLABELLED_KEY, toggleEntry } from "../shared/filters";
 import { CONDITION_FIELDS, type Condition, type ConditionField, isPatternField } from "../shared/groups";
 import { type IncludeChoices, STATUS_SECTION_ORDER } from "../shared/list-model";
 import { placeholderColor } from "./form-controls";
+import { DRAG_LONG_PRESS_MS } from "./drag";
 import { Button } from "./group-editor";
 import { useT } from "./i18n";
 import { LabelBadge } from "./label-badge";
@@ -23,6 +24,7 @@ import {
 } from "./popover-menu";
 import { ProjectInitialIcon } from "./project-icon";
 import { STATUS_TITLES, StatusIndicator } from "./status-indicator";
+import { swallowNextClick } from "./web";
 
 /**
  * The rule builder of the group editor: a rule's sections as wrapping rows of condition chips. Conditions in a row
@@ -30,6 +32,11 @@ import { STATUS_TITLES, StatusIndicator } from "./status-indicator";
  * [And] and [Not], which open a dropdown of the fields; choosing one adds the condition and opens its value editor:
  * a multi-select of the field's choices (any of them matches), or a regular expression field for Title and Branch.
  * Pressing a chip reopens its editor (which also negates or removes it); its ✕ removes it. [Or] adds a row.
+ *
+ * With several rows, each starts with a grip that reorders the rows (their order decides which row's capture names
+ * a workspace when grouping by name): drag it (web: press and move; touch: long-press, then move) and a line marks
+ * where the row lands; pressing it opens a menu to move the row up or down. Like `FieldBoard`, the drag measures
+ * the rows in window coordinates when it starts and a copy of the row follows the pointer.
  *
  * Every dropdown is a popover over the editor's modal on pointer layouts (Escape, which the modal takes first,
  * closes only the dropdown, see `dismissRef`) and a sheet on touch layouts.
@@ -39,6 +46,12 @@ const MONOSPACE = Platform.select({ web: "ui-monospace, SFMono-Regular, Menlo, m
 
 /** Chip and row button height. */
 const CHIP_HEIGHT = 28;
+/** The row grip's width. */
+const GRIP_WIDTH = 18;
+/** Gap between the row grip and the row's chips. */
+const GRIP_GAP = 4;
+/** Pointer travel (web) before a press on a row grip becomes a drag. */
+const MOVE_THRESHOLD = 4;
 /** A chip lists this many values, then "+N". */
 const CHIP_VALUES = 2;
 /** A choice list longer than this gets a search field. */
@@ -61,12 +74,49 @@ const FIELD_NAMES = {
   branch: "include.fieldBranch",
 } as const;
 
-/** The open dropdown: the field list of a row's [And] / [Not], or a condition's value editor. */
+/** The open dropdown: the field list of a row's [And] / [Not], a condition's value editor, or a row grip's menu. */
 type OpenMenu =
+  | { readonly kind: "row"; readonly section: number; readonly ref: string; readonly anchor: MenuAnchor | null }
   | { readonly kind: "fields"; readonly section: number; readonly not: boolean; readonly ref: string; readonly anchor: MenuAnchor | null }
   | { readonly kind: "value"; readonly section: number; readonly index: number; readonly ref: string; readonly anchor: MenuAnchor | null };
 
 const chipRef = (section: number, index: number) => `chip:${section}:${index}`;
+const gripRef = (section: number) => `grip:${section}`;
+
+const IS_WEB = Platform.OS === "web";
+
+interface Rect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+interface Measurable {
+  measureInWindow(callback: (x: number, y: number, width: number, height: number) => void): void;
+}
+
+/** A row drag in progress: the row, where the pointer grabbed it, and the pointer now (window coordinates). */
+interface RowDrag {
+  readonly section: number;
+  readonly grab: { x: number; y: number };
+  readonly pointer: { x: number; y: number };
+  readonly rect: Rect;
+}
+
+/** The rows with row `from` moved to index `to` among the others. */
+function moveRow<T>(rows: readonly T[], from: number, to: number): T[] {
+  const rest = rows.filter((_, at) => at !== from);
+  rest.splice(to, 0, rows[from]);
+  return rest;
+}
+
+/** Where a dragged row lands: its index among the other rows, by the rows whose middle is above the pointer. */
+function rowSlotAt(rects: ReadonlyMap<number, Rect>, dragged: number, y: number): number {
+  let index = 0;
+  for (const [at, rect] of rects) if (at !== dragged && y > rect.y + rect.height / 2) index += 1;
+  return index;
+}
 
 interface Choice {
   readonly key: string;
@@ -414,6 +464,67 @@ export function RuleBuilder({
   /** A change: kept in the draft while a dropdown is open, written otherwise. */
   const write = (next: (readonly Condition[])[]) => (open ? setDraft(next) : commit(next));
 
+  const [rowDrag, setRowDrag] = useState<RowDrag | null>(null);
+  /** The dragged row's slot: its index among the other rows. */
+  const [rowSlot, setRowSlot] = useState<number | null>(null);
+  const boardRef = useRef<View>(null);
+  const [boardOrigin, setBoardOrigin] = useState({ x: 0, y: 0 });
+  const rowNodes = useRef(new Map<number, Measurable>());
+  /** The rows' rectangles, measured when a drag starts. */
+  const rowRects = useRef(new Map<number, Rect>());
+  /** Touch: the row whose grip was long-pressed; moving then drags it. */
+  const armedRow = useRef<number | null>(null);
+  const live = useRef({ rowDrag, rowSlot, open, sections, commit });
+  live.current = { rowDrag, rowSlot, open, sections, commit };
+  const endDrag = () => {
+    armedRow.current = null;
+    setRowDrag(null);
+    setRowSlot(null);
+  };
+  const endDragRef = useRef(endDrag);
+  endDragRef.current = endDrag;
+  /** One pan responder per row grip, made on first use; they read the current rows from `live`. */
+  const responders = useRef(new Map<number, ReturnType<typeof PanResponder.create>>());
+  const responderOf = (section: number) => {
+    const existing = responders.current.get(section);
+    if (existing) return existing;
+    const made = PanResponder.create({
+      onMoveShouldSetPanResponderCapture: (_event, gesture) => {
+        if (live.current.open || live.current.rowDrag) return false;
+        if (IS_WEB) return Math.abs(gesture.dx) > MOVE_THRESHOLD || Math.abs(gesture.dy) > MOVE_THRESHOLD;
+        return armedRow.current === section;
+      },
+      onPanResponderGrant: (_event, gesture) => {
+        const rects = new Map<number, Rect>();
+        rowRects.current = rects;
+        (boardRef.current as unknown as Measurable | null)?.measureInWindow((x, y) => setBoardOrigin({ x, y }));
+        for (const [at, node] of rowNodes.current) node.measureInWindow((x, y, width, height) => rects.set(at, { x, y, width, height }));
+        rowNodes.current.get(section)?.measureInWindow((x, y, width, height) => {
+          const start = { x: gesture.x0, y: gesture.y0 };
+          setRowDrag({ section, grab: { x: start.x - x, y: start.y - y }, pointer: start, rect: { x, y, width, height } });
+        });
+      },
+      onPanResponderMove: (_event, gesture) => {
+        const current = live.current.rowDrag;
+        if (!current) return;
+        const pointer = { x: gesture.moveX, y: gesture.moveY };
+        setRowDrag({ ...current, pointer });
+        setRowSlot(rowSlotAt(rowRects.current, section, pointer.y));
+      },
+      onPanResponderRelease: () => {
+        const { rowDrag: current, rowSlot: slot, sections: rows, commit: write } = live.current;
+        if (current && slot !== null && slot !== current.section) write(moveRow(rows, current.section, slot));
+        if (current) swallowNextClick();
+        endDragRef.current();
+      },
+      onPanResponderTerminate: () => endDragRef.current(),
+      onPanResponderTerminationRequest: () => false,
+      onShouldBlockNativeResponder: () => true,
+    });
+    responders.current.set(section, made);
+    return made;
+  };
+
   const openRef = open?.ref ?? null;
   // A change can move the trigger (a chip grows, a row wraps): keep the dropdown hanging from it.
   useEffect(() => {
@@ -516,7 +627,28 @@ export function RuleBuilder({
 
   let menuTitle = "";
   let menuContent: ReactNode = null;
-  if (open?.kind === "fields") {
+  if (open?.kind === "row") {
+    const { section } = open;
+    menuTitle = t("include.moveRow", { row: section + 1 });
+    menuContent = (
+      <>
+        <MenuItem
+          label={t("include.moveUp")}
+          icon="ArrowUp"
+          disabled={section === 0}
+          onPress={() => finish(moveRow(sections, section, section - 1))}
+          theme={theme}
+        />
+        <MenuItem
+          label={t("include.moveDown")}
+          icon="ArrowDown"
+          disabled={section >= sections.length - 1}
+          onPress={() => finish(moveRow(sections, section, section + 1))}
+          theme={theme}
+        />
+      </>
+    );
+  } else if (open?.kind === "fields") {
     menuTitle = open.not ? t("include.addNotTitle") : t("include.addAndTitle");
     menuContent = CONDITION_FIELDS.filter((field) => fields.includes(field)).map((field) => (
       <MenuItem
@@ -622,90 +754,161 @@ export function RuleBuilder({
   }
 
   const several = sections.length > 1;
+  const describeRow = (section: readonly Condition[]) =>
+    section.length === 0 ? t("include.matchesEverything") : section.map(describe).join(` ${t("include.and")} `);
+
+  /** The insertion line's height in window coordinates: between the rows around the slot, or past the first or last. */
+  let markerY: number | null = null;
+  if (rowDrag && rowSlot !== null && rowSlot !== rowDrag.section) {
+    const others = sections.map((_, at) => at).filter((at) => at !== rowDrag.section);
+    const rects = rowRects.current;
+    const below = rowSlot < others.length ? rects.get(others[rowSlot]) : undefined;
+    const above = rowSlot > 0 ? rects.get(others[rowSlot - 1]) : undefined;
+    if (above && below) markerY = (above.y + above.height + below.y) / 2;
+    else if (below) markerY = below.y - 3;
+    else if (above) markerY = above.y + above.height + 3;
+  }
+
   return (
-    <View style={{ gap: 4 }}>
+    <View ref={boardRef} collapsable={false} style={{ gap: 4 }}>
       {sections.map((section, sectionIndex) => (
         <Fragment key={sectionIndex}>
-          {sectionIndex > 0 ? <Connective text={t("include.or")} theme={theme} /> : null}
+          {sectionIndex > 0 ? (
+            <View style={{ marginLeft: several ? GRIP_WIDTH + GRIP_GAP : 0 }}>
+              <Connective text={t("include.or")} theme={theme} />
+            </View>
+          ) : null}
           <View
-            accessibilityLabel={t("include.rowA11y", { row: sectionIndex + 1 })}
-            style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 6, rowGap: 6 }}
+            ref={(node) => {
+              if (node) rowNodes.current.set(sectionIndex, node as unknown as Measurable);
+              else rowNodes.current.delete(sectionIndex);
+            }}
+            collapsable={false}
+            style={{ flexDirection: "row", alignItems: "flex-start", gap: GRIP_GAP, opacity: rowDrag?.section === sectionIndex ? 0.35 : 1 }}
           >
-            {section.map((condition, index) => {
-              const ref = chipRef(sectionIndex, index);
-              const pattern = patternOf(condition);
-              const values: Choice[] = isPatternField(condition.field)
-                ? pattern === ""
-                  ? []
-                  : [{ key: "pattern", label: pattern }]
-                : condition.values.map((key) => ({ key, label: nameOf(condition.field, key) }));
-              return (
-                <Fragment key={index}>
-                  {index > 0 ? <Connective text={t("include.and")} theme={theme} /> : null}
-                  <ConditionChip
-                    condition={condition}
-                    fieldName={t(FIELD_NAMES[condition.field])}
-                    values={values}
-                    invalid={isPatternField(condition.field) && patternError(pattern) !== null}
+            {several ? (
+              <View
+                {...responderOf(sectionIndex).panHandlers}
+                style={IS_WEB ? ({ userSelect: "none", touchAction: "none" } as unknown as ViewStyle) : null}
+              >
+                <Pressable
+                  ref={setNode(gripRef(sectionIndex))}
+                  accessibilityRole="button"
+                  accessibilityLabel={t("include.moveRow", { row: sectionIndex + 1 })}
+                  accessibilityHint={t("include.rowOrderHint")}
+                  accessibilityState={{ expanded: open?.ref === gripRef(sectionIndex) }}
+                  onPress={() => {
+                    const ref = gripRef(sectionIndex);
+                    openFrom(ref, (anchor) => ({ kind: "row", section: sectionIndex, ref, anchor }));
+                  }}
+                  onLongPress={
+                    IS_WEB
+                      ? undefined
+                      : () => {
+                          if (!live.current.open) armedRow.current = sectionIndex;
+                        }
+                  }
+                  onPressOut={() => {
+                    if (!live.current.rowDrag) armedRow.current = null;
+                  }}
+                  delayLongPress={DRAG_LONG_PRESS_MS}
+                  style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
+                    {
+                      width: GRIP_WIDTH,
+                      height: CHIP_HEIGHT,
+                      borderRadius: 4,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      backgroundColor: hovered || open?.ref === gripRef(sectionIndex) ? theme.colors.surface2 : "transparent",
+                      opacity: pressed ? 0.6 : 1,
+                    },
+                    IS_WEB ? ({ cursor: rowDrag ? "grabbing" : "grab" } as unknown as ViewStyle) : null,
+                  ]}
+                >
+                  <Icon name="GripVertical" color={theme.colors.foregroundMuted} size={14} />
+                </Pressable>
+              </View>
+            ) : null}
+            <View
+              accessibilityLabel={t("include.rowA11y", { row: sectionIndex + 1 })}
+              style={{ flex: 1, minWidth: 0, flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 6, rowGap: 6 }}
+            >
+              {section.map((condition, index) => {
+                const ref = chipRef(sectionIndex, index);
+                const pattern = patternOf(condition);
+                const values: Choice[] = isPatternField(condition.field)
+                  ? pattern === ""
+                    ? []
+                    : [{ key: "pattern", label: pattern }]
+                  : condition.values.map((key) => ({ key, label: nameOf(condition.field, key) }));
+                return (
+                  <Fragment key={index}>
+                    {index > 0 ? <Connective text={t("include.and")} theme={theme} /> : null}
+                    <ConditionChip
+                      condition={condition}
+                      fieldName={t(FIELD_NAMES[condition.field])}
+                      values={values}
+                      invalid={isPatternField(condition.field) && patternError(pattern) !== null}
+                      expanded={open?.ref === ref}
+                      accessibilityLabel={describe(condition)}
+                      onPress={() => openFrom(ref, (anchor) => ({ kind: "value", section: sectionIndex, index, ref, anchor }))}
+                      onRemove={() => {
+                        setOpen(null);
+                        write(removeAt(sections, sectionIndex, index));
+                      }}
+                      chipRef={setNode(ref)}
+                      theme={theme}
+                    />
+                  </Fragment>
+                );
+              })}
+              {section.length === 0 && several ? (
+                <Text style={{ color: placeholderColor(theme), fontSize: 12, lineHeight: CHIP_HEIGHT }}>{t("include.matchesEverything")}</Text>
+              ) : null}
+              {(["and", "not"] as const).map((kind) => {
+                const ref = `${kind}:${sectionIndex}`;
+                return (
+                  <RowButton
+                    key={kind}
+                    label={kind === "and" ? t("include.addAnd") : t("include.addNot")}
+                    icon={kind === "and" ? "Plus" : "Ban"}
+                    accessibilityLabel={
+                      kind === "and"
+                        ? t("include.addAndA11y", { row: sectionIndex + 1 })
+                        : t("include.addNotA11y", { row: sectionIndex + 1 })
+                    }
                     expanded={open?.ref === ref}
-                    accessibilityLabel={describe(condition)}
-                    onPress={() => openFrom(ref, (anchor) => ({ kind: "value", section: sectionIndex, index, ref, anchor }))}
-                    onRemove={() => {
-                      setOpen(null);
-                      write(removeAt(sections, sectionIndex, index));
-                    }}
-                    chipRef={setNode(ref)}
+                    buttonRef={setNode(ref)}
+                    onPress={() =>
+                      openFrom(ref, (anchor) => ({ kind: "fields", section: sectionIndex, not: kind === "not", ref, anchor }))
+                    }
                     theme={theme}
                   />
-                </Fragment>
-              );
-            })}
-            {section.length === 0 && several ? (
-              <Text style={{ color: placeholderColor(theme), fontSize: 12, lineHeight: CHIP_HEIGHT }}>{t("include.matchesEverything")}</Text>
-            ) : null}
-            {(["and", "not"] as const).map((kind) => {
-              const ref = `${kind}:${sectionIndex}`;
-              return (
-                <RowButton
-                  key={kind}
-                  label={kind === "and" ? t("include.addAnd") : t("include.addNot")}
-                  icon={kind === "and" ? "Plus" : "Ban"}
-                  accessibilityLabel={
-                    kind === "and"
-                      ? t("include.addAndA11y", { row: sectionIndex + 1 })
-                      : t("include.addNotA11y", { row: sectionIndex + 1 })
-                  }
-                  expanded={open?.ref === ref}
-                  buttonRef={setNode(ref)}
-                  onPress={() =>
-                    openFrom(ref, (anchor) => ({ kind: "fields", section: sectionIndex, not: kind === "not", ref, anchor }))
-                  }
-                  theme={theme}
-                />
-              );
-            })}
-            {several ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t("include.removeRow", { row: sectionIndex + 1 })}
-                onPress={() => {
-                  setOpen(null);
-                  write(sections.filter((_, at) => at !== sectionIndex));
-                }}
-                hitSlop={4}
-                style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({
-                  width: 24,
-                  height: CHIP_HEIGHT,
-                  borderRadius: 6,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  backgroundColor: hovered ? theme.colors.surface2 : "transparent",
-                  opacity: pressed ? 0.6 : 1,
-                })}
-              >
-                <Icon name="Trash2" color={theme.colors.foregroundMuted} size={13} />
-              </Pressable>
-            ) : null}
+                );
+              })}
+              {several ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t("include.removeRow", { row: sectionIndex + 1 })}
+                  onPress={() => {
+                    setOpen(null);
+                    write(sections.filter((_, at) => at !== sectionIndex));
+                  }}
+                  hitSlop={4}
+                  style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({
+                    width: 24,
+                    height: CHIP_HEIGHT,
+                    borderRadius: 6,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    backgroundColor: hovered ? theme.colors.surface2 : "transparent",
+                    opacity: pressed ? 0.6 : 1,
+                  })}
+                >
+                  <Icon name="Trash2" color={theme.colors.foregroundMuted} size={13} />
+                </Pressable>
+              ) : null}
+            </View>
           </View>
         </Fragment>
       ))}
@@ -721,6 +924,55 @@ export function RuleBuilder({
           theme={theme}
         />
       </View>
+      {rowDrag ? (
+        <View
+          pointerEvents="none"
+          style={{
+            position: "absolute",
+            left: rowDrag.rect.x - boardOrigin.x,
+            top: rowDrag.pointer.y - rowDrag.grab.y - boardOrigin.y,
+            width: rowDrag.rect.width,
+            minHeight: CHIP_HEIGHT + 6,
+            paddingHorizontal: 0,
+            paddingVertical: 2,
+            flexDirection: "row",
+            alignItems: "center",
+            gap: GRIP_GAP,
+            borderRadius: 6,
+            borderWidth: 1,
+            borderColor: theme.colors.foregroundMuted,
+            backgroundColor: theme.colors.surface1,
+            opacity: 0.92,
+            shadowColor: "#000000",
+            shadowOpacity: 0.2,
+            shadowRadius: 6,
+            shadowOffset: { width: 0, height: 2 },
+            elevation: 4,
+          }}
+        >
+          <View style={{ width: GRIP_WIDTH, alignItems: "center" }}>
+            <Icon name="GripVertical" color={theme.colors.foregroundMuted} size={14} />
+          </View>
+          <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, paddingRight: 8, color: theme.colors.foreground, fontSize: 12, lineHeight: 18 }}>
+            {describeRow(sections[rowDrag.section] ?? [])}
+          </Text>
+        </View>
+      ) : null}
+      {/* Over the copy, which often hangs over the slot. */}
+      {markerY !== null ? (
+        <View
+          pointerEvents="none"
+          style={{
+            position: "absolute",
+            left: 0,
+            right: 0,
+            top: markerY - boardOrigin.y - 1,
+            height: 2,
+            borderRadius: 1,
+            backgroundColor: theme.colors.accent,
+          }}
+        />
+      ) : null}
       <ActionMenu
         open={menuContent !== null}
         touch={touch}

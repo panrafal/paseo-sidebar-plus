@@ -125,7 +125,10 @@ export function IncludeFields({
                 {value.groupBy === "project"
                   ? t("include.groupByProjectHint")
                   : value.groupBy === "name"
-                  ? t("include.groupByNameHint")
+                  ? // Rows are tried in order: the first a workspace matches names it (see the rule builder's grips).
+                    value.sections.length > 1
+                    ? `${t("include.groupByNameHint")} ${t("include.rowOrderHint")}`
+                    : t("include.groupByNameHint")
                   : value.groupBy === "pullRequestStack"
                     ? t("include.groupByStackHint")
                     : t("include.groupByPullRequestHint")}
