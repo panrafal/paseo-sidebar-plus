@@ -18,7 +18,7 @@ import {
   type GroupIcon,
   isProjectGroup,
 } from "../shared/groups";
-import type { IncludeChoices } from "../shared/list-model";
+import type { IncludeChoices, StatusCounts } from "../shared/list-model";
 import { type GroupDraft, useGroups } from "./groups";
 import { useDoublePress } from "./double-press";
 import { SwitchRow, placeholderColor } from "./form-controls";
@@ -842,6 +842,7 @@ export function GroupHeader({
   menuOpen = false,
   onEdit,
   status = null,
+  statusCounts = null,
   pressProps,
   touch,
   iconFold,
@@ -856,6 +857,8 @@ export function GroupHeader({
   count: number;
   /** Shown while collapsed: the most urgent workspace status inside the group. */
   status?: WorkspaceIndicator | null;
+  /** Shown while collapsed with "Count workspaces by status": a chip per status instead of the count; null: the count. */
+  statusCounts?: StatusCounts | null;
   onToggle(): void;
   /** Opens the group menu, anchored to the ⋮ button or the right-click position. */
   onMenu(anchor: MenuAnchor | null): void;
@@ -933,6 +936,7 @@ export function GroupHeader({
       <HeadingTrailing
         count={count}
         status={collapsed ? status : null}
+        statusCounts={collapsed ? statusCounts : null}
         expanded={!collapsed}
         actions={[{ id: "menu", icon: "EllipsisVertical", label: t("a11y.groupActions", { name: group.name }), onPress: onMenu }]}
         touch={touch}

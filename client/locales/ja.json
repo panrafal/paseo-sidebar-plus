@@ -136,7 +136,18 @@
     "expandChildren": "{{name}} の子ワークスペースを表示",
     "collapseChildren": "{{name}} の子ワークスペースを非表示",
     "childWorkspaces_one": "子ワークスペース {{count}} 件",
-    "childWorkspaces_other": "子ワークスペース {{count}} 件"
+    "childWorkspaces_other": "子ワークスペース {{count}} 件",
+    "countNeedsInput_one": "入力待ち {{count}} 件",
+    "countNeedsInput_other": "入力待ち {{count}} 件",
+    "countFailed_one": "失敗 {{count}} 件",
+    "countFailed_other": "失敗 {{count}} 件",
+    "countUnread_one": "未読 {{count}} 件",
+    "countUnread_other": "未読 {{count}} 件",
+    "countRunning_one": "実行中 {{count}} 件",
+    "countRunning_other": "実行中 {{count}} 件",
+    "countOther_one": "その他 {{count}} 件",
+    "countOther_other": "その他 {{count}} 件",
+    "listSeparator": "、"
   },
   "pinned": {
     "title": "ピン留め",
@@ -280,6 +291,7 @@
     "mergeIconLines": "アイコンだけの行をもう一方の行にまとめる",
     "indentOnlyWhenWide": "サイドバーが広いときだけインデントする",
     "iconInsteadOfChevron": "矢印の代わりにアイコンを表示",
+    "countByStatus": "ステータス別にワークスペースを数える",
     "line2": "2行目",
     "line3": "3行目",
     "off": "オフ",

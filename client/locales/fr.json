@@ -136,7 +136,18 @@
     "expandChildren": "Afficher les espaces enfants de {{name}}",
     "collapseChildren": "Masquer les espaces enfants de {{name}}",
     "childWorkspaces_one": "{{count}} espace enfant",
-    "childWorkspaces_other": "{{count}} espaces enfants"
+    "childWorkspaces_other": "{{count}} espaces enfants",
+    "countNeedsInput_one": "{{count}} attend une saisie",
+    "countNeedsInput_other": "{{count}} attendent une saisie",
+    "countFailed_one": "{{count}} en échec",
+    "countFailed_other": "{{count}} en échec",
+    "countUnread_one": "{{count}} non lu",
+    "countUnread_other": "{{count}} non lus",
+    "countRunning_one": "{{count}} en cours",
+    "countRunning_other": "{{count}} en cours",
+    "countOther_one": "{{count}} autre",
+    "countOther_other": "{{count}} autres",
+    "listSeparator": ", "
   },
   "pinned": {
     "title": "Épinglés",
@@ -280,6 +291,7 @@
     "mergeIconLines": "Fusionner une ligne d’icônes avec l’autre",
     "indentOnlyWhenWide": "Indenter seulement quand la barre latérale est large",
     "iconInsteadOfChevron": "Afficher les icônes à la place des flèches",
+    "countByStatus": "Compter les espaces par statut",
     "line2": "Ligne 2",
     "line3": "Ligne 3",
     "off": "Non",

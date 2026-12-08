@@ -136,7 +136,18 @@
     "expandChildren": "Mostrar los espacios hijos de {{name}}",
     "collapseChildren": "Ocultar los espacios hijos de {{name}}",
     "childWorkspaces_one": "{{count}} espacio hijo",
-    "childWorkspaces_other": "{{count}} espacios hijos"
+    "childWorkspaces_other": "{{count}} espacios hijos",
+    "countNeedsInput_one": "{{count}} requiere entrada",
+    "countNeedsInput_other": "{{count}} requieren entrada",
+    "countFailed_one": "{{count}} fallido",
+    "countFailed_other": "{{count}} fallidos",
+    "countUnread_one": "{{count}} sin leer",
+    "countUnread_other": "{{count}} sin leer",
+    "countRunning_one": "{{count}} en curso",
+    "countRunning_other": "{{count}} en curso",
+    "countOther_one": "{{count}} otro",
+    "countOther_other": "{{count}} otros",
+    "listSeparator": ", "
   },
   "pinned": {
     "title": "Fijados",
@@ -280,6 +291,7 @@
     "mergeIconLines": "Unir una línea solo de iconos con la otra",
     "indentOnlyWhenWide": "Sangrar solo cuando la barra lateral es ancha",
     "iconInsteadOfChevron": "Mostrar iconos en lugar de flechas",
+    "countByStatus": "Contar espacios por estado",
     "line2": "Línea 2",
     "line3": "Línea 3",
     "off": "No",

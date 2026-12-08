@@ -3,10 +3,11 @@ import { Icon } from "@getpaseo/plugin/client/ui";
 import { useRef } from "react";
 import { Pressable, View } from "react-native";
 import type { WorkspaceIndicator } from "@getpaseo/plugin";
-import { CountChip, CountColumn } from "./count-chip";
+import type { StatusCounts } from "../shared/list-model";
+import { CountChip, CountColumn, StatusCountColumn } from "./count-chip";
 import { type HoverReveal, useClearOnUnmount } from "./hover-reveal";
 import { type MenuAnchor, measureAnchor } from "./popover-menu";
-import { useStatusChip } from "./urgent-status";
+import { useStatusChip, useStatusCountChips } from "./urgent-status";
 
 /**
  * Size of a heading's trailing icon buttons (+ and ⋮). Matches the view header buttons, so with the
@@ -17,6 +18,8 @@ export const HEADING_BUTTON = 28;
 const HEADING_BUTTON_INSET = -3;
 /** Space between a heading's trailing buttons, as between the view header buttons. */
 const BUTTON_GAP = 2;
+/** Height a heading button takes in the layout (its inset pulls it into the heading's padding). */
+const BUTTON_ROW_HEIGHT = HEADING_BUTTON + 2 * HEADING_BUTTON_INSET;
 
 export interface HeadingAction {
   /** Name of the button in the heading's reveal state, unique within the heading. */
@@ -75,7 +78,9 @@ function HeadingButton({
  * same column on every heading. Touch layouts have no hover: count and buttons always show side by side.
  *
  * `status` (a collapsed heading's most urgent workspace status) tints the count chip (see `useStatusChip`); an
- * expanded heading's count is outlined instead of filled.
+ * expanded heading's count is outlined instead of filled. `statusCounts` (a collapsed heading with "Count workspaces
+ * by status") shows a chip per status instead (see `useStatusCountChips`); on pointer layouts the row of chips keeps
+ * its width while the buttons show in its place, so a row wider than the buttons never moves the title.
  */
 export function HeadingTrailing({
   count,
@@ -84,6 +89,7 @@ export function HeadingTrailing({
   reveal,
   countColumn = true,
   status = null,
+  statusCounts = null,
   expanded = false,
   theme,
 }: {
@@ -91,6 +97,8 @@ export function HeadingTrailing({
   count: number | null;
   /** Status the count chip is tinted with; null leaves it neutral. */
   status?: WorkspaceIndicator | null;
+  /** Workspaces per status: shown as a chip per status instead of the count; null shows the count. */
+  statusCounts?: StatusCounts | null;
   /** The heading is expanded: its count is an outlined chip rather than a filled one (see `CountChip`). */
   expanded?: boolean;
   actions: readonly HeadingAction[];
@@ -101,10 +109,14 @@ export function HeadingTrailing({
   theme: PluginTheme;
 }) {
   const chip = { ...useStatusChip(status, count ?? 0, theme), outlined: expanded };
+  const perStatus = useStatusCountChips(statusCounts ?? {}, theme);
+  const byStatus = count !== null && statusCounts !== null;
   if (touch)
     return (
       <View style={{ flexDirection: "row", alignItems: "center", gap: BUTTON_GAP }}>
-        {count === null ? null : countColumn ? (
+        {count === null ? null : byStatus ? (
+          <StatusCountColumn {...perStatus} column={countColumn} theme={theme} />
+        ) : countColumn ? (
           <CountColumn count={count} {...chip} theme={theme} />
         ) : (
           <CountChip count={count} {...chip} theme={theme} />
@@ -112,6 +124,26 @@ export function HeadingTrailing({
         {actions.map((action) => (
           <HeadingButton key={action.id} action={action} visible theme={theme} />
         ))}
+      </View>
+    );
+  if (byStatus)
+    return (
+      // The buttons, then the chips over them (pulled up by the buttons' height): the wider of the two sets the
+      // width, so the chips stay drawn (transparent) while the buttons show, and nothing moves on hover.
+      <View style={{ alignItems: "flex-end" }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: BUTTON_GAP }}>
+          {actions.map((action) => (
+            <HeadingButton key={action.id} action={action} visible={reveal.revealed} reveal={reveal} theme={theme} />
+          ))}
+        </View>
+        <View pointerEvents="none" style={{ marginTop: -BUTTON_ROW_HEIGHT, height: BUTTON_ROW_HEIGHT, justifyContent: "center" }}>
+          <StatusCountColumn
+            {...perStatus}
+            accessibilityLabel={reveal.revealed ? undefined : perStatus.accessibilityLabel}
+            style={{ opacity: reveal.revealed ? 0 : 1 }}
+            theme={theme}
+          />
+        </View>
       </View>
     );
   return (

@@ -136,7 +136,18 @@
     "expandChildren": "显示 {{name}} 的子工作区",
     "collapseChildren": "隐藏 {{name}} 的子工作区",
     "childWorkspaces_one": "{{count}} 个子工作区",
-    "childWorkspaces_other": "{{count}} 个子工作区"
+    "childWorkspaces_other": "{{count}} 个子工作区",
+    "countNeedsInput_one": "{{count}} 个需要输入",
+    "countNeedsInput_other": "{{count}} 个需要输入",
+    "countFailed_one": "{{count}} 个失败",
+    "countFailed_other": "{{count}} 个失败",
+    "countUnread_one": "{{count}} 个未读",
+    "countUnread_other": "{{count}} 个未读",
+    "countRunning_one": "{{count}} 个运行中",
+    "countRunning_other": "{{count}} 个运行中",
+    "countOther_one": "{{count}} 个其他",
+    "countOther_other": "{{count}} 个其他",
+    "listSeparator": "、"
   },
   "pinned": {
     "title": "置顶",
@@ -280,6 +291,7 @@
     "mergeIconLines": "将仅含图标的行并入另一行",
     "indentOnlyWhenWide": "仅在侧边栏较宽时缩进",
     "iconInsteadOfChevron": "显示图标而非箭头",
+    "countByStatus": "按状态统计工作区",
     "line2": "第 2 行",
     "line3": "第 3 行",
     "off": "关闭",

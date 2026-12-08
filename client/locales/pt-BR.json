@@ -136,7 +136,18 @@
     "expandChildren": "Mostrar os espaços filhos de {{name}}",
     "collapseChildren": "Ocultar os espaços filhos de {{name}}",
     "childWorkspaces_one": "{{count}} espaço filho",
-    "childWorkspaces_other": "{{count}} espaços filhos"
+    "childWorkspaces_other": "{{count}} espaços filhos",
+    "countNeedsInput_one": "{{count}} aguarda entrada",
+    "countNeedsInput_other": "{{count}} aguardam entrada",
+    "countFailed_one": "{{count}} com falha",
+    "countFailed_other": "{{count}} com falha",
+    "countUnread_one": "{{count}} não lido",
+    "countUnread_other": "{{count}} não lidos",
+    "countRunning_one": "{{count}} em execução",
+    "countRunning_other": "{{count}} em execução",
+    "countOther_one": "{{count}} outro",
+    "countOther_other": "{{count}} outros",
+    "listSeparator": ", "
   },
   "pinned": {
     "title": "Fixados",
@@ -280,6 +291,7 @@
     "mergeIconLines": "Unir uma linha só de ícones à outra",
     "indentOnlyWhenWide": "Recuar só quando a barra lateral estiver larga",
     "iconInsteadOfChevron": "Mostrar ícones em vez de setas",
+    "countByStatus": "Contar espaços por status",
     "line2": "Linha 2",
     "line3": "Linha 3",
     "off": "Não",

@@ -136,7 +136,18 @@
     "expandChildren": "Show child workspaces of {{name}}",
     "collapseChildren": "Hide child workspaces of {{name}}",
     "childWorkspaces_one": "{{count}} child workspace",
-    "childWorkspaces_other": "{{count}} child workspaces"
+    "childWorkspaces_other": "{{count}} child workspaces",
+    "countNeedsInput_one": "{{count}} needs input",
+    "countNeedsInput_other": "{{count}} need input",
+    "countFailed_one": "{{count}} failed",
+    "countFailed_other": "{{count}} failed",
+    "countUnread_one": "{{count}} unread",
+    "countUnread_other": "{{count}} unread",
+    "countRunning_one": "{{count}} running",
+    "countRunning_other": "{{count}} running",
+    "countOther_one": "{{count}} other",
+    "countOther_other": "{{count}} other",
+    "listSeparator": ", "
   },
   "pinned": {
     "title": "Pinned",
@@ -280,6 +291,7 @@
     "mergeIconLines": "Merge a line of only icons into the other line",
     "indentOnlyWhenWide": "Indent only when the sidebar is wide",
     "iconInsteadOfChevron": "Show icons instead of arrows",
+    "countByStatus": "Count workspaces by status",
     "line2": "Line 2",
     "line3": "Line 3",
     "off": "Off",

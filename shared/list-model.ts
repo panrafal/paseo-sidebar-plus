@@ -238,6 +238,8 @@ export interface ProjectNode {
   readonly count: number;
   /** Most urgent status among its workspaces (null when none is more than done). */
   readonly urgent: WorkspaceIndicator | null;
+  /** Its workspaces per status, from the same workspaces as `urgent` (see `statusCountsOf`). */
+  readonly statusCounts: StatusCounts;
 }
 
 /**
@@ -331,6 +333,11 @@ export interface GroupNode {
    */
   readonly count: number;
   readonly urgent: WorkspaceIndicator | null;
+  /**
+   * The distinct workspaces under the heading per status, however deep (`groupKeysOf`), from the same workspaces as
+   * `urgent`. Unlike `count` without automatic inclusion (projects plus workspaces), these count workspaces only.
+   */
+  readonly statusCounts: StatusCounts;
 }
 
 /**
@@ -349,6 +356,7 @@ export interface VirtualGroupNode {
   /** Container `group:<group id>:vg:<bucket key>`. */
   readonly rows: RowContainer;
   readonly urgent: WorkspaceIndicator | null;
+  readonly statusCounts: StatusCounts;
 }
 
 /** One entry of a group's included workspaces, in display order. */
@@ -376,11 +384,15 @@ export interface SectionNode {
   readonly label: string | null;
   readonly collapsed: boolean;
   readonly rows: RowContainer;
+  /** Its workspaces per status (see `statusCountsOf`). */
+  readonly statusCounts: StatusCounts;
 }
 
 export interface PinnedNode {
   readonly collapsed: boolean;
   readonly rows: RowContainer;
+  /** Its workspaces per status (see `statusCountsOf`). */
+  readonly statusCounts: StatusCounts;
 }
 
 /** Where one row instance of a workspace renders, and what hides it. */
@@ -588,6 +600,22 @@ export function mostUrgent(
     if (indicator && indicator !== "done" && (best === null || URGENCY[indicator] < URGENCY[best])) best = indicator;
   }
   return best;
+}
+
+/** Workspaces per status; statuses without any are left out, so no workspaces is `{}`. */
+export type StatusCounts = Partial<Record<WorkspaceIndicator, number>>;
+
+/** The distinct workspaces among the keys per status; a workspace without a status counts as done. */
+export function statusCountsOf(
+  keys: readonly string[],
+  indicators: ReadonlyMap<string, WorkspaceIndicator>,
+): StatusCounts {
+  const counts: StatusCounts = {};
+  for (const key of new Set(keys)) {
+    const indicator = indicators.get(key) ?? "done";
+    counts[indicator] = (counts[indicator] ?? 0) + 1;
+  }
+  return counts;
 }
 
 /** Records sorted with a stable sort (ties keep snapshot order, as the SDK's `orderBy` does). */
@@ -895,7 +923,11 @@ function buildListModelOnce(input: ListModelInput): ListModel {
   const pinnedSet = new Set(pinnedKeys);
   const pinned: PinnedNode | null =
     !searching && pinnedKeys.length > 0
-      ? { collapsed: input.pinnedCollapsed, rows: container(PINNED_CONTAINER, pinnedKeys, null, true, false) }
+      ? {
+          collapsed: input.pinnedCollapsed,
+          rows: container(PINNED_CONTAINER, pinnedKeys, null, true, false),
+          statusCounts: statusCountsOf(pinnedKeys, indicators),
+        }
       : null;
 
   const projects = new Map<string, ProjectNode>();
@@ -1763,6 +1795,7 @@ function buildListModelOnce(input: ListModelInput): ListModel {
             collapsed: isCollapsed("sections", collapseId),
             rows: container(vgId, members, virtualGroupContainerId(group.id, bucket.key), reorderable, true),
             urgent: mostUrgent(members, indicators),
+            statusCounts: statusCountsOf(members, indicators),
           };
         });
         const rowOf = new Map(plainRows.rows.map((row) => [row.key, row]));
@@ -1814,6 +1847,7 @@ function buildListModelOnce(input: ListModelInput): ListModel {
           ? new Set(keys).size
           : members.length + rows.keys.length + subgroups.reduce((sum, subgroup) => sum + subgroup.count, 0),
         urgent: mostUrgent(keys, indicators),
+        statusCounts: statusCountsOf(keys, indicators),
       };
       groupNodes.set(nodeId, node);
       return node;
@@ -1875,9 +1909,15 @@ function buildListModelOnce(input: ListModelInput): ListModel {
         groups,
         count: 0,
         urgent: null,
+        statusCounts: {},
       };
       const all = projectKeysOf(node);
-      const complete: ProjectNode = { ...node, count: new Set(all).size, urgent: mostUrgent(all, indicators) };
+      const complete: ProjectNode = {
+        ...node,
+        count: new Set(all).size,
+        urgent: mostUrgent(all, indicators),
+        statusCounts: statusCountsOf(all, indicators),
+      };
       projects.set(key, complete);
       shownProjects.push(complete);
     }
@@ -1925,6 +1965,7 @@ function buildListModelOnce(input: ListModelInput): ListModel {
       label,
       collapsed: isCollapsed("sections", key),
       rows: container(sectionContainerId(key), keys, null, false, capped),
+      statusCounts: statusCountsOf(keys, indicators),
     });
     if (grouping === "status") {
       sections = STATUS_SECTION_ORDER.flatMap((indicator) => {

@@ -991,6 +991,13 @@ export function ViewOptionsHeader({
                 disabled={disabled}
                 theme={theme}
               />
+              <SwitchRow
+                label={t("options.countByStatus")}
+                value={settings.countByStatus}
+                onChange={(value) => void setOption("countByStatus", value)}
+                disabled={disabled}
+                theme={theme}
+              />
             </View>
           </View>
         </Modal.Content>

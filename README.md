@@ -45,7 +45,7 @@ You can switch back to the default sidebar in that same setting.
 - **Drag and drop** groups, subgroups, projects, and Pinned. Long-press on touch.
 - **Manual order** for workspaces, saved per project.
 - **Pinned** section with its own color and icon.
-- **Collapse** groups and projects. They show a count, colored by status when work needs attention or is running.
+- **Collapse** groups and projects. They show a count, colored by status when work needs attention or is running. Or, with Count workspaces by status, one colored count per status.
 
 ![Group editor with colors, icons, and an emoji](assets/03-group-editor.png)
 

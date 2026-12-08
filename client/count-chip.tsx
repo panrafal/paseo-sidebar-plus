@@ -1,5 +1,5 @@
 import type { PluginTheme } from "@getpaseo/plugin";
-import { Text, View } from "react-native";
+import { type StyleProp, Text, View, type ViewStyle } from "react-native";
 
 /** Chip height: the view header's icon size, so counts and icons share one column. */
 const CHIP_SIZE = 16;
@@ -28,6 +28,53 @@ export function CountColumn({
   return (
     <View style={{ minWidth: COLUMN_WIDTH, marginRight, alignItems: "center" }}>
       <CountChip count={count} color={color} outlined={outlined} accessibilityLabel={accessibilityLabel} theme={theme} />
+    </View>
+  );
+}
+
+/** Space between the chips of a per-status count. */
+const CHIP_GAP = 2;
+/** Side padding of a per-status count of several chips: the last one's edge sits where a lone chip's does. */
+const CHIPS_INSET = (COLUMN_WIDTH - CHIP_SIZE) / 2;
+
+/**
+ * A heading's per-status counts (see `useStatusCountChips`): its chips side by side in the count column, read as
+ * one element. A lone chip sits exactly as `CountColumn`'s; several take their natural width, the last (the
+ * others) where the lone chip would be.
+ */
+export function StatusCountColumn({
+  chips,
+  accessibilityLabel,
+  column = true,
+  theme,
+  style,
+}: {
+  chips: readonly { readonly status: string; readonly count: number; readonly color?: string }[];
+  accessibilityLabel?: string;
+  /** false: the bare chips, as a bare `CountChip` (no button-wide column). */
+  column?: boolean;
+  theme: PluginTheme;
+  style?: StyleProp<ViewStyle>;
+}) {
+  return (
+    <View
+      accessible={accessibilityLabel !== undefined}
+      accessibilityLabel={accessibilityLabel}
+      style={[
+        {
+          minWidth: column ? COLUMN_WIDTH : undefined,
+          paddingHorizontal: column && chips.length > 1 ? CHIPS_INSET : 0,
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: CHIP_GAP,
+        },
+        style,
+      ]}
+    >
+      {chips.map((chip) => (
+        <CountChip key={chip.status} count={chip.count} color={chip.color} theme={theme} />
+      ))}
     </View>
   );
 }

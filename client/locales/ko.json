@@ -136,7 +136,18 @@
     "expandChildren": "{{name}}의 하위 워크스페이스 표시",
     "collapseChildren": "{{name}}의 하위 워크스페이스 숨기기",
     "childWorkspaces_one": "하위 워크스페이스 {{count}}개",
-    "childWorkspaces_other": "하위 워크스페이스 {{count}}개"
+    "childWorkspaces_other": "하위 워크스페이스 {{count}}개",
+    "countNeedsInput_one": "입력 필요 {{count}}개",
+    "countNeedsInput_other": "입력 필요 {{count}}개",
+    "countFailed_one": "실패 {{count}}개",
+    "countFailed_other": "실패 {{count}}개",
+    "countUnread_one": "읽지 않음 {{count}}개",
+    "countUnread_other": "읽지 않음 {{count}}개",
+    "countRunning_one": "실행 중 {{count}}개",
+    "countRunning_other": "실행 중 {{count}}개",
+    "countOther_one": "기타 {{count}}개",
+    "countOther_other": "기타 {{count}}개",
+    "listSeparator": ", "
   },
   "pinned": {
     "title": "고정됨",
@@ -280,6 +291,7 @@
     "mergeIconLines": "아이콘만 있는 줄을 다른 줄과 합치기",
     "indentOnlyWhenWide": "사이드바가 넓을 때만 들여쓰기",
     "iconInsteadOfChevron": "화살표 대신 아이콘 표시",
+    "countByStatus": "상태별로 워크스페이스 세기",
     "line2": "2번째 줄",
     "line3": "3번째 줄",
     "off": "끄기",

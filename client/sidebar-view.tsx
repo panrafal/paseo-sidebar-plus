@@ -33,12 +33,13 @@ import {
   rowIdOf,
   sectionContainerId,
   virtualGroupContainerOf,
+  type StatusCounts,
 } from "../shared/list-model";
 import { isProjectBucket } from "../shared/auto-include";
 import type { AutoGroupBy } from "../shared/groups";
 import type { CollapseKind, CollapseTargets } from "../shared/collapse";
 import { type CollapseControls, useCollapse, useViewCollapse } from "./collapse";
-import { CountColumn } from "./count-chip";
+import { CountColumn, StatusCountColumn } from "./count-chip";
 import { useDoublePress } from "./double-press";
 import { HEADING_BUTTON, HeadingTrailing } from "./heading-actions";
 import { HoverFill, useHoverReveal } from "./hover-reveal";
@@ -97,7 +98,7 @@ import { withPin, withoutPin } from "../shared/project-pins";
 import { usePinnedOrder } from "./pinned-order";
 import { useWorkspaceOrder } from "./workspace-order";
 import { type OneTimeSort, planGroupSort } from "../shared/one-time-sort";
-import { useStatusChip } from "./urgent-status";
+import { useStatusChip, useStatusCountChips } from "./urgent-status";
 import { STATUS_SLOT_GAP, STATUS_TITLES, dividerTone, indicatorColor } from "./status-indicator";
 import { ViewOptionsHeader } from "./view-options";
 import { WorkspaceActionsMenu, type WorkspaceMenuRequest } from "./workspace-actions";
@@ -137,6 +138,7 @@ function ProjectHeader({
   collapsed,
   count,
   status,
+  statusCounts = null,
   onToggle,
   openTopMode,
   onOpenTop,
@@ -163,6 +165,8 @@ function ProjectHeader({
   count: number;
   /** Shown while collapsed: the most urgent workspace status in the project. */
   status: WorkspaceIndicator | null;
+  /** Shown while collapsed with "Count workspaces by status": a chip per status instead of the count; null: the count. */
+  statusCounts?: StatusCounts | null;
   onToggle(): void;
   /** "off" toggles collapse on a click; "single" opens the top workspace; "double" opens it on a double click. */
   openTopMode: ProjectClickAction;
@@ -282,6 +286,7 @@ function ProjectHeader({
       <HeadingTrailing
         count={count}
         status={collapsed ? status : null}
+        statusCounts={collapsed ? statusCounts : null}
         expanded={!collapsed}
         actions={[
           ...(onNewWorkspace
@@ -448,6 +453,7 @@ function PinnedHeader({
   appearance,
   collapsed,
   count,
+  statusCounts = null,
   onToggle,
   onMenu,
   menuOpen,
@@ -460,6 +466,8 @@ function PinnedHeader({
   appearance: Appearance;
   collapsed: boolean;
   count: number;
+  /** Shown while collapsed with "Count workspaces by status": a chip per status instead of the count; null: the count. */
+  statusCounts?: StatusCounts | null;
   onToggle(): void;
   /** Opens the Pinned menu, anchored to the ⋮ button or the right-click position. */
   onMenu(anchor: MenuAnchor | null): void;
@@ -515,6 +523,7 @@ function PinnedHeader({
       />
       <HeadingTrailing
         count={count}
+        statusCounts={collapsed ? statusCounts : null}
         expanded={!collapsed}
         actions={[{ id: "menu", icon: "EllipsisVertical", label: t("pinned.edit"), onPress: onMenu }]}
         touch={touch}
@@ -538,6 +547,7 @@ function SectionHeader({
   label = null,
   icon = "Tag",
   status = null,
+  statusCounts = null,
   collapsed,
   count,
   onToggle,
@@ -559,6 +569,8 @@ function SectionHeader({
   icon?: string;
   /** Tints the count while collapsed: the most urgent workspace status inside. */
   status?: WorkspaceIndicator | null;
+  /** Shown while collapsed with "Count workspaces by status": a chip per status instead of the count; null: the count. */
+  statusCounts?: StatusCounts | null;
   collapsed: boolean;
   count: number;
   onToggle(): void;
@@ -599,6 +611,7 @@ function SectionHeader({
     ) : null;
   const foldsIcon = iconFold && iconAppearance !== null;
   const statusChip = useStatusChip(collapsed ? status : null, count, theme);
+  const perStatus = useStatusCountChips(statusCounts ?? {}, theme);
   return (
     <Pressable
       accessibilityRole="button"
@@ -656,7 +669,11 @@ function SectionHeader({
           />
         </>
       )}
-      <CountColumn count={count} {...statusChip} outlined={!collapsed} theme={theme} />
+      {collapsed && statusCounts ? (
+        <StatusCountColumn {...perStatus} theme={theme} />
+      ) : (
+        <CountColumn count={count} {...statusChip} outlined={!collapsed} theme={theme} />
+      )}
     </Pressable>
   );
 }
@@ -793,6 +810,8 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
   wideRef.current = wide;
   /** The preferences the list lays out with (the indentation held back while the view is narrow). */
   const settings = useMemo(() => effectiveSettings(storedSettings, wide), [storedSettings, wide]);
+  /** "Count workspaces by status": headings get their per-status counts (shown while collapsed). */
+  const byStatus = settings.countByStatus;
   const { state: groupsState, groups: groupsDoc, moveProject, moveWorkspace, arrange, setProjectPins } = useGroups();
   const collapse = useCollapse();
   /** Search query, kept in memory only (not saved). */
@@ -1505,6 +1524,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
           project={bucketProject}
           icon={virtualGroupIcon(node.group.include.groupBy, group.key)}
           status={group.collapsed ? group.urgent : null}
+          statusCounts={byStatus ? group.statusCounts : null}
           collapsed={group.collapsed}
           count={group.rows.keys.length}
           onToggle={() => void toggle("sections", group.collapseId)}
@@ -1652,6 +1672,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
         collapsed={collapsed}
         count={count}
         status={collapsed ? project.urgent : null}
+        statusCounts={byStatus ? project.statusCounts : null}
         onToggle={() => void toggle("projects", key)}
         openTopMode={settings.openTopWorkspaceOn}
         onOpenTop={onOpenTop}
@@ -1771,6 +1792,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
             collapsed={collapsed}
             count={node.count}
             status={collapsed ? node.urgent : null}
+            statusCounts={byStatus ? node.statusCounts : null}
             onToggle={() => void toggle("groups", group.id)}
             onMenu={(anchor) => {
               setMenuAnchor(anchor);
@@ -1845,6 +1867,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
             collapsed={collapsed}
             count={node.count}
             status={collapsed ? node.urgent : null}
+            statusCounts={byStatus ? node.statusCounts : null}
             onToggle={() => void toggle("groups", subgroup.id)}
             onMenu={(anchor) => {
               setMenuAnchor(anchor);
@@ -1897,6 +1920,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
             collapsed={collapsed}
             count={node.count}
             status={collapsed ? node.urgent : null}
+            statusCounts={byStatus ? node.statusCounts : null}
             onToggle={() => void toggle("groups", group.id)}
             onMenu={(anchor) => {
               setMenuAnchor(anchor);
@@ -2112,6 +2136,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
                       appearance={pinnedAppearance}
                       collapsed={pinnedCollapsed}
                       count={pinned.rows.keys.length}
+                      statusCounts={byStatus ? pinned.statusCounts : null}
                       onToggle={() => void togglePinned()}
                       onMenu={(anchor) => {
                         // Touch: the editor is the menu's only action, so the ⋮ opens it directly.
@@ -2173,6 +2198,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
                         label={section.label}
                         collapsed={collapsed}
                         count={rows.keys.length}
+                        statusCounts={byStatus ? section.statusCounts : null}
                         onToggle={() => void toggle("sections", section.key)}
                         touch={touch}
                         iconFold={settings.iconInsteadOfChevron}
