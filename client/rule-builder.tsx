@@ -453,8 +453,7 @@ export function RuleBuilder({
   const [query, setQuery] = useState("");
   /**
    * The rule being edited while a dropdown is open, written when it closes. Writing on every change would
-   * re-render the editor's modal while the dropdown is open: on the web its focus trap pulls focus out of a text
-   * field in the dropdown, and on touch layouts the sheet is dismissed.
+   * re-render the editor while the dropdown is open, and on touch layouts that dismisses the sheet.
    */
   const [draft, setDraft] = useState<readonly (readonly Condition[])[] | null>(null);
   const nodes = useRef(new Map<string, View | null>());

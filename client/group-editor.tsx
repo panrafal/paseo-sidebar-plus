@@ -1,6 +1,6 @@
 import type { PluginTheme, WorkspaceIndicator } from "@getpaseo/plugin";
 import { Icon, Modal, TextInput } from "@getpaseo/plugin/client/ui";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, memo, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 import type { HostColor } from "../shared/display-settings";
 import type { Appearance } from "../shared/appearance";
@@ -405,6 +405,81 @@ export function AppearanceFields({
   );
 }
 
+/** The body of an `IsolatedModal`: what it shows now, and who re-renders when that changes. */
+interface ModalBodyStore {
+  body: ReactNode;
+  readonly listeners: Set<() => void>;
+  readonly subscribe: (listener: () => void) => () => void;
+}
+
+function createBodyStore(body: ReactNode): ModalBodyStore {
+  const listeners = new Set<() => void>();
+  return {
+    body,
+    listeners,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+}
+
+function ModalBody({ store }: { store: ModalBodyStore }) {
+  return <>{useSyncExternalStore(store.subscribe, () => store.body)}</>;
+}
+
+const ModalShell = memo(function ModalShell({
+  title,
+  open,
+  onOpenChange,
+  store,
+}: {
+  title: string;
+  open: boolean;
+  onOpenChange(open: boolean): void;
+  store: ModalBodyStore;
+}) {
+  return (
+    <Modal title={title} open={open} onOpenChange={onOpenChange}>
+      <Modal.Content contentContainerStyle={EDITOR_CONTENT_STYLE}>
+        <ModalBody store={store} />
+      </Modal.Content>
+    </Modal>
+  );
+});
+
+const EDITOR_CONTENT_STYLE = { paddingHorizontal: 20, paddingVertical: 16, gap: 16 } as const;
+
+/**
+ * The SDK modal, re-rendered only when its title or `open` change: a change of `children` re-renders just the body
+ * inside it. The host's dialog card takes a new ref on each of its renders, which re-registers its focus trap, and
+ * that focuses the card's first button whenever focus is outside the card. A dropdown over the modal (the rule
+ * builder's) is outside it, so every render of the parent (a workspace status tick re-renders the sidebar) took
+ * focus out of a text field in the dropdown.
+ */
+function IsolatedModal({
+  title,
+  open,
+  onOpenChange,
+  children,
+}: {
+  title: string;
+  open: boolean;
+  onOpenChange(open: boolean): void;
+  children: ReactNode;
+}) {
+  const [store] = useState(() => createBodyStore(children));
+  const latest = useRef(onOpenChange);
+  latest.current = onOpenChange;
+  const stableOnOpenChange = useCallback((next: boolean) => latest.current(next), []);
+  useLayoutEffect(() => {
+    if (store.body === children) return;
+    store.body = children;
+    for (const listener of store.listeners) listener();
+  });
+  return <ModalShell title={title} open={open} onOpenChange={stableOnOpenChange} store={store} />;
+}
+
 /** The project a project group is created in, or shows under while edited. */
 export interface EditorProject {
   /** Project node key: a new group is created under it. */
@@ -492,7 +567,7 @@ export function GroupEditorModal({
   };
 
   return (
-    <Modal
+    <IsolatedModal
       title={
         group
           ? group.parentId && !inProject
@@ -513,72 +588,70 @@ export function GroupEditorModal({
         else onClose();
       }}
     >
-      <Modal.Content contentContainerStyle={{ paddingHorizontal: 20, paddingVertical: 16, gap: 16 }}>
-        <View>
-          <FieldLabel title={t("editor.name")} theme={theme} />
-          <TextInput
-            value={draft.name}
-            onChangeText={(text) => setDraft((current) => ({ ...current, name: text }))}
-            onSubmitEditing={save}
-            placeholder={t("editor.groupName")}
-            placeholderTextColor={placeholderColor(theme)}
-            maxLength={80}
-            autoFocus
-            accessibilityLabel={t("editor.groupName")}
-            style={{
-              minHeight: 34,
-              paddingHorizontal: 10,
-              borderRadius: 8,
-              borderWidth: 1,
-              borderColor: theme.colors.border,
-              backgroundColor: theme.colors.surface1,
-              color: theme.colors.foreground,
-              fontSize: 13,
-            }}
-          />
-        </View>
+      <View>
+        <FieldLabel title={t("editor.name")} theme={theme} />
+        <TextInput
+          value={draft.name}
+          onChangeText={(text) => setDraft((current) => ({ ...current, name: text }))}
+          onSubmitEditing={save}
+          placeholder={t("editor.groupName")}
+          placeholderTextColor={placeholderColor(theme)}
+          maxLength={80}
+          autoFocus
+          accessibilityLabel={t("editor.groupName")}
+          style={{
+            minHeight: 34,
+            paddingHorizontal: 10,
+            borderRadius: 8,
+            borderWidth: 1,
+            borderColor: theme.colors.border,
+            backgroundColor: theme.colors.surface1,
+            color: theme.colors.foreground,
+            fontSize: 13,
+          }}
+        />
+      </View>
 
-        <AppearanceFields
-          value={draft}
-          onChange={(next) => setDraft((current) => ({ ...current, color: next.color, icon: next.icon }))}
-          emoji={emoji}
-          onEmojiChange={setEmoji}
+      <AppearanceFields
+        value={draft}
+        onChange={(next) => setDraft((current) => ({ ...current, color: next.color, icon: next.icon }))}
+        emoji={emoji}
+        onEmojiChange={setEmoji}
+        theme={theme}
+      />
+
+      {/* The color and icon above are the group's look with workspaces; empty, it draws grey with this on. */}
+      <SwitchRow
+        label={t("editor.muteWhenEmpty")}
+        value={draft.muteWhenEmpty}
+        onChange={(muteWhenEmpty) => setDraft((current) => ({ ...current, muteWhenEmpty }))}
+        disabled={false}
+        theme={theme}
+      />
+
+      <View style={{ borderTopWidth: 1, borderTopColor: theme.colors.border, paddingTop: 8 }}>
+        <IncludeFields
+          value={draft.include}
+          onChange={(include) => setDraft((current) => ({ ...current, include }))}
+          choices={includeChoices}
+          touch={touch}
+          dismissRef={dropdownDismiss}
+          fields={CONDITION_FIELDS.filter((field) => !inProject || (field !== "project" && (showHosts || field !== "host")))}
+          projectGroup={inProject}
           theme={theme}
         />
+      </View>
 
-        {/* The color and icon above are the group's look with workspaces; empty, it draws grey with this on. */}
-        <SwitchRow
-          label={t("editor.muteWhenEmpty")}
-          value={draft.muteWhenEmpty}
-          onChange={(muteWhenEmpty) => setDraft((current) => ({ ...current, muteWhenEmpty }))}
-          disabled={false}
-          theme={theme}
-        />
+      {state.saveError ? (
+        <Text style={{ color: theme.colors.statusDanger, fontSize: 12 }}>{state.saveError}</Text>
+      ) : null}
 
-        <View style={{ borderTopWidth: 1, borderTopColor: theme.colors.border, paddingTop: 8 }}>
-          <IncludeFields
-            value={draft.include}
-            onChange={(include) => setDraft((current) => ({ ...current, include }))}
-            choices={includeChoices}
-            touch={touch}
-            dismissRef={dropdownDismiss}
-            fields={CONDITION_FIELDS.filter((field) => !inProject || (field !== "project" && (showHosts || field !== "host")))}
-            projectGroup={inProject}
-            theme={theme}
-          />
-        </View>
-
-        {state.saveError ? (
-          <Text style={{ color: theme.colors.statusDanger, fontSize: 12 }}>{state.saveError}</Text>
-        ) : null}
-
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 4 }}>
-          <View style={{ flex: 1 }} />
-          <Button label={t("common.cancel")} onPress={onClose} theme={theme} />
-          <Button label={group ? t("common.save") : t("common.create")} tone="primary" disabled={!canSave} onPress={save} theme={theme} />
-        </View>
-      </Modal.Content>
-    </Modal>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 4 }}>
+        <View style={{ flex: 1 }} />
+        <Button label={t("common.cancel")} onPress={onClose} theme={theme} />
+        <Button label={group ? t("common.save") : t("common.create")} tone="primary" disabled={!canSave} onPress={save} theme={theme} />
+      </View>
+    </IsolatedModal>
   );
 }
 
