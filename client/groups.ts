@@ -144,6 +144,25 @@ export function useGroups() {
     [update],
   );
   /**
+   * Places several workspaces at once (selection mode's Move), each as `moveWorkspace` does, in one save.
+   */
+  const moveWorkspaces = useCallback(
+    (
+      moves: readonly { readonly workspaceKey: string; readonly groupId: string | null; readonly inherited: string | null }[],
+      isGone: (workspaceKey: string) => boolean,
+    ): Promise<boolean> =>
+      update((doc) =>
+        moves.reduce(
+          (next, move) => ({
+            ...next,
+            workspaceMembership: withWorkspaceMembership(next, move.workspaceKey, move.groupId, move.inherited, isGone),
+          }),
+          doc,
+        ),
+      ),
+    [update],
+  );
+  /**
    * Stores the arrangement of the top level (null) or a group in `grouping` (see `shared/arrangement.ts`), after
    * `patch` (a project or workspace moving into it), in one save. The groups array takes the new order of the
    * groups in it, so menus listing groups follow the display.
@@ -189,6 +208,7 @@ export function useGroups() {
     moveGroup,
     moveProject,
     moveWorkspace,
+    moveWorkspaces,
     arrange,
     setProjectPins,
   };

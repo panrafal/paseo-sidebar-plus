@@ -147,12 +147,18 @@ export function MoveProjectChoices({
 export function MoveWorkspaceChoices({
   current,
   projectGroups = [],
+  back,
   onChoose,
   onDone,
   theme,
 }: {
-  /** The group the workspace sits in directly; null while it is in its project. */
-  current: string | null;
+  /**
+   * The group the workspace sits in directly; null while it is in its project. Several workspaces (selection mode):
+   * undefined when they are not all in the same place, so no choice is checked.
+   */
+  current: string | null | undefined;
+  /** The label of the item back to the project, or null to leave it out; defaults to "Back to its project" while in a group. */
+  back?: string | null;
   /** Its own project's groups, after the other groups. */
   projectGroups?: readonly ProjectGroupChoice[];
   onChoose(groupId: string | null): Promise<boolean>;
@@ -206,11 +212,11 @@ export function MoveWorkspaceChoices({
           theme={theme}
         />
       ))}
-      {current !== null ? (
+      {(back === undefined ? current !== null : back !== null) ? (
         <>
           <MenuSeparator theme={theme} />
           <MenuItem
-            label={t("workspaceMenu.backToProject")}
+            label={back ?? t("workspaceMenu.backToProject")}
             icon="FolderOutput"
             disabled={disabled}
             onPress={() => void choose(null)}

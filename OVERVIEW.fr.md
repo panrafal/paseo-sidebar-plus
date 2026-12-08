@@ -38,6 +38,7 @@ Sidebar+ est une vue de barre latérale où vous créez des groupes pour vos pro
 - **Menu de l’espace de travail :** copier le chemin ou la branche, renommer, épingler, libellés, et archiver avec une étape de confirmation, ou aussitôt avec une barre d’annulation pendant quelques secondes.
 - **Menu du projet :** nouvel espace de travail, copier le chemin, couleur et icône, déplacer vers un groupe, et archiver des espaces de travail.
 - **Archivage groupé :** archivez d’un coup plusieurs espaces de travail d’un projet, avec des sélections rapides pour les espaces terminés, fusionnés et inactifs. Les espaces en cours, en attente de saisie, épinglés ou actuellement ouverts, ainsi que ceux qui ont une pull request ouverte ou en brouillon, ne sont pas sélectionnés par défaut.
+- **Sélection multiple :** Sélectionner, dans le menu d'un espace de travail, d'un groupe ou d'un projet, transforme la liste en cases à cocher, les espaces de travail du groupe déjà cochés. Un panneau en bas archive, ajoute ou retire des étiquettes, déplace vers un groupe, masque, marque comme lu ou non lu, ou copie les détails de chaque espace de travail sélectionné.
 
 ## Accès aux données
 

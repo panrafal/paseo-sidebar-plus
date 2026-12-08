@@ -106,7 +106,7 @@ import { WorkspaceActionsMenu, type WorkspaceMenuRequest } from "./workspace-act
 import { useHideCommands, useMoveCommands, useProjectPinCommands } from "./move-commands";
 import { useHiddenWorkspaces } from "./hidden-workspaces";
 import { workspaceReadMarks } from "./fork-sdk";
-import { WorkspaceDescriptorFeed, useDescriptorStore, usePullRequestIdentities } from "./workspace-descriptors";
+import { WorkspaceDescriptorFeed, descriptorKey, useDescriptorStore, usePullRequestIdentities } from "./workspace-descriptors";
 import { type RowProject, type RowTree, WorkspaceRow } from "./workspace-row";
 import { SearchBox } from "./search-box";
 import { type HeadingCheck, RowSelectionContext, checkStateOf } from "./selection-checkbox";
@@ -833,7 +833,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
   const settings = useMemo(() => effectiveSettings(storedSettings, wide), [storedSettings, wide]);
   /** "Count workspaces by status": headings get their per-status counts (shown while collapsed). */
   const byStatus = settings.countByStatus;
-  const { state: groupsState, groups: groupsDoc, moveProject, moveWorkspace, arrange, setProjectPins } = useGroups();
+  const { state: groupsState, groups: groupsDoc, moveProject, moveWorkspace, moveWorkspaces, arrange, setProjectPins } = useGroups();
   const collapse = useCollapse();
   /** Search query, kept in memory only (not saved). */
   const [query, setQuery] = useState("");
@@ -2154,6 +2154,42 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
       : [...menuGroupNode.allProjectKeys]
     : [];
   const pinned = model.pinned;
+  /** The selected workspaces the host lists, in list order (gone ones drop out of the selection, see above). */
+  const selectedEntries = useMemo(
+    () =>
+      selection
+        ? source.records.flatMap((record) => {
+            const reference = source.refs.get(record.key);
+            return reference && selection.has(record.key) ? [{ record, reference }] : [];
+          })
+        : [],
+    [selection, source.records, source.refs],
+  );
+  /** Selection mode's Move: the groups, and the project groups when every selected workspace is of one project. */
+  const selectionMove = (() => {
+    if (!selecting || !projectGrouping) return null;
+    const places = selectedEntries.map(({ record }) => model.workspaceGroupOf(record.key));
+    const current = places.length > 0 && places.every((place) => place === places[0]) ? places[0] : undefined;
+    const first = selectedEntries[0]?.record;
+    const projectGroups = first
+      ? groupsDoc.groups
+          .filter((group) => isProjectGroup(group) && selectedEntries.every(({ record }) => ownsWorkspace(group, record)))
+          .map((group) => ({ group, title: `${first.projectName} / ${group.name}` }))
+      : [];
+    return {
+      current,
+      anyPlaced: places.some((place) => place !== null),
+      projectGroups,
+      onMove: async (groupId: string | null) => {
+        const moves = selectedEntries
+          .filter(({ record }) => groupId === null || canPlace(record.key, groupId))
+          .map(({ record }) => ({ workspaceKey: record.key, groupId, inherited: model.inheritedGroupOf(record.key) }));
+        const ok = moves.length > 0 && (await moveWorkspaces(moves, isGone));
+        if (!ok) toast.error(t("commands.moveFailed"));
+        return ok;
+      },
+    };
+  })();
   return (
     <WorkspaceDescriptorFeed hosts={hosts} store={descriptors}>
       <LabelColorContext.Provider value={labelColors}>
@@ -2373,8 +2409,21 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
             // Docked under the list rather than floating over it: the list (and the undo bar and jump pills at its
             // bottom) ends above it, so it never covers the last rows.
             <SelectionPanel
-              count={selection.size}
+              selected={selectedEntries}
+              records={source.records}
+              confirmArchive={settings.confirmArchive}
+              archiveLater={archiveUndo.archiveLater}
+              move={selectionMove}
+              hiddenKeys={model.hiddenKeys}
+              onHide={(keys) => setHidden(keys, true, isGone)}
+              hostLabel={hostLabel}
+              pullRequestOf={(record) => {
+                const pr = descriptors.get(descriptorKey(record.hostId, record.id))?.githubRuntime?.pullRequest;
+                return pr ? { number: pr.number ?? null, url: pr.url || null } : null;
+              }}
+              onDeselect={deselect}
               onExit={exitSelection}
+              touch={touch}
               theme={theme}
               fontSize={metrics.primaryFontSize}
               lineHeight={metrics.primaryLineHeight}

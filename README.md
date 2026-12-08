@@ -78,6 +78,7 @@ You can switch back to the default sidebar in that same setting.
 - **Workspace menu:** copy path or branch, rename, pin, labels, archive.
 - **Group menu:** edit, new subgroup, collapse or expand all, delete.
 - **Project:** start a workspace with the **+** button. Open its menu to move or style the project, copy its path, or archive workspaces.
+- **Select many:** **Select** in a workspace, group, project, or Pinned menu turns the list into checkboxes, with everything under a heading preselected. A heading's checkbox selects or clears its workspaces (a dash when only some are selected; it counts the workspaces the list holds under it, so filters and search narrow it). A panel at the bottom archives, adds or removes labels, moves to a group, hides, marks read or unread, or copies the name, project, host, path, PR, and ID of every selected workspace. **Done** or Escape leaves.
 
 ![Workspace menu](assets/07-workspace-menu.png)
 

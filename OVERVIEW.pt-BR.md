@@ -38,6 +38,7 @@ O Sidebar+ é uma visualização de barra lateral em que você cria grupos para 
 - **Menu do workspace:** copiar caminho ou branch, renomear, fixar, rótulos e arquivar com uma etapa de confirmação, ou na hora com uma barra para desfazer por alguns segundos.
 - **Menu do projeto:** novo workspace, copiar caminho, cor e ícone, mover para grupo e arquivar workspaces.
 - **Arquivamento em massa:** arquive vários workspaces de um projeto de uma vez, com seleções rápidas para concluídos, mesclados e ociosos. Workspaces em execução, aguardando entrada, fixados e abertos no momento, além dos que têm um pull request aberto ou em rascunho, não são selecionados por padrão.
+- **Selecionar vários:** Selecionar no menu de um workspace, grupo ou projeto transforma a lista em caixas de seleção, com os workspaces do grupo já marcados. Um painel na parte de baixo arquiva, adiciona ou remove rótulos, move para um grupo, oculta, marca como lido ou não lido, ou copia os detalhes de cada workspace selecionado.
 
 ## Acesso a dados
 
