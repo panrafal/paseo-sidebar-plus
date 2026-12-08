@@ -396,6 +396,8 @@
     "namePatternHint": "Opcional. Seu primeiro grupo de captura, ou a correspondência inteira, nomeia o grupo de cada workspace (testado no título e depois no branch); os que não correspondem ficam de fora. Vazio: os padrões da regra nomeiam os grupos.",
     "groupByNameHint": "Nomeado pelo nome da primeira linha a que o workspace corresponde, se ela tiver um; senão pelo padrão do nome do grupo, se definido; senão pelo padrão de título que correspondeu (seu primeiro grupo de captura, ou a correspondência inteira), senão pelo de branch, senão pelo título exato. Workspaces filhos seguem o pai.",
     "orderHint": "Os espaços incluídos sempre seguem esta ordem, seja qual for a Ordem da lista, e não podem ser reordenados arrastando. Arraste um acima do divisor para colocá-lo no grupo, onde você o organiza livremente.",
+    "includeClaimed": "Sempre incluir",
+    "includeClaimedHint": "Inclui também os workspaces que outro grupo reserva para si (Grupos ou Pais acima).",
     "exclude": "Ocultar os espaços incluídos de",
     "excludeNowhere": "Nenhum lugar",
     "excludeProjects": "Projetos",

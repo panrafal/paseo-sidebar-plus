@@ -396,6 +396,8 @@
     "namePatternHint": "Facultatif. Son premier groupe de capture, ou la correspondance entière, nomme le groupe d’un espace de travail (essayé sur le titre, puis la branche) ; ceux qui ne correspondent pas sont exclus. Vide : les motifs de la règle nomment les groupes.",
     "groupByNameHint": "Nommé par le nom de la première ligne à laquelle l'espace de travail correspond, si elle en a un ; sinon par le motif du nom de groupe, s'il est défini ; sinon par le motif de titre qui correspond (son premier groupe de capture, sinon la correspondance entière), sinon par celui de branche, sinon par le titre exact. Les espaces de travail enfants suivent leur parent.",
     "orderHint": "Les espaces inclus suivent toujours cet ordre, quel que soit l'Ordre de la liste, et ne peuvent pas être réordonnés par glisser-déposer. Faites-en glisser un au-dessus du séparateur pour le placer dans le groupe, où vous l'organisez librement.",
+    "includeClaimed": "Toujours inclure",
+    "includeClaimedHint": "Inclut aussi les espaces de travail qu’un autre groupe garde pour lui (Groupes ou Parents ci-dessus).",
     "exclude": "Masquer les espaces inclus dans",
     "excludeNowhere": "Nulle part",
     "excludeProjects": "Projets",

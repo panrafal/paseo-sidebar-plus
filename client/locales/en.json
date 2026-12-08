@@ -396,6 +396,8 @@
     "namePatternHint": "Optional. Its first capture group, or the whole match, names a workspace's group (tried on the title, then the branch); workspaces it does not match are left out. Empty: the rule's patterns name the groups.",
     "groupByNameHint": "Named by the name of the first row a workspace matches, when it has one; else by the group name pattern, when set; else by the title pattern that matched (its first capture group, else the whole match), else the branch pattern, else the exact title. Child workspaces follow their parent.",
     "orderHint": "The included workspaces always follow this order, whatever the list's Order says, and can't be reordered by dragging. Drag one above the divider to place it in the group, where you arrange it freely.",
+    "includeClaimed": "Always include",
+    "includeClaimedHint": "Also include workspaces that another group takes for itself (Groups or Parents above).",
     "exclude": "Hide included workspaces from",
     "excludeNowhere": "Nowhere",
     "excludeProjects": "Projects",

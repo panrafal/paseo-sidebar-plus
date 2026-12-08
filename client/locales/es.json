@@ -396,6 +396,8 @@
     "namePatternHint": "Opcional. Su primer grupo de captura, o la coincidencia completa, da nombre al grupo de cada espacio de trabajo (se prueba en el título y luego en la rama); los que no coinciden quedan fuera. Vacío: los patrones de la regla nombran los grupos.",
     "groupByNameHint": "Se nombra con el nombre de la primera fila con la que coincide el espacio de trabajo, si lo tiene; si no, con el patrón del nombre del grupo, si está definido; si no, con el patrón de título que coincidió (su primer grupo de captura, o la coincidencia completa), si no con el de rama, si no con el título exacto. Los espacios de trabajo hijos siguen a su padre.",
     "orderHint": "Los espacios incluidos siguen siempre este orden, diga lo que diga el Orden de la lista, y no se pueden reordenar arrastrando. Arrastra uno por encima del separador para colocarlo en el grupo, donde lo ordenas libremente.",
+    "includeClaimed": "Incluir siempre",
+    "includeClaimedHint": "Incluye también los espacios de trabajo que otro grupo reserva para sí (Grupos o Padres arriba).",
     "exclude": "Ocultar los espacios incluidos de",
     "excludeNowhere": "Ningún sitio",
     "excludeProjects": "Proyectos",

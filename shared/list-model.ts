@@ -1740,7 +1740,10 @@ function buildListModelOnce(input: ListModelInput): ListModel {
     /** Workspaces that leave their project's own lists: a "projects" or "groups" instance includes them. */
     const leavesProject = new Set<string>();
     for (const instance of instances) {
-      const keys = instance.auto.filter((key) => (claimedBy.get(key) ?? instance.id) === instance.id);
+      // "Always include" (`includeClaimed`): another group's claim does not take its matches away.
+      const keys = instance.group.include.includeClaimed
+        ? instance.auto
+        : instance.auto.filter((key) => (claimedBy.get(key) ?? instance.id) === instance.id);
       finalAuto.set(instance.id, keys);
       if (groupExcludeOf(instance.group) !== "nowhere") for (const key of keys) leavesProject.add(key);
     }

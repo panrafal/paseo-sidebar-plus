@@ -179,6 +179,14 @@ export function IncludeFields({
               />
             </View>
             <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{t(EXCLUDE_HINTS[exclude])}</Text>
+            <SwitchRow
+              label={t("include.includeClaimed")}
+              value={value.includeClaimed}
+              onChange={(includeClaimed) => onChange({ ...value, includeClaimed })}
+              disabled={false}
+              theme={theme}
+            />
+            <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{t("include.includeClaimedHint")}</Text>
           </View>
         </>
       ) : null}

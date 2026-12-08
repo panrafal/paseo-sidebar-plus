@@ -139,6 +139,8 @@ const groupInclude = z.preprocess(
     groupBy: z.enum(AUTO_GROUP_BY).catch("none").default("none"),
     order: z.enum(GROUP_ORDERS).catch("none").default("none"),
     exclude: z.enum(GROUP_EXCLUDES).nullable().catch(null).default(null),
+    /** Includes every workspace its rule matches, even one another group claims ("groups"/"parent" exclusion). */
+    includeClaimed: z.boolean().catch(false).default(false),
     /**
      * Group by Name: a pattern that names the buckets, tried on the title then the branch; its first capture group,
      * else its whole match. A matched section's own name comes first; empty: the rule's own title and branch
