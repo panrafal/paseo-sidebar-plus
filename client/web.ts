@@ -176,6 +176,17 @@ export function useBlurOpenerOnClose(): void {
 }
 
 /**
+ * Web: whether a press (a `Pressable`'s `onPress` event, whose `nativeEvent` is the DOM click) was made with the
+ * selection modifier held: ⌘ on macOS, Ctrl elsewhere; either is accepted on every system. Native: false.
+ */
+export function isSelectModifierPress(event: unknown): boolean {
+  if (!IS_WEB || typeof event !== "object" || event === null) return false;
+  const native = (event as { nativeEvent?: unknown }).nativeEvent;
+  const source = (typeof native === "object" && native !== null ? native : event) as { metaKey?: unknown; ctrlKey?: unknown };
+  return source.metaKey === true || source.ctrlKey === true;
+}
+
+/**
  * Web: whether a focus event comes from keyboard navigation (CSS `:focus-visible`) rather than a click, so
  * hover-only actions show for keyboard users without sticking around after a mouse click. Native: false.
  */

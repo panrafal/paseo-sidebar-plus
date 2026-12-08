@@ -2,6 +2,7 @@ import type { PluginTheme } from "@getpaseo/plugin";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { createContext, useContext } from "react";
 import { Pressable, View } from "react-native";
+import { isSelectModifierPress } from "./web";
 
 /** A checkbox's state: every workspace under it selected, some of them, or none. */
 export type CheckState = "checked" | "mixed" | "unchecked";
@@ -20,6 +21,27 @@ export const RowSelectionContext = createContext<RowSelection | null>(null);
 /** The view's selection mode for rows; null when the list is not selecting. */
 export function useRowSelection(): RowSelection | null {
   return useContext(RowSelectionContext);
+}
+
+/**
+ * Cmd/Ctrl+click (web): toggles the given workspaces in the selection, entering selection mode first when the list is
+ * not selecting (see `pressOrSelect`). Provided by the view whether or not it is selecting.
+ */
+export type ModifierSelect = (workspaceKeys: readonly string[]) => void;
+
+export const ModifierSelectContext = createContext<ModifierSelect | null>(null);
+
+/** The view's Cmd/Ctrl+click selection, for rows. */
+export function useModifierSelect(): ModifierSelect | null {
+  return useContext(ModifierSelectContext);
+}
+
+/**
+ * A press handler that runs `select` for a press with the selection modifier held (⌘ or Ctrl, web; see
+ * `isSelectModifierPress`) and `press` for any other press. `select` null: every press runs `press`.
+ */
+export function pressOrSelect(press: () => void, select: (() => void) | null | undefined): (event: unknown) => void {
+  return (event) => (select && isSelectModifierPress(event) ? select() : press());
 }
 
 /** A heading's checkbox in selection mode: its state over the workspaces under it, and what pressing it does. */

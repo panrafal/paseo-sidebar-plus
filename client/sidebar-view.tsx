@@ -107,7 +107,7 @@ import { workspaceReadMarks } from "./fork-sdk";
 import { WorkspaceDescriptorFeed, descriptorKey, useDescriptorStore, usePullRequestIdentities } from "./workspace-descriptors";
 import { type RowProject, type RowTree, WorkspaceRow } from "./workspace-row";
 import { SearchBox } from "./search-box";
-import { type HeadingCheck, RowSelectionContext, checkStateOf } from "./selection-checkbox";
+import { type HeadingCheck, ModifierSelectContext, RowSelectionContext, checkStateOf, pressOrSelect } from "./selection-checkbox";
 import { SelectionPanel } from "./selection-panel";
 import { type JumpTracker, JumpPills, jumpPillsClearance, useJumpToRow } from "./jump-to-active";
 import { useSectionReveal } from "./reveal";
@@ -153,10 +153,13 @@ function ProjectHeader({
   iconFold,
   inset = 0,
   check = null,
+  modifierSelect = null,
   theme,
   fontSize,
   lineHeight,
 }: {
+  /** Cmd/Ctrl+click (web): toggles the heading's workspaces in the selection, entering selection mode (see `pressOrSelect`). */
+  modifierSelect?: (() => void) | null;
   title: string;
   /** Sidebar+ icon and color for the project; none keeps the muted default. */
   appearance: Appearance;
@@ -328,7 +331,7 @@ function ProjectHeader({
         accessibilityLabel={headerLabel}
         accessibilityState={{ expanded: !collapsed }}
         {...(touch ? null : reveal.handlers("heading"))}
-        onPress={onTogglePress}
+        onPress={pressOrSelect(onTogglePress, modifierSelect)}
         {...(check ? null : pressProps)}
         style={{ ...rowStyle, ...padY }}
       >
@@ -347,7 +350,7 @@ function ProjectHeader({
         accessibilityLabel={foldLabel}
         accessibilityState={{ expanded: !collapsed }}
         {...(touch ? null : reveal.handlers("chevron"))}
-        onPress={onToggle}
+        onPress={pressOrSelect(onToggle, modifierSelect)}
         onLongPress={pressProps?.onLongPress}
         onPressOut={pressProps?.onPressOut}
         delayLongPress={pressProps?.delayLongPress}
@@ -360,7 +363,7 @@ function ProjectHeader({
         accessibilityRole="button"
         accessibilityLabel={headerLabel}
         {...(touch ? null : reveal.handlers("heading"))}
-        onPress={onOpenTopPress}
+        onPress={pressOrSelect(onOpenTopPress, modifierSelect)}
         {...pressProps}
         style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: HEADING_GAP, ...padY }}
       >
@@ -470,10 +473,13 @@ function PinnedHeader({
   touch,
   iconFold,
   check = null,
+  modifierSelect = null,
   theme,
   fontSize,
   lineHeight,
 }: {
+  /** Cmd/Ctrl+click (web): toggles the heading's workspaces in the selection, entering selection mode (see `pressOrSelect`). */
+  modifierSelect?: (() => void) | null;
   appearance: Appearance;
   collapsed: boolean;
   count: number;
@@ -504,7 +510,7 @@ function PinnedHeader({
       accessibilityLabel={t(collapsed ? "a11y.expandPinned" : "a11y.collapsePinned")}
       accessibilityState={{ expanded: !collapsed }}
       {...(touch ? null : reveal.handlers("heading"))}
-      onPress={onToggle}
+      onPress={pressOrSelect(onToggle, modifierSelect)}
       style={{
         flexDirection: "row",
         alignItems: "center",
@@ -577,10 +583,13 @@ function SectionHeader({
   small = false,
   project = null,
   check = null,
+  modifierSelect = null,
   theme,
   fontSize,
   lineHeight,
 }: {
+  /** Cmd/Ctrl+click (web): toggles the heading's workspaces in the selection, entering selection mode (see `pressOrSelect`). */
+  modifierSelect?: (() => void) | null;
   title: string;
   /** Opens the heading's menu (see `SectionMenu`), anchored to the ⋮ button or the right-click position. */
   onMenu(anchor: MenuAnchor | null): void;
@@ -646,7 +655,7 @@ function SectionHeader({
       accessibilityLabel={t(collapsed ? "a11y.expandSection" : "a11y.collapseSection", { name: title })}
       accessibilityState={{ expanded: !collapsed }}
       {...(touch ? null : reveal.handlers("heading"))}
-      onPress={onToggle}
+      onPress={pressOrSelect(onToggle, modifierSelect)}
       {...(check ? null : pressProps)}
       style={{
         flexDirection: "row",
@@ -800,6 +809,17 @@ function AutoDivider({ inset, theme }: { inset: number; theme: PluginSidebarView
   );
 }
 
+/** `selected` with every one of `keys` added, unless all are in it already, then with them all removed. */
+function toggledIn(selected: ReadonlySet<string>, keys: readonly string[]): ReadonlySet<string> {
+  const next = new Set(selected);
+  const all = keys.length > 0 && keys.every((key) => selected.has(key));
+  for (const key of keys) {
+    if (all) next.delete(key);
+    else next.add(key);
+  }
+  return next;
+}
+
 /** A row's descendants at every level, as its container lists them. */
 function descendantCount(row: RowNode): number {
   return row.children.reduce((count, child) => count + 1 + descendantCount(child), 0);
@@ -929,19 +949,20 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
   const exitSelection = useCallback(() => setSelection(null), []);
   /** Selects every one of `keys` unless all are selected already, else deselects them all. */
   const toggleSelected = useCallback(
-    (keys: readonly string[]) =>
-      setSelection((current) => {
-        if (!current) return current;
-        const next = new Set(current);
-        const all = keys.length > 0 && keys.every((key) => current.has(key));
-        for (const key of keys) {
-          if (all) next.delete(key);
-          else next.add(key);
-        }
-        return next;
-      }),
+    (keys: readonly string[]) => setSelection((current) => (current ? toggledIn(current, keys) : current)),
     [],
   );
+  /**
+   * Cmd/Ctrl+click on a row or heading (web): toggles its workspaces as its checkbox does, entering selection mode
+   * first when the list is not selecting.
+   */
+  const selectByModifier = useCallback(
+    // A heading with no workspaces under it does not enter selection mode.
+    (keys: readonly string[]) => setSelection((current) => (current || keys.length > 0 ? toggledIn(current ?? new Set(), keys) : current)),
+    [],
+  );
+  /** A heading's Cmd/Ctrl+click: toggles the workspaces under it (`keys`, as for `headingCheck`). */
+  const modifierSelectOf = (keys: readonly string[]) => () => selectByModifier(keys);
   const deselect = useCallback(
     (keys: readonly string[]) =>
       setSelection((current) => {
@@ -1647,6 +1668,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
           menuLabel={t("a11y.groupActions", { name: group.name })}
           pressProps={reorderable ? pressProps : undefined}
           check={headingCheck(group.rows.keys, group.name)}
+          modifierSelect={modifierSelectOf(group.rows.keys)}
           touch={touch}
           iconFold={settings.iconInsteadOfChevron}
           inset={inset}
@@ -1803,6 +1825,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
         onEdit={() => setEditingAppearance({ kind: "project", project: { key, title, fallbackKeys: project.fallbackKeys } })}
         pressProps={pressProps}
         check={headingCheck(projectKeysOf(project), title)}
+        modifierSelect={modifierSelectOf(projectKeysOf(project))}
         touch={touch}
         iconFold={settings.iconInsteadOfChevron}
         inset={inset}
@@ -1921,6 +1944,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
             onEdit={() => editGroup(node)}
             pressProps={pressProps}
             check={headingCheck(groupKeysOf(node), group.name)}
+            modifierSelect={modifierSelectOf(groupKeysOf(node))}
             touch={touch}
             iconFold={settings.iconInsteadOfChevron}
             inset={inset}
@@ -1997,6 +2021,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
             onEdit={() => editGroup(node)}
             pressProps={pressProps}
             check={headingCheck(groupKeysOf(node), subgroup.name)}
+            modifierSelect={modifierSelectOf(groupKeysOf(node))}
             touch={touch}
             iconFold={settings.iconInsteadOfChevron}
             inset={inset}
@@ -2051,6 +2076,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
             onEdit={() => editGroup(node)}
             pressProps={pressProps}
             check={headingCheck(groupKeysOf(node), group.name)}
+            modifierSelect={modifierSelectOf(groupKeysOf(node))}
             touch={touch}
             iconFold={settings.iconInsteadOfChevron}
             theme={theme}
@@ -2240,6 +2266,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
         <RowSurfaceContext.Provider value={surface}>
         <RowMenuContext.Provider value={rowMenus}>
         <RowSelectionContext.Provider value={rowSelection}>
+        <ModifierSelectContext.Provider value={selectByModifier}>
           <View ref={viewportRef} collapsable={false} style={{ flex: 1 }}>
             <ScrollView
               ref={drag.scrollRef}
@@ -2305,6 +2332,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
                       }}
                       menuOpen={pinnedMenuOpen}
                       check={headingCheck(pinned.rows.keys, t("pinned.title"))}
+                      modifierSelect={modifierSelectOf(pinned.rows.keys)}
                       touch={touch}
                       iconFold={settings.iconInsteadOfChevron}
                       theme={theme}
@@ -2367,6 +2395,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
                         menuOpen={sectionMenu?.collapseId === section.key}
                         menuLabel={t("a11y.sectionActions", { name: title })}
                         check={headingCheck(rows.keys, title)}
+                        modifierSelect={modifierSelectOf(rows.keys)}
                         touch={touch}
                         iconFold={settings.iconInsteadOfChevron}
                         theme={theme}
@@ -2456,6 +2485,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
               lineHeight={metrics.primaryLineHeight}
             />
           ) : null}
+        </ModifierSelectContext.Provider>
         </RowSelectionContext.Provider>
         </RowMenuContext.Provider>
         </RowSurfaceContext.Provider>
