@@ -349,8 +349,8 @@ const stackBucket = (stack: NonNullable<PullRequestIdentity["stack"]>): Bucket =
  * "none") the group does not include it on its own (see `qualifiesForGroupBy`). Pull request: its PR's stack when
  * the PR is in one, else its PR (so stacks and PRs mix in one list); PR stack: its PR's stack only. Project: its
  * project, by name (every workspace has one), named as written. "Name", the first that gives a name:
- * 1. the name template of the first section the workspace matched that has one (`sectionNameOf`; when it expands
- *    to blank, the next rule);
+ * 1. the name template of the first section the workspace matched, when that section has one (`sectionNameOf`;
+ *    when it expands to blank, the next rule; a later named section never names a workspace an earlier one matched);
  * 2. the group's naming pattern when set (its capture group 1, else its whole match; no bucket when it does not
  *    match);
  * 3. the first title pattern that matches, then the first branch pattern, among the non-negated conditions of the
@@ -380,8 +380,10 @@ export function bucketOf(
     case "name": {
       // The sections the workspace matched name it (any section when it matched none: it follows its parent).
       const matched = rule.sections.filter((section) => sectionMatches(subject, section));
-      const template = matched.find((section) => section.name.trim() !== "");
-      const own = template ? sectionNameOf(subject, template) : null;
+      // The first row it matched names it ("rows are tried top to bottom"): with its name when it has one; an unnamed
+      // first row falls through to the group's naming pattern and the patterns below, not to a later named row.
+      const first = matched[0];
+      const own = first ? sectionNameOf(subject, first) : null;
       if (own !== null) return { key: `name:${own.toLowerCase()}`, name: own };
       if (rule.namePattern) {
         // The group's own naming pattern: its first capture group, else its whole match, on the title then the branch.
