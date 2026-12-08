@@ -394,7 +394,7 @@
     "groupByStackHint": "Seuls les espaces dont la pull request fait partie d’une pile sont inclus ; leurs espaces enfants les suivent. Les sous-groupes de deux espaces ou plus ont un en-tête ; un espace seul affiche le nom du sous-groupe devant son titre.",
     "namePattern": "Motif du nom de groupe",
     "namePatternHint": "Facultatif. Son premier groupe de capture, ou la correspondance entière, nomme le groupe d’un espace de travail (essayé sur le titre, puis la branche) ; ceux qui ne correspondent pas sont exclus. Vide : les motifs de la règle nomment les groupes.",
-    "groupByNameHint": "Nommé par le premier groupe de capture du motif du titre, sinon celui de la branche, sinon le titre exact. Si un motif a un groupe de capture, seuls les espaces dont il a capturé quelque chose sont inclus ; leurs espaces enfants les suivent.",
+    "groupByNameHint": "Nommé par le motif de titre qui correspond (son premier groupe de capture, sinon la correspondance entière), sinon par celui de branche, sinon par le titre exact. Les espaces de travail enfants suivent leur parent.",
     "orderHint": "Les espaces inclus suivent toujours cet ordre, quel que soit l'Ordre de la liste, et ne peuvent pas être réordonnés par glisser-déposer. Faites-en glisser un au-dessus du séparateur pour le placer dans le groupe, où vous l'organisez librement.",
     "exclude": "Masquer les espaces inclus dans",
     "excludeNowhere": "Nulle part",

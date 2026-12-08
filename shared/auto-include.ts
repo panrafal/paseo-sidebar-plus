@@ -220,19 +220,6 @@ export function stackBucketTitle(
   return null;
 }
 
-/** The pattern has at least one capture group (an empty-string alternative always matches, with every group unset). */
-function hasCaptureGroup(pattern: RegExp | null): boolean {
-  if (!pattern) return false;
-  return (new RegExp(`${pattern.source}|`).exec("")?.length ?? 1) > 1;
-}
-
-/** Capture group 1 of a pattern on a text, when the pattern has one and it took part in the match. */
-function firstCapture(pattern: RegExp | null, text: string | null): string | null {
-  if (!pattern || text === null) return null;
-  const captured = pattern.exec(text)?.[1];
-  return captured !== undefined && captured.trim() !== "" ? captured.trim() : null;
-}
-
 /** A naming pattern on a text: capture group 1 when it took part, else the whole match; null when it does not match. */
 function namedBy(pattern: RegExp, text: string | null): string | null {
   if (text === null) return null;
@@ -262,10 +249,10 @@ const stackBucket = (stack: NonNullable<PullRequestIdentity["stack"]>): Bucket =
  * "none") the group does not include it on its own (see `qualifiesForGroupBy`). Pull request: its PR's stack when
  * the PR is in one, else its PR (so stacks and PRs mix in one list); PR stack: its PR's stack only. Project: its
  * project, by name (every workspace has one), named as written. "Name": capture
- * group 1 of the first title pattern that captured something, else of the first branch pattern that did, among the
- * non-negated conditions of the sections the workspace matched (in order); when none of those patterns has a capture
- * group, the exact display title (every workspace has one). When one has a capture group but none captured, there is
- * no bucket: a workspace qualifies when a section it matched yields a capture, or none of them has a capture group.
+ * the group's naming pattern when set (its capture group 1, else its whole match; no bucket when it does not match),
+ * else the first title pattern that matches, then the first branch pattern, among the non-negated conditions of the
+ * sections the workspace matched (in order), named by its capture group 1, else its whole match; else (no such
+ * pattern matches, e.g. a section of labels only) the exact display title.
  */
 export function bucketOf(
   subject: IncludeSubject,
@@ -301,10 +288,10 @@ export function bucketOf(
         );
       const titles = patterns("title");
       const branches = patterns("branch");
+      // Each pattern names by its first capture group, else its whole match (as the naming pattern does).
       const captured =
-        firstOf(titles, (pattern) => firstCapture(pattern, displayTitleOf(subject))) ??
-        firstOf(branches, (pattern) => firstCapture(pattern, subject.branch));
-      if (captured === null && [...titles, ...branches].some(hasCaptureGroup)) return null;
+        firstOf(titles, (pattern) => (pattern ? namedBy(pattern, displayTitleOf(subject)) : null)) ??
+        firstOf(branches, (pattern) => (pattern ? namedBy(pattern, subject.branch) : null));
       const name = captured ?? displayTitleOf(subject);
       return { key: `name:${name.toLowerCase()}`, name };
     }

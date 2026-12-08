@@ -394,7 +394,7 @@
     "groupByStackHint": "Solo se incluyen los espacios cuyo pull request está en una pila; sus espacios hijos los siguen. Los subgrupos de dos o más espacios tienen un encabezado; un espacio solo muestra el nombre del subgrupo antes de su título.",
     "namePattern": "Patrón del nombre del grupo",
     "namePatternHint": "Opcional. Su primer grupo de captura, o la coincidencia completa, da nombre al grupo de cada espacio de trabajo (se prueba en el título y luego en la rama); los que no coinciden quedan fuera. Vacío: los patrones de la regla nombran los grupos.",
-    "groupByNameHint": "Se nombra con el primer grupo de captura del patrón del título; si no, con el de la rama; si no, con el título exacto. Si un patrón tiene un grupo de captura, solo se incluyen los espacios de los que capturó algo; sus espacios hijos los siguen.",
+    "groupByNameHint": "Se nombra con el patrón de título que coincidió (su primer grupo de captura, o la coincidencia completa), si no con el de rama, si no con el título exacto. Los espacios de trabajo hijos siguen a su padre.",
     "orderHint": "Los espacios incluidos siguen siempre este orden, diga lo que diga el Orden de la lista, y no se pueden reordenar arrastrando. Arrastra uno por encima del separador para colocarlo en el grupo, donde lo ordenas libremente.",
     "exclude": "Ocultar los espacios incluidos de",
     "excludeNowhere": "Ningún sitio",
