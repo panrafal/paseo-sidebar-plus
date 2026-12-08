@@ -253,3 +253,83 @@ export function GroupMenu({
     </ActionMenu>
   );
 }
+
+/** What a section menu was opened on: a status or label section, or a virtual group (see `SectionMenu`). */
+export interface SectionMenuTarget {
+  readonly kind: "section" | "virtual";
+  /** The heading's id in the "sections" collapse list. */
+  readonly collapseId: string;
+  readonly title: string;
+  /** The workspaces under the heading, as the list holds them when the menu opened. */
+  readonly keys: readonly string[];
+}
+
+/**
+ * The ⋮ actions of a status or label section and of a virtual group (a sub-group of a group's included workspaces):
+ * collapse or expand it, "Mark all as read" (when a workspace under it is unread and the app can mark), and select
+ * its workspaces. A popover on pointer layouts, a sheet on touch (see `ActionMenu`).
+ */
+export function SectionMenu({
+  target,
+  collapsed,
+  onToggle,
+  onMarkRead,
+  onSelect,
+  anchor,
+  touch,
+  onClose,
+  theme,
+}: {
+  target: SectionMenuTarget | null;
+  collapsed: boolean;
+  /** Folds or unfolds the heading; resolves false when the save failed. */
+  onToggle(): Promise<boolean>;
+  /** Marks every unread workspace under the heading read; null hides the item (none unread, or the app cannot). */
+  onMarkRead: (() => Promise<boolean>) | null;
+  /** Enters the list's selection mode with every workspace under the heading selected. */
+  onSelect(): void;
+  anchor: MenuAnchor | null;
+  touch: boolean;
+  onClose(): void;
+  theme: PluginTheme;
+}) {
+  const t = useT();
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setBusy(false), [target?.collapseId]);
+  const run = async (action: () => Promise<boolean>) => {
+    setBusy(true);
+    const ok = await action();
+    setBusy(false);
+    if (ok) onClose();
+  };
+  const virtual = target?.kind === "virtual";
+  return (
+    <ActionMenu open={target !== null} touch={touch} anchor={anchor} title={target?.title ?? ""} onClose={onClose} theme={theme}>
+      {target ? (
+        <>
+          <MenuItem
+            label={
+              virtual
+                ? t(collapsed ? "groupMenu.expandGroup" : "groupMenu.collapseGroup")
+                : t(collapsed ? "sectionMenu.expandSection" : "sectionMenu.collapseSection")
+            }
+            icon={collapsed ? "ChevronsUpDown" : "ChevronsDownUp"}
+            disabled={busy}
+            onPress={() => void run(onToggle)}
+            theme={theme}
+          />
+          {onMarkRead ? (
+            <MenuItem label={t("common.markAllRead")} icon="CircleCheck" disabled={busy} onPress={() => void run(onMarkRead)} theme={theme} />
+          ) : null}
+          <MenuItem
+            label={virtual ? t("selection.selectGroup") : t("selection.selectSection")}
+            icon="SquareCheck"
+            disabled={busy || target.keys.length === 0}
+            onPress={onSelect}
+            theme={theme}
+          />
+        </>
+      ) : null}
+    </ActionMenu>
+  );
+}

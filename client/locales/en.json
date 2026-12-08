@@ -112,6 +112,7 @@
     "expandGroup": "Expand group {{name}}",
     "collapseGroup": "Collapse group {{name}}",
     "groupActions": "Group {{name}} actions",
+    "sectionActions": "{{name}} actions",
     "expandProject": "Expand project {{name}}",
     "collapseProject": "Collapse project {{name}}",
     "openTopWorkspaceIn": "Open top workspace in {{name}}",
@@ -210,6 +211,10 @@
     "collapseGroup": "Collapse group",
     "expandGroup": "Expand group",
     "deleteProjectGroupConfirm": "Delete {{name}}? Its workspaces go back to {{project}}."
+  },
+  "sectionMenu": {
+    "collapseSection": "Collapse section",
+    "expandSection": "Expand section"
   },
   "projectMenu": {
     "fallbackTitle": "Project",
@@ -475,6 +480,7 @@
     "selectGroup": "Select group",
     "selectProject": "Select project",
     "selectPinned": "Select pinned workspaces",
+    "selectSection": "Select section",
     "selectAllIn": "Select all in {{name}}"
   }
 }

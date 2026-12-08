@@ -112,6 +112,7 @@
     "expandGroup": "그룹 {{name}} 펼치기",
     "collapseGroup": "그룹 {{name}} 접기",
     "groupActions": "그룹 {{name}} 작업",
+    "sectionActions": "{{name}} 작업",
     "expandProject": "프로젝트 {{name}} 펼치기",
     "collapseProject": "프로젝트 {{name}} 접기",
     "openTopWorkspaceIn": "{{name}}의 맨 위 워크스페이스 열기",
@@ -210,6 +211,10 @@
     "collapseGroup": "그룹 접기",
     "expandGroup": "그룹 펼치기",
     "deleteProjectGroupConfirm": "{{name}}을(를) 삭제할까요? 워크스페이스는 {{project}}(으)로 돌아갑니다."
+  },
+  "sectionMenu": {
+    "collapseSection": "섹션 접기",
+    "expandSection": "섹션 펼치기"
   },
   "projectMenu": {
     "fallbackTitle": "프로젝트",
@@ -475,6 +480,7 @@
     "selectGroup": "그룹 선택",
     "selectProject": "프로젝트 선택",
     "selectPinned": "고정된 항목 선택",
+    "selectSection": "섹션 선택",
     "selectAllIn": "{{name}}의 모든 항목 선택"
   }
 }

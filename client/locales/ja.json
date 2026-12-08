@@ -112,6 +112,7 @@
     "expandGroup": "グループ {{name}} を展開",
     "collapseGroup": "グループ {{name}} を折りたたむ",
     "groupActions": "グループ {{name}} の操作",
+    "sectionActions": "{{name}} の操作",
     "expandProject": "プロジェクト {{name}} を展開",
     "collapseProject": "プロジェクト {{name}} を折りたたむ",
     "openTopWorkspaceIn": "{{name}} の先頭のワークスペースを開く",
@@ -210,6 +211,10 @@
     "collapseGroup": "グループを折りたたむ",
     "expandGroup": "グループを展開",
     "deleteProjectGroupConfirm": "{{name}} を削除しますか？ワークスペースは {{project}} に戻ります。"
+  },
+  "sectionMenu": {
+    "collapseSection": "セクションを折りたたむ",
+    "expandSection": "セクションを展開"
   },
   "projectMenu": {
     "fallbackTitle": "プロジェクト",
@@ -475,6 +480,7 @@
     "selectGroup": "グループを選択",
     "selectProject": "プロジェクトを選択",
     "selectPinned": "ピン留めを選択",
+    "selectSection": "セクションを選択",
     "selectAllIn": "{{name}}内をすべて選択"
   }
 }

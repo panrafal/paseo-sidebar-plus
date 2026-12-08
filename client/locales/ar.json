@@ -120,6 +120,7 @@
     "expandGroup": "توسيع المجموعة {{name}}",
     "collapseGroup": "طي المجموعة {{name}}",
     "groupActions": "إجراءات المجموعة {{name}}",
+    "sectionActions": "إجراءات {{name}}",
     "expandProject": "توسيع المشروع {{name}}",
     "collapseProject": "طي المشروع {{name}}",
     "openTopWorkspaceIn": "فتح أول مساحة عمل في {{name}}",
@@ -246,6 +247,10 @@
     "collapseGroup": "طي المجموعة",
     "expandGroup": "توسيع المجموعة",
     "deleteProjectGroupConfirm": "حذف {{name}}؟ ستعود مساحات العمل الخاصة بها إلى {{project}}."
+  },
+  "sectionMenu": {
+    "collapseSection": "طي القسم",
+    "expandSection": "توسيع القسم"
   },
   "projectMenu": {
     "fallbackTitle": "المشروع",
@@ -551,6 +556,7 @@
     "selectGroup": "تحديد المجموعة",
     "selectProject": "تحديد المشروع",
     "selectPinned": "تحديد المثبتة",
+    "selectSection": "تحديد القسم",
     "selectAllIn": "تحديد الكل في {{name}}"
   }
 }

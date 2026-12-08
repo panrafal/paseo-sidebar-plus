@@ -112,6 +112,7 @@
     "expandGroup": "Expandir grupo {{name}}",
     "collapseGroup": "Recolher grupo {{name}}",
     "groupActions": "Ações do grupo {{name}}",
+    "sectionActions": "Ações de {{name}}",
     "expandProject": "Expandir projeto {{name}}",
     "collapseProject": "Recolher projeto {{name}}",
     "openTopWorkspaceIn": "Abrir o primeiro espaço de trabalho de {{name}}",
@@ -210,6 +211,10 @@
     "collapseGroup": "Recolher grupo",
     "expandGroup": "Expandir grupo",
     "deleteProjectGroupConfirm": "Excluir {{name}}? Seus espaços de trabalho voltam para {{project}}."
+  },
+  "sectionMenu": {
+    "collapseSection": "Recolher seção",
+    "expandSection": "Expandir seção"
   },
   "projectMenu": {
     "fallbackTitle": "Projeto",
@@ -475,6 +480,7 @@
     "selectGroup": "Selecionar grupo",
     "selectProject": "Selecionar projeto",
     "selectPinned": "Selecionar fixados",
+    "selectSection": "Selecionar seção",
     "selectAllIn": "Selecionar tudo em {{name}}"
   }
 }

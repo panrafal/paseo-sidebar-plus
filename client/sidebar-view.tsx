@@ -39,9 +39,8 @@ import { isProjectBucket } from "../shared/auto-include";
 import type { AutoGroupBy } from "../shared/groups";
 import type { CollapseKind, CollapseTargets } from "../shared/collapse";
 import { type CollapseControls, useCollapse, useViewCollapse } from "./collapse";
-import { CountColumn, StatusCountColumn } from "./count-chip";
 import { useDoublePress } from "./double-press";
-import { HEADING_BUTTON, HeadingTrailing } from "./heading-actions";
+import { HeadingTrailing } from "./heading-actions";
 import { HoverFill, useHoverReveal } from "./hover-reveal";
 import {
   type ArrangedSlot,
@@ -79,7 +78,7 @@ import { type HostAppearance, HostAppearanceContext, useHostAppearanceResolver }
 import { LabelBadge, LabelColorContext, useLabelColorResolver } from "./label-badge";
 import { DefaultProjectIcon, type ProjectIconSource, RowSurfaceContext } from "./project-icon";
 import { projectNameKey } from "../shared/project-identity";
-import { GroupMenu } from "./group-menu";
+import { GroupMenu, SectionMenu, type SectionMenuTarget } from "./group-menu";
 import type { ProjectTarget } from "./move-project";
 import { ActionMenu, type MenuAnchor, MenuItem } from "./popover-menu";
 import { ProjectMenu, type ProjectMenuTarget } from "./project-menu";
@@ -99,7 +98,6 @@ import { withPin, withoutPin } from "../shared/project-pins";
 import { usePinnedOrder } from "./pinned-order";
 import { useWorkspaceOrder } from "./workspace-order";
 import { type OneTimeSort, planGroupSort } from "../shared/one-time-sort";
-import { useStatusChip, useStatusCountChips } from "./urgent-status";
 import { STATUS_SLOT_GAP, STATUS_TITLES, dividerTone, indicatorColor } from "./status-indicator";
 import { ViewOptionsHeader } from "./view-options";
 import { WorkspaceActionsMenu, type WorkspaceMenuRequest } from "./workspace-actions";
@@ -553,7 +551,8 @@ function PinnedHeader({
 
 /**
  * A status or label section heading, or a virtual group's (a sub-group of a group's included workspaces):
- * chevron, status dot or icon, title, and count (tinted with the most urgent status inside while collapsed).
+ * chevron, status dot or icon, title, count (tinted with the most urgent status inside while collapsed), and a ⋮
+ * button (see `HeadingTrailing`) opening its menu (`SectionMenu`). Right-click (web) opens it too.
  * A label section shows its label as a badge, as on the rows, in place of the icon and title. With "Show
  * icons instead of arrows" an icon takes the chevron's slot as on other headings (see `HeadingFold`); a status
  * dot and a label badge are not icons and stay where they are, as a group's color dot does.
@@ -568,6 +567,9 @@ function SectionHeader({
   collapsed,
   count,
   onToggle,
+  onMenu,
+  menuOpen,
+  menuLabel,
   pressProps,
   touch,
   iconFold,
@@ -580,6 +582,12 @@ function SectionHeader({
   lineHeight,
 }: {
   title: string;
+  /** Opens the heading's menu (see `SectionMenu`), anchored to the ⋮ button or the right-click position. */
+  onMenu(anchor: MenuAnchor | null): void;
+  /** The heading's menu is open: the heading stays highlighted with its ⋮ showing. */
+  menuOpen: boolean;
+  /** Names the ⋮ button for assistive tech. */
+  menuLabel: string;
   /** Status sections lead with their status dot; label sections and virtual groups with `icon`. */
   indicator: WorkspaceIndicator | null;
   /** A label section's label name: drawn as its badge instead of the icon and plain title. */
@@ -614,7 +622,8 @@ function SectionHeader({
   lineHeight: number;
 }) {
   const t = useT();
-  const reveal = useHoverReveal();
+  const reveal = useHoverReveal(menuOpen);
+  const contextMenuRef = useContextMenu(check ? null : onMenu);
   /** The icon as an appearance (muted, no color), for the fold slot; null where the heading has no icon. */
   const iconAppearance: Appearance | null = project
     ? project.appearance
@@ -630,10 +639,9 @@ function SectionHeader({
       />
     ) : null;
   const foldsIcon = iconFold && iconAppearance !== null && !check;
-  const statusChip = useStatusChip(collapsed ? status : null, count, theme);
-  const perStatus = useStatusCountChips(statusCounts ?? {}, theme);
   return (
     <Pressable
+      ref={contextMenuRef}
       accessibilityRole="button"
       accessibilityLabel={t(collapsed ? "a11y.expandSection" : "a11y.collapseSection", { name: title })}
       accessibilityState={{ expanded: !collapsed }}
@@ -645,9 +653,7 @@ function SectionHeader({
         alignItems: "center",
         gap: HEADING_GAP,
         paddingLeft: HEADING_INSET + inset,
-        // Counts line up with the other headings' counts: in their ⋮ column on pointer layouts (where the
-        // count shows until hover), before it on touch (where the ⋮ always shows).
-        paddingRight: touch ? 8 + HEADING_BUTTON + 2 : 8,
+        paddingRight: 8,
         paddingTop: 8,
         paddingBottom: 4,
       }}
@@ -690,11 +696,17 @@ function SectionHeader({
           />
         </>
       )}
-      {collapsed && statusCounts ? (
-        <StatusCountColumn {...perStatus} theme={theme} />
-      ) : (
-        <CountColumn count={count} {...statusChip} outlined={!collapsed} theme={theme} />
-      )}
+      <HeadingTrailing
+        count={count}
+        status={collapsed ? status : null}
+        statusCounts={collapsed ? statusCounts : null}
+        expanded={!collapsed}
+        actions={[{ id: "menu", icon: "EllipsisVertical", label: menuLabel, onPress: onMenu }]}
+        inert={check !== null}
+        touch={touch}
+        reveal={reveal}
+        theme={theme}
+      />
     </Pressable>
   );
 }
@@ -869,6 +881,8 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
   const [projectMenu, setProjectMenu] = useState<ProjectMenuTarget | null>(null);
   const [groupMenuId, setGroupMenuId] = useState<string | null>(null);
   const [pinnedMenuOpen, setPinnedMenuOpen] = useState(false);
+  /** The status or label section, or virtual group, whose ⋮ menu is open. */
+  const [sectionMenu, setSectionMenu] = useState<SectionMenuTarget | null>(null);
   /**
    * Where the open menu hangs from (one menu is open at a time). Kept after closing, so a sheet's Back
    * (bulk archive) reopens the project menu where it was.
@@ -909,6 +923,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
     setGroupMenuId(null);
     setProjectMenu(null);
     setPinnedMenuOpen(false);
+    setSectionMenu(null);
     setSelection(new Set(keys));
   };
   const exitSelection = useCallback(() => setSelection(null), []);
@@ -1624,6 +1639,12 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
           collapsed={group.collapsed}
           count={group.rows.keys.length}
           onToggle={() => void toggle("sections", group.collapseId)}
+          onMenu={(anchor) => {
+            setMenuAnchor(anchor);
+            setSectionMenu({ kind: "virtual", collapseId: group.collapseId, title: group.name, keys: group.rows.keys });
+          }}
+          menuOpen={sectionMenu?.collapseId === group.collapseId}
+          menuLabel={t("a11y.groupActions", { name: group.name })}
           pressProps={reorderable ? pressProps : undefined}
           check={headingCheck(group.rows.keys, group.name)}
           touch={touch}
@@ -2339,6 +2360,12 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
                         count={rows.keys.length}
                         statusCounts={byStatus ? section.statusCounts : null}
                         onToggle={() => void toggle("sections", section.key)}
+                        onMenu={(anchor) => {
+                          setMenuAnchor(anchor);
+                          setSectionMenu({ kind: "section", collapseId: section.key, title, keys: rows.keys });
+                        }}
+                        menuOpen={sectionMenu?.collapseId === section.key}
+                        menuLabel={t("a11y.sectionActions", { name: title })}
                         check={headingCheck(rows.keys, title)}
                         touch={touch}
                         iconFold={settings.iconInsteadOfChevron}
@@ -2538,6 +2565,17 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
             />
           ) : null}
         </ActionMenu>
+        <SectionMenu
+          target={sectionMenu}
+          collapsed={sectionMenu ? isCollapsed("sections", sectionMenu.collapseId) : false}
+          onToggle={() => (sectionMenu ? toggle("sections", sectionMenu.collapseId) : Promise.resolve(false))}
+          onMarkRead={sectionMenu ? markAllRead(sectionMenu.keys) : null}
+          onSelect={() => (sectionMenu ? enterSelection(sectionMenu.keys) : undefined)}
+          anchor={menuAnchor}
+          touch={touch}
+          onClose={() => setSectionMenu(null)}
+          theme={theme}
+        />
         <BulkArchiveModal
           project={archivingMany}
           activeKey={activeKey}
