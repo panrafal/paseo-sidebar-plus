@@ -5,7 +5,7 @@ import { Fragment, type MutableRefObject, type ReactNode, useEffect, useRef, use
 import { type TextInput as NativeTextInput, PanResponder, Platform, Pressable, Text, View, type ViewStyle } from "react-native";
 import { isEffective, patternError, patternOf } from "../shared/auto-include";
 import { UNLABELLED_KEY, toggleEntry } from "../shared/filters";
-import { CONDITION_FIELDS, type Condition, type ConditionField, isPatternField } from "../shared/groups";
+import { CONDITION_FIELDS, type Condition, type ConditionField, type RuleSection, isPatternField } from "../shared/groups";
 import { type IncludeChoices, STATUS_SECTION_ORDER } from "../shared/list-model";
 import { placeholderColor } from "./form-controls";
 import { DRAG_LONG_PRESS_MS } from "./drag";
@@ -29,9 +29,11 @@ import { swallowNextClick } from "./web";
 /**
  * The rule builder of the group editor: a rule's sections as wrapping rows of condition chips. Conditions in a row
  * are ANDed ("and" between chips, a negated one reads "not"); rows are ORed ("or" between them). Each row ends in
- * [And] and [Not], which open a dropdown of the fields; choosing one adds the condition and opens its value editor:
- * a multi-select of the field's choices (any of them matches), or a regular expression field for Title and Branch.
+ * [And], which opens a dropdown of the fields; choosing one adds the condition and opens its value editor: a
+ * multi-select of the field's choices (any of them matches), or a regular expression field for Title and Branch.
  * Pressing a chip reopens its editor (which also negates or removes it); its ✕ removes it. [Or] adds a row.
+ * When grouping by name (`naming`), each row also has [Name]: the row's name template (`RuleSection.name`), which
+ * names the sub-groups of the workspaces the row matches; the button shows the name once set.
  *
  * With several rows, each starts with a grip that reorders the rows (their order decides which row's capture names
  * a workspace when grouping by name): drag it (web: press and move; touch: long-press, then move) and a line marks
@@ -56,6 +58,10 @@ const MOVE_THRESHOLD = 4;
 const CHIP_VALUES = 2;
 /** A choice list longer than this gets a search field. */
 const SEARCH_FROM = 8;
+/** A row's [Name] button shows this many characters of the name, then "…". */
+const NAME_SHOWN = 14;
+
+const EMPTY_ROW: RuleSection = { conditions: [], name: "" };
 
 const FIELD_ICONS: Record<ConditionField, string> = {
   host: "Server",
@@ -74,14 +80,23 @@ const FIELD_NAMES = {
   branch: "include.fieldBranch",
 } as const;
 
-/** The open dropdown: the field list of a row's [And] / [Not], a condition's value editor, or a row grip's menu. */
+/** The open dropdown: the field list of a row's [And], a condition's value editor, a row's name, or a row grip's menu. */
 type OpenMenu =
   | { readonly kind: "row"; readonly section: number; readonly ref: string; readonly anchor: MenuAnchor | null }
-  | { readonly kind: "fields"; readonly section: number; readonly not: boolean; readonly ref: string; readonly anchor: MenuAnchor | null }
+  | { readonly kind: "fields"; readonly section: number; readonly ref: string; readonly anchor: MenuAnchor | null }
+  | { readonly kind: "name"; readonly section: number; readonly ref: string; readonly anchor: MenuAnchor | null }
   | { readonly kind: "value"; readonly section: number; readonly index: number; readonly ref: string; readonly anchor: MenuAnchor | null };
 
 const chipRef = (section: number, index: number) => `chip:${section}:${index}`;
 const gripRef = (section: number) => `grip:${section}`;
+const andRef = (section: number) => `and:${section}`;
+const nameRef = (section: number) => `name:${section}`;
+
+/** A row name as its [Name] button shows it: the first `NAME_SHOWN` characters (emoji whole), then "…". */
+function shortName(name: string): string {
+  const chars = Array.from(name.trim());
+  return chars.length > NAME_SHOWN ? `${chars.slice(0, NAME_SHOWN - 1).join("")}…` : chars.join("");
+}
 
 const IS_WEB = Platform.OS === "web";
 
@@ -123,12 +138,13 @@ interface Choice {
   readonly label: string;
 }
 
-/** A small bordered button at the end of a row: [And], [Not], [Or]. */
+/** A small bordered button at the end of a row: [And], [Name], [Or]. `value`: it shows a value (a row's name). */
 function RowButton({
   label,
   icon,
   accessibilityLabel,
   expanded,
+  value = false,
   onPress,
   buttonRef,
   theme,
@@ -137,6 +153,7 @@ function RowButton({
   icon: string;
   accessibilityLabel: string;
   expanded?: boolean;
+  value?: boolean;
   onPress(): void;
   buttonRef?(node: View | null): void;
   theme: PluginTheme;
@@ -153,7 +170,7 @@ function RowButton({
         paddingHorizontal: 8,
         borderRadius: 6,
         borderWidth: 1,
-        borderStyle: "dashed",
+        borderStyle: value ? "solid" : "dashed",
         borderColor: expanded ? theme.colors.accent : hovered ? theme.colors.foregroundMuted : theme.colors.border,
         flexDirection: "row",
         alignItems: "center",
@@ -162,7 +179,16 @@ function RowButton({
       })}
     >
       <Icon name={icon} color={theme.colors.foregroundMuted} size={12} />
-      <Text numberOfLines={1} style={{ color: theme.colors.foregroundMuted, fontSize: 12, lineHeight: 16, fontWeight: "500" }}>
+      <Text
+        numberOfLines={1}
+        style={{
+          color: theme.colors.foregroundMuted,
+          fontSize: 12,
+          lineHeight: 16,
+          fontWeight: value ? "400" : "500",
+          fontFamily: value ? MONOSPACE : undefined,
+        }}
+      >
         {label}
       </Text>
     </Pressable>
@@ -428,20 +454,80 @@ function PatternEditor({
   );
 }
 
+/** A row's name editor: a short template field, its hint, and Done (Enter too). */
+function RowNameEditor({
+  value,
+  onChange,
+  onDone,
+  theme,
+}: {
+  value: string;
+  onChange(next: string): void;
+  onDone(): void;
+  theme: PluginTheme;
+}) {
+  const t = useT();
+  const presentation = useMenuPresentation();
+  const row = menuRowMetrics(presentation);
+  const input = useRef<NativeTextInput>(null);
+  // As `PatternEditor`: focus once the popover has settled.
+  useEffect(() => {
+    const timer = setTimeout(() => input.current?.focus(), 50);
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <View style={{ marginHorizontal: row.marginHorizontal, paddingHorizontal: presentation === "popover" ? 4 : 0, paddingVertical: 4, gap: 6 }}>
+      <TextInput
+        ref={input}
+        value={value}
+        onChangeText={onChange}
+        onSubmitEditing={onDone}
+        placeholder={t("common.example", { value: "Task: $1" })}
+        placeholderTextColor={placeholderColor(theme)}
+        autoFocus
+        autoCapitalize="none"
+        autoCorrect={false}
+        spellCheck={false}
+        maxLength={200}
+        accessibilityLabel={t("include.rowName")}
+        style={{
+          minHeight: presentation === "popover" ? 30 : 36,
+          paddingHorizontal: 8,
+          paddingVertical: 0,
+          borderRadius: row.borderRadius,
+          borderWidth: 1,
+          borderColor: theme.colors.border,
+          backgroundColor: presentation === "popover" ? theme.colors.surface2 : theme.colors.surface1,
+          color: theme.colors.foreground,
+          fontSize: 13,
+          fontFamily: MONOSPACE,
+        }}
+      />
+      <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, lineHeight: 16 }}>{t("include.rowNameHint")}</Text>
+      <View style={{ flexDirection: "row", justifyContent: "flex-end" }}>
+        <Button label={t("include.done")} tone="primary" onPress={onDone} theme={theme} />
+      </View>
+    </View>
+  );
+}
+
 export function RuleBuilder({
   sections: stored,
   onChange,
   choices,
   fields,
+  naming,
   touch,
   dismissRef,
   theme,
 }: {
-  sections: readonly (readonly Condition[])[];
-  onChange(next: Condition[][]): void;
+  sections: readonly RuleSection[];
+  onChange(next: RuleSection[]): void;
   choices: IncludeChoices;
-  /** The fields [And] and [Not] offer, in their usual order (a project group has no Project, maybe no Host). */
+  /** The fields [And] offers, in their usual order (a project group has no Project, maybe no Host). */
   fields: readonly ConditionField[];
+  /** The group sub-groups by name: rows show [Name]. */
+  naming: boolean;
   touch: boolean;
   /** Set while a dropdown is open: closes it (the editor's modal calls it instead of closing itself). */
   dismissRef?: MutableRefObject<(() => void) | null>;
@@ -455,13 +541,14 @@ export function RuleBuilder({
    * The rule being edited while a dropdown is open, written when it closes. Writing on every change would
    * re-render the editor while the dropdown is open, and on touch layouts that dismisses the sheet.
    */
-  const [draft, setDraft] = useState<readonly (readonly Condition[])[] | null>(null);
+  const [draft, setDraft] = useState<readonly RuleSection[] | null>(null);
   const nodes = useRef(new Map<string, View | null>());
   /** The rows shown: a rule without sections shows one empty row. */
-  const sections: (readonly Condition[])[] = draft ? [...draft] : stored.length > 0 ? [...stored] : [[]];
-  const commit = (next: readonly (readonly Condition[])[]) => onChange(next.map((section) => [...section]));
+  const sections: RuleSection[] = draft ? [...draft] : stored.length > 0 ? [...stored] : [EMPTY_ROW];
+  const commit = (next: readonly RuleSection[]) =>
+    onChange(next.map((section) => ({ conditions: [...section.conditions], name: section.name })));
   /** A change: kept in the draft while a dropdown is open, written otherwise. */
-  const write = (next: (readonly Condition[])[]) => (open ? setDraft(next) : commit(next));
+  const write = (next: RuleSection[]) => (open ? setDraft(next) : commit(next));
 
   const [rowDrag, setRowDrag] = useState<RowDrag | null>(null);
   /** The dragged row's slot: its index among the other rows. */
@@ -538,13 +625,16 @@ export function RuleBuilder({
     );
   }, [openRef, stored, draft]);
 
-  /** Removes a condition; a row left empty goes too while other rows remain. */
-  const removeAt = (all: readonly (readonly Condition[])[], section: number, index: number) => {
-    const next = all.map((entry, at) => (at === section ? entry.filter((_, i) => i !== index) : entry));
-    return next[section].length === 0 && next.length > 1 ? next.filter((_, at) => at !== section) : next;
+  /** Removes a condition; a row left empty (no conditions, no name) goes too while other rows remain. */
+  const removeAt = (all: readonly RuleSection[], section: number, index: number) => {
+    const next = all.map((entry, at) =>
+      at === section ? { ...entry, conditions: entry.conditions.filter((_, i) => i !== index) } : entry,
+    );
+    const row = next[section];
+    return row.conditions.length === 0 && row.name.trim() === "" && next.length > 1 ? next.filter((_, at) => at !== section) : next;
   };
   /** Closes the dropdown and writes the draft; a condition left without a value (its editor closed empty) is dropped. */
-  const finish = (next: readonly (readonly Condition[])[] | null) => {
+  const finish = (next: readonly RuleSection[] | null) => {
     if (next) commit(next);
     setOpen(null);
     setDraft(null);
@@ -553,7 +643,7 @@ export function RuleBuilder({
   const close = () => {
     let next = draft;
     if (open?.kind === "value") {
-      const condition = sections[open.section]?.[open.index];
+      const condition = sections[open.section]?.conditions[open.index];
       if (condition && !isEffective(condition)) next = removeAt(sections, open.section, open.index);
     }
     finish(next);
@@ -578,7 +668,12 @@ export function RuleBuilder({
     nodes.current.set(ref, node);
   };
   const update = (section: number, index: number, patch: Partial<Condition>) =>
-    write(sections.map((entry, at) => (at === section ? entry.map((c, i) => (i === index ? { ...c, ...patch } : c)) : entry)));
+    write(
+      sections.map((entry, at) =>
+        at === section ? { ...entry, conditions: entry.conditions.map((c, i) => (i === index ? { ...c, ...patch } : c)) } : entry,
+      ),
+    );
+  const rename = (section: number, name: string) => write(sections.map((entry, at) => (at === section ? { ...entry, name } : entry)));
 
   const hostName = (id: string) => hosts.find((host) => host.serverId === id)?.label?.trim() || id;
   const projectName = (key: string) => choices.projects.find((project) => project.key === key)?.title ?? key.replace(/^name:/, "");
@@ -620,7 +715,7 @@ export function RuleBuilder({
     return condition.not ? `${t("include.not")} ${text}` : text;
   };
 
-  const openCondition = open?.kind === "value" ? (sections[open.section]?.[open.index] ?? null) : null;
+  const openCondition = open?.kind === "value" ? (sections[open.section]?.conditions[open.index] ?? null) : null;
   const checkIcon = (checked: boolean) => (checked ? "SquareCheck" : "Square");
   const checkColor = (checked: boolean) => (checked ? theme.colors.foreground : theme.colors.foregroundMuted);
 
@@ -647,16 +742,24 @@ export function RuleBuilder({
         />
       </>
     );
+  } else if (open?.kind === "name") {
+    const { section } = open;
+    menuTitle = t("include.rowNameTitle", { row: section + 1 });
+    menuContent = (
+      <RowNameEditor value={sections[section]?.name ?? ""} onChange={(name) => rename(section, name)} onDone={close} theme={theme} />
+    );
   } else if (open?.kind === "fields") {
-    menuTitle = open.not ? t("include.addNotTitle") : t("include.addAndTitle");
+    menuTitle = t("include.addAndTitle");
     menuContent = CONDITION_FIELDS.filter((field) => fields.includes(field)).map((field) => (
       <MenuItem
         key={field}
         label={t(FIELD_NAMES[field])}
         icon={FIELD_ICONS[field]}
         onPress={() => {
-          const index = sections[open.section]?.length ?? 0;
-          const next = sections.map((entry, at) => (at === open.section ? [...entry, { field, values: [], not: open.not }] : entry));
+          const index = sections[open.section]?.conditions.length ?? 0;
+          const next = sections.map((entry, at) =>
+            at === open.section ? { ...entry, conditions: [...entry.conditions, { field, values: [], not: false }] } : entry,
+          );
           write(next);
           setOpen({ kind: "value", section: open.section, index, ref: chipRef(open.section, index), anchor: open.anchor });
         }}
@@ -753,8 +856,11 @@ export function RuleBuilder({
   }
 
   const several = sections.length > 1;
-  const describeRow = (section: readonly Condition[]) =>
-    section.length === 0 ? t("include.matchesEverything") : section.map(describe).join(` ${t("include.and")} `);
+  const describeRow = (section: RuleSection) => {
+    const text =
+      section.conditions.length === 0 ? t("include.matchesEverything") : section.conditions.map(describe).join(` ${t("include.and")} `);
+    return section.name.trim() ? `${text} · ${section.name.trim()}` : text;
+  };
 
   /** The insertion line's height in window coordinates: between the rows around the slot, or past the first or last. */
   let markerY: number | null = null;
@@ -832,7 +938,7 @@ export function RuleBuilder({
               accessibilityLabel={t("include.rowA11y", { row: sectionIndex + 1 })}
               style={{ flex: 1, minWidth: 0, flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 6, rowGap: 6 }}
             >
-              {section.map((condition, index) => {
+              {section.conditions.map((condition, index) => {
                 const ref = chipRef(sectionIndex, index);
                 const pattern = patternOf(condition);
                 const values: Choice[] = isPatternField(condition.field)
@@ -861,30 +967,40 @@ export function RuleBuilder({
                   </Fragment>
                 );
               })}
-              {section.length === 0 && several ? (
+              {section.conditions.length === 0 && several ? (
                 <Text style={{ color: placeholderColor(theme), fontSize: 12, lineHeight: CHIP_HEIGHT }}>{t("include.matchesEverything")}</Text>
               ) : null}
-              {(["and", "not"] as const).map((kind) => {
-                const ref = `${kind}:${sectionIndex}`;
-                return (
-                  <RowButton
-                    key={kind}
-                    label={kind === "and" ? t("include.addAnd") : t("include.addNot")}
-                    icon={kind === "and" ? "Plus" : "Ban"}
-                    accessibilityLabel={
-                      kind === "and"
-                        ? t("include.addAndA11y", { row: sectionIndex + 1 })
-                        : t("include.addNotA11y", { row: sectionIndex + 1 })
-                    }
-                    expanded={open?.ref === ref}
-                    buttonRef={setNode(ref)}
-                    onPress={() =>
-                      openFrom(ref, (anchor) => ({ kind: "fields", section: sectionIndex, not: kind === "not", ref, anchor }))
-                    }
-                    theme={theme}
-                  />
-                );
-              })}
+              <RowButton
+                label={t("include.addAnd")}
+                icon="Plus"
+                accessibilityLabel={t("include.addAndA11y", { row: sectionIndex + 1 })}
+                expanded={open?.ref === andRef(sectionIndex)}
+                buttonRef={setNode(andRef(sectionIndex))}
+                onPress={() => {
+                  const ref = andRef(sectionIndex);
+                  openFrom(ref, (anchor) => ({ kind: "fields", section: sectionIndex, ref, anchor }));
+                }}
+                theme={theme}
+              />
+              {naming ? (
+                <RowButton
+                  label={section.name.trim() ? shortName(section.name) : t("include.rowName")}
+                  icon="TextCursorInput"
+                  value={section.name.trim() !== ""}
+                  accessibilityLabel={
+                    section.name.trim()
+                      ? t("include.rowNamedA11y", { row: sectionIndex + 1, name: section.name.trim() })
+                      : t("include.rowNameA11y", { row: sectionIndex + 1 })
+                  }
+                  expanded={open?.ref === nameRef(sectionIndex)}
+                  buttonRef={setNode(nameRef(sectionIndex))}
+                  onPress={() => {
+                    const ref = nameRef(sectionIndex);
+                    openFrom(ref, (anchor) => ({ kind: "name", section: sectionIndex, ref, anchor }));
+                  }}
+                  theme={theme}
+                />
+              ) : null}
               {several ? (
                 <Pressable
                   accessibilityRole="button"
@@ -918,7 +1034,7 @@ export function RuleBuilder({
           accessibilityLabel={t("include.addOrA11y")}
           onPress={() => {
             setOpen(null);
-            write([...sections, []]);
+            write([...sections, EMPTY_ROW]);
           }}
           theme={theme}
         />
@@ -953,7 +1069,7 @@ export function RuleBuilder({
             <Icon name="GripVertical" color={theme.colors.foregroundMuted} size={14} />
           </View>
           <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, paddingRight: 8, color: theme.colors.foreground, fontSize: 12, lineHeight: 18 }}>
-            {describeRow(sections[rowDrag.section] ?? [])}
+            {describeRow(sections[rowDrag.section] ?? EMPTY_ROW)}
           </Text>
         </View>
       ) : null}

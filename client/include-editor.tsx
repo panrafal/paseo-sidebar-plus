@@ -98,6 +98,7 @@ export function IncludeFields({
           ) : null}
           <RuleBuilder
             sections={value.sections}
+            naming={value.groupBy === "name"}
             onChange={(sections) => onChange({ ...value, sections })}
             choices={choices}
             fields={fields}

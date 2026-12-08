@@ -1,5 +1,5 @@
 import { UNLABELLED_KEY, labelKey } from "./filters";
-import { type Condition, type ConditionField, type GroupInclude, isPatternField } from "./groups";
+import { type Condition, type ConditionField, type GroupInclude, type RuleSection, isPatternField } from "./groups";
 import { projectNameKey } from "./project-identity";
 
 /**
@@ -30,10 +30,16 @@ interface CompiledCondition {
   readonly not: boolean;
 }
 
+/** A section ready to test: its conditions without a value (no constraint) left out, and its name template. */
+interface CompiledSection {
+  readonly conditions: readonly CompiledCondition[];
+  /** `RuleSection.name`: "" for none. */
+  readonly name: string;
+}
+
 /** A rule ready to test: any section matches when all its conditions hold (none: every workspace). */
 export interface CompiledInclude {
-  /** The sections, their conditions without a value (no constraint) left out. */
-  readonly sections: readonly (readonly CompiledCondition[])[];
+  readonly sections: readonly CompiledSection[];
   /** A stored pattern does not compile: the rule matches nothing rather than everything. */
   readonly invalid: boolean;
   /** Group by Name's own naming pattern (`GroupInclude.namePattern`); null when unset. */
@@ -77,19 +83,23 @@ export function isEffective(condition: Condition): boolean {
 
 /** The rule has no constraint at all (no section has an effective condition): with `enabled` it includes every workspace. */
 export function isUnconstrained(include: GroupInclude): boolean {
-  return include.sections.every((section) => !section.some(isEffective));
+  return include.sections.every((section) => !section.conditions.some(isEffective));
 }
 
 /**
- * Sections as saved: conditions without a value (and those `keep` rejects) dropped, then sections left empty
- * dropped while another section still has conditions (an empty row left behind would match everything).
+ * Sections as saved: conditions without a value (and those `keep` rejects) dropped, names trimmed, then sections
+ * left without conditions dropped (an empty row left behind would match everything), unless named: a named row
+ * without conditions matches every workspace on purpose, a catch-all that names what the rows above leave.
  */
 export function normalizeSections(
-  sections: readonly (readonly Condition[])[],
+  sections: readonly RuleSection[],
   keep: (condition: Condition) => boolean = () => true,
-): Condition[][] {
-  const cleaned = sections.map((section) => section.filter((condition) => isEffective(condition) && keep(condition)));
-  return cleaned.filter((section) => section.length > 0);
+): RuleSection[] {
+  const cleaned = sections.map((section) => ({
+    conditions: section.conditions.filter((condition) => isEffective(condition) && keep(condition)),
+    name: section.name.trim(),
+  }));
+  return cleaned.filter((section) => section.conditions.length > 0 || section.name !== "");
 }
 
 /** The rule's patterns that do not compile, for blocking save (none while inclusion is off). */
@@ -97,7 +107,7 @@ export function includeHasPatternErrors(include: GroupInclude): boolean {
   return (
     include.enabled &&
     include.sections.some((section) =>
-      section.some((condition) => isPatternField(condition.field) && patternError(patternOf(condition)) !== null),
+      section.conditions.some((condition) => isPatternField(condition.field) && patternError(patternOf(condition)) !== null),
     ) ||
     (include.enabled && include.groupBy === "name" && patternError(include.namePattern) !== null)
   );
@@ -107,17 +117,20 @@ export function includeHasPatternErrors(include: GroupInclude): boolean {
 export function compileInclude(include: GroupInclude): CompiledInclude | null {
   if (!include.enabled) return null;
   let invalid = false;
-  const sections = include.sections.map((section) =>
-    section.filter(isEffective).map((condition): CompiledCondition => {
-      let pattern: RegExp | null = null;
-      if (isPatternField(condition.field)) {
-        try {
-          pattern = compilePattern(patternOf(condition));
-        } catch {
-          invalid = true;
+  const sections = include.sections.map(
+    (section): CompiledSection => ({
+      conditions: section.conditions.filter(isEffective).map((condition): CompiledCondition => {
+        let pattern: RegExp | null = null;
+        if (isPatternField(condition.field)) {
+          try {
+            pattern = compilePattern(patternOf(condition));
+          } catch {
+            invalid = true;
+          }
         }
-      }
-      return { field: condition.field, values: new Set(condition.values), pattern, not: condition.not };
+        return { field: condition.field, values: new Set(condition.values), pattern, not: condition.not };
+      }),
+      name: section.name,
     }),
   );
   let namePattern: RegExp | null = null;
@@ -159,8 +172,8 @@ function conditionMatches(subject: IncludeSubject, condition: CompiledCondition)
 }
 
 /** Every condition of the section holds (a negated one: does not match). */
-function sectionMatches(subject: IncludeSubject, section: readonly CompiledCondition[]): boolean {
-  return section.every((condition) => conditionMatches(subject, condition) !== condition.not);
+function sectionMatches(subject: IncludeSubject, section: CompiledSection): boolean {
+  return section.conditions.every((condition) => conditionMatches(subject, condition) !== condition.not);
 }
 
 /** Any section of the rule matches (a rule without sections matches every workspace); never with an invalid pattern. */
@@ -240,6 +253,82 @@ function namedBy(pattern: RegExp, text: string | null): string | null {
   return name === "" ? null : name;
 }
 
+/**
+ * A name template expanded with a match, in JavaScript replacement syntax: `$1`…`$99` a capture group, `$&` the
+ * whole match, `$<name>` a named group, `$$` a literal "$". A group that did not take part, does not exist, or has no
+ * match to come from (`match` null) expands to "". As in `String.prototype.replace`, `$nn` reads two digits when the
+ * pattern has that many groups, else one; any other "$" stays as written. Without references the template is a
+ * fixed name.
+ */
+export function expandNameTemplate(template: string, match: RegExpExecArray | null): string {
+  const groups = match ? match.length - 1 : 0;
+  const group = (index: number) => (match && index <= groups ? (match[index] ?? "") : "");
+  let out = "";
+  let at = 0;
+  while (at < template.length) {
+    const char = template[at];
+    if (char !== "$" || at + 1 >= template.length) {
+      out += char;
+      at += 1;
+      continue;
+    }
+    const next = template[at + 1];
+    if (next === "$") {
+      out += "$";
+      at += 2;
+    } else if (next === "&") {
+      out += match ? match[0] : "";
+      at += 2;
+    } else if (next === "<") {
+      const close = template.indexOf(">", at + 2);
+      if (close === -1) {
+        out += "$<";
+        at += 2;
+      } else {
+        out += match?.groups?.[template.slice(at + 2, close)] ?? "";
+        at = close + 1;
+      }
+    } else if (next >= "0" && next <= "9") {
+      const two = template.slice(at + 1, at + 3);
+      if (/^\d\d$/.test(two) && Number(two) >= 1 && Number(two) <= groups) {
+        out += group(Number(two));
+        at += 3;
+      } else if (next !== "0") {
+        out += group(Number(next));
+        at += 2;
+      } else {
+        out += "$0";
+        at += 2;
+      }
+    } else {
+      out += "$";
+      at += 1;
+    }
+  }
+  return out;
+}
+
+/**
+ * A section's own name for a workspace it matched: its template expanded with the match of its first non-negated
+ * title pattern that matches the display title, else of its first branch pattern that matches the branch (a section
+ * without one expands with no match). Null when the section has no name or it expands to blank.
+ */
+function sectionNameOf(subject: IncludeSubject, section: CompiledSection): string | null {
+  if (section.name.trim() === "") return null;
+  const execFirst = (field: "title" | "branch", text: string | null) => {
+    if (text === null) return null;
+    for (const condition of section.conditions) {
+      if (condition.field !== field || condition.not || !condition.pattern) continue;
+      const match = condition.pattern.exec(text);
+      if (match) return match;
+    }
+    return null;
+  };
+  const match = execFirst("title", displayTitleOf(subject)) ?? execFirst("branch", subject.branch);
+  const name = expandNameTemplate(section.name, match).trim();
+  return name === "" ? null : name;
+}
+
 /** The first non-null result of `read` over `items`. */
 function firstOf<T, R>(items: readonly T[], read: (item: T) => R | null): R | null {
   for (const item of items) {
@@ -259,11 +348,15 @@ const stackBucket = (stack: NonNullable<PullRequestIdentity["stack"]>): Bucket =
  * The bucket a workspace falls into under a group's `groupBy`; null when it has none, and then (any mode but
  * "none") the group does not include it on its own (see `qualifiesForGroupBy`). Pull request: its PR's stack when
  * the PR is in one, else its PR (so stacks and PRs mix in one list); PR stack: its PR's stack only. Project: its
- * project, by name (every workspace has one), named as written. "Name": capture
- * the group's naming pattern when set (its capture group 1, else its whole match; no bucket when it does not match),
- * else the first title pattern that matches, then the first branch pattern, among the non-negated conditions of the
- * sections the workspace matched (in order), named by its capture group 1, else its whole match; else (no such
- * pattern matches, e.g. a section of labels only) the exact display title.
+ * project, by name (every workspace has one), named as written. "Name", the first that gives a name:
+ * 1. the name template of the first section the workspace matched that has one (`sectionNameOf`; when it expands
+ *    to blank, the next rule);
+ * 2. the group's naming pattern when set (its capture group 1, else its whole match; no bucket when it does not
+ *    match);
+ * 3. the first title pattern that matches, then the first branch pattern, among the non-negated conditions of the
+ *    sections the workspace matched (in order), named by its capture group 1, else its whole match;
+ * 4. the exact display title (no such pattern matches, e.g. a section of labels only).
+ * A workspace that matched no section (a child following its parent) skips 1, and 3 reads every section.
  */
 export function bucketOf(
   subject: IncludeSubject,
@@ -285,17 +378,20 @@ export function bucketOf(
     case "pullRequestStack":
       return identity?.stack ? stackBucket(identity.stack) : null;
     case "name": {
+      // The sections the workspace matched name it (any section when it matched none: it follows its parent).
+      const matched = rule.sections.filter((section) => sectionMatches(subject, section));
+      const template = matched.find((section) => section.name.trim() !== "");
+      const own = template ? sectionNameOf(subject, template) : null;
+      if (own !== null) return { key: `name:${own.toLowerCase()}`, name: own };
       if (rule.namePattern) {
         // The group's own naming pattern: its first capture group, else its whole match, on the title then the branch.
         const named = namedBy(rule.namePattern, displayTitleOf(subject)) ?? namedBy(rule.namePattern, subject.branch);
         return named === null ? null : { key: `name:${named.toLowerCase()}`, name: named };
       }
-      // The sections the workspace matched name it (any section when it matched none: it follows its parent).
-      const matched = rule.sections.filter((section) => sectionMatches(subject, section));
       const sections = matched.length > 0 ? matched : rule.sections;
       const patterns = (field: "title" | "branch") =>
         sections.flatMap((section) =>
-          section.filter((condition) => condition.field === field && !condition.not).map((condition) => condition.pattern),
+          section.conditions.filter((condition) => condition.field === field && !condition.not).map((condition) => condition.pattern),
         );
       const titles = patterns("title");
       const branches = patterns("branch");

@@ -69,6 +69,20 @@ const condition = z.object({
 });
 export type Condition = z.output<typeof condition>;
 
+/**
+ * One rule section (a row of the rule builder): its conditions, ANDed, and `name`, a template that names the
+ * sub-groups of the workspaces it matches when grouping by name (see `bucketOf`), "" for none. Rows were stored
+ * as bare condition arrays before they had names: such a row reads as one with no name.
+ */
+const ruleSection = z.preprocess(
+  (value) => (Array.isArray(value) ? { conditions: value } : value),
+  z.object({
+    conditions: z.array(condition).default([]),
+    name: z.string().max(200).catch("").default(""),
+  }),
+);
+export type RuleSection = z.output<typeof ruleSection>;
+
 /** The fields stored before rules had sections, in the order their conditions are migrated. */
 const LEGACY_FIELDS = [
   ["hosts", "host"],
@@ -100,14 +114,16 @@ export function migrateInclude(value: unknown): unknown {
       if (values.length > 0) section.push({ field, values, not: false });
     } else if (typeof stored === "string" && stored.trim() !== "") section.push({ field, values: [stored], not: false });
   }
-  return { ...rest, sections: section.length > 0 ? [section] : [] };
+  return { ...rest, sections: section.length > 0 ? [{ conditions: section, name: "" }] : [] };
 }
 
 /**
  * Automatic inclusion: with `enabled`, the group also lists every workspace its rule matches. The rule is
  * `sections`: a workspace matches when ANY section matches, and a section matches when ALL its conditions hold (see
- * `Condition`; several conditions on one field are ANDed as written). An empty section, and a rule without sections,
- * match every workspace. Documents stored before sections are converted on read (`migrateInclude`).
+ * `Condition`; several conditions on one field are ANDed as written). A section without conditions, and a rule
+ * without sections, match every workspace. A section's `name` names sub-groups when grouping by name (`RuleSection`).
+ * Documents stored before sections are converted on read (`migrateInclude`), and so are sections stored as bare
+ * condition arrays (`RuleSection`).
  * `groupBy` narrows the matches to those it can place (see `qualifiesForGroupBy`) and clusters them.
  * `order` is the included workspaces' predefined order (`GroupOrder`): with one set they cannot be reordered by
  * dragging, and their stored manual orders are ignored, yet kept for when it is set back to "none".
@@ -118,14 +134,15 @@ const groupInclude = z.preprocess(
   migrateInclude,
   z.object({
     enabled: z.boolean().default(false),
-    sections: z.array(z.array(condition)).default([]),
+    sections: z.array(ruleSection).default([]),
     // An unknown mode (a newer version's) reads as none rather than dropping the document.
     groupBy: z.enum(AUTO_GROUP_BY).catch("none").default("none"),
     order: z.enum(GROUP_ORDERS).catch("none").default("none"),
     exclude: z.enum(GROUP_EXCLUDES).nullable().catch(null).default(null),
     /**
      * Group by Name: a pattern that names the buckets, tried on the title then the branch; its first capture group,
-     * else its whole match. Empty: the rule's own title and branch patterns name them (see `bucketOf`).
+     * else its whole match. A matched section's own name comes first; empty: the rule's own title and branch
+     * patterns name them (see `bucketOf`).
      */
     namePattern: z.string().catch("").default(""),
   }),

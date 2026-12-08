@@ -554,7 +554,7 @@ export function GroupEditorModal({
   const showHosts =
     !inProject ||
     (project?.hosts ?? false) ||
-    (group?.include.sections.some((section) => section.some((condition) => condition.field === "host")) ?? false);
+    (group?.include.sections.some((section) => section.conditions.some((condition) => condition.field === "host")) ?? false);
   const save = () => {
     if (!canSave) return;
     // A project group's rule holds no Project conditions (nor Host ones unless offered): its project restricts it.
