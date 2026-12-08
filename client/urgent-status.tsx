@@ -20,8 +20,11 @@ export function useStatusChip(
   };
 }
 
-/** Status chips in display order: most urgent first, the others (done, no status) last, where the single count sits. */
-const COUNT_BUCKETS = ["needs_input", "failed", "attention", "running", "done"] as const satisfies readonly WorkspaceIndicator[];
+/**
+ * Status chips in display order: needs input, running, failed, unread, then the others (done, no status) last,
+ * where the single count sits.
+ */
+const COUNT_BUCKETS = ["needs_input", "running", "failed", "attention", "done"] as const satisfies readonly WorkspaceIndicator[];
 
 /** One chip of a heading's per-status counts; `color` unset is the neutral chip (the others). */
 export interface StatusCountChip {
