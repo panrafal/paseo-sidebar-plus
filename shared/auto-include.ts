@@ -40,9 +40,20 @@ export interface CompiledInclude {
   readonly namePattern: RegExp | null;
 }
 
-/** A pattern as matched: case-insensitive and unanchored. Null for an empty source; throws when invalid. */
+/**
+ * A pattern as matched: case-insensitive and unanchored. Null for an empty source; throws when invalid.
+ *
+ * Unicode mode (`u`) first, so an emoji is one character: `.` and `[🔴🟢]` match whole emoji, and `\p{…}` property
+ * escapes such as `\p{Extended_Pictographic}` work. Unicode mode rejects some escapes plain mode accepts (`\-` or
+ * `\_` outside a class); a pattern written that way still compiles in plain mode, where a literal emoji matches too.
+ */
 function compilePattern(source: string): RegExp | null {
-  return source.trim() === "" ? null : new RegExp(source, "i");
+  if (source.trim() === "") return null;
+  try {
+    return new RegExp(source, "iu");
+  } catch {
+    return new RegExp(source, "i");
+  }
 }
 
 /** The error message of an invalid pattern, or null when it compiles (or is empty). */
