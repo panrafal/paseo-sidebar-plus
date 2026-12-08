@@ -123,6 +123,11 @@ const groupInclude = z.preprocess(
     groupBy: z.enum(AUTO_GROUP_BY).catch("none").default("none"),
     order: z.enum(GROUP_ORDERS).catch("none").default("none"),
     exclude: z.enum(GROUP_EXCLUDES).nullable().catch(null).default(null),
+    /**
+     * Group by Name: a pattern that names the buckets, tried on the title then the branch; its first capture group,
+     * else its whole match. Empty: the rule's own title and branch patterns name them (see `bucketOf`).
+     */
+    namePattern: z.string().catch("").default(""),
   }),
 );
 export type GroupInclude = z.output<typeof groupInclude>;

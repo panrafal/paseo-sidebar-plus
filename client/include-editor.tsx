@@ -1,10 +1,11 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import { type MutableRefObject, useState } from "react";
-import { Text, View } from "react-native";
-import { isUnconstrained } from "../shared/auto-include";
+import { Platform, Text, View } from "react-native";
+import { TextInput } from "@getpaseo/plugin/client/ui";
+import { isUnconstrained, patternError } from "../shared/auto-include";
 import { type AutoGroupBy, type ConditionField, type GroupExclude, type GroupInclude, type GroupOrder, defaultExcludeOf } from "../shared/groups";
 import type { IncludeChoices } from "../shared/list-model";
-import { type Option, Segmented, SwitchRow } from "./form-controls";
+import { type Option, Segmented, SwitchRow, placeholderColor } from "./form-controls";
 import { type MessageKey, useT } from "./i18n";
 import { RuleBuilder } from "./rule-builder";
 
@@ -134,6 +135,13 @@ export function IncludeFields({
                     : t("include.groupByPullRequestHint")}
               </Text>
             ) : null}
+            {value.groupBy === "name" ? (
+              <NamePatternField
+                value={value.namePattern}
+                onChange={(namePattern) => onChange({ ...value, namePattern })}
+                theme={theme}
+              />
+            ) : null}
           </View>
           <View style={{ gap: 6, marginTop: 4 }}>
             <View style={{ flexDirection: stacked ? "column" : "row", alignItems: stacked ? "flex-start" : "center", gap: 8 }}>
@@ -173,6 +181,48 @@ export function IncludeFields({
           </View>
         </>
       ) : null}
+    </View>
+  );
+}
+
+const MONOSPACE = Platform.select({ web: "ui-monospace, SFMono-Regular, Menlo, monospace", ios: "Menlo", default: "monospace" });
+
+/**
+ * Group by Name's optional naming pattern: a regex whose first capture group (else its whole match) names a
+ * workspace's group, tried on the title then the branch. Empty: the rule's own patterns name the groups.
+ */
+function NamePatternField({ value, onChange, theme }: { value: string; onChange(next: string): void; theme: PluginTheme }) {
+  const t = useT();
+  const error = patternError(value);
+  return (
+    <View style={{ gap: 4 }}>
+      <Text style={{ color: theme.colors.foreground, fontSize: 13 }}>{t("include.namePattern")}</Text>
+      <TextInput
+        value={value}
+        onChangeText={onChange}
+        placeholder={t("common.example", { value: "(CT-\\d+)" })}
+        placeholderTextColor={placeholderColor(theme)}
+        autoCapitalize="none"
+        autoCorrect={false}
+        spellCheck={false}
+        maxLength={500}
+        accessibilityLabel={t("include.namePattern")}
+        style={{
+          minHeight: 32,
+          paddingHorizontal: 8,
+          paddingVertical: 0,
+          borderRadius: 6,
+          borderWidth: 1,
+          borderColor: error ? theme.colors.statusDanger : theme.colors.border,
+          backgroundColor: theme.colors.surface1,
+          color: theme.colors.foreground,
+          fontSize: 13,
+          fontFamily: MONOSPACE,
+        }}
+      />
+      <Text style={{ color: error ? theme.colors.statusDanger : theme.colors.foregroundMuted, fontSize: 12, lineHeight: 17 }}>
+        {error ? t("include.invalidPattern", { message: error }) : t("include.namePatternHint")}
+      </Text>
     </View>
   );
 }

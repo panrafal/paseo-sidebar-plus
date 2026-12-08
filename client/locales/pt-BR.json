@@ -392,6 +392,8 @@
     "groupByProjectHint": "Subagrupados por projeto (o mesmo projeto em vários hosts conta como um). Subgrupos de dois ou mais workspaces recebem o cabeçalho do projeto; um workspace sozinho fica como linha comum.",
     "groupByPullRequestHint": "Só são incluídos espaços com pull request; seus espaços filhos os acompanham. Uma pull request de uma pilha entra no subgrupo da pilha; as demais ganham o seu próprio. Subgrupos de dois ou mais espaços ganham um cabeçalho; um espaço sozinho mostra o número da pull request antes do título.",
     "groupByStackHint": "Só são incluídos espaços cujo pull request está em uma pilha; seus espaços filhos os acompanham. Subgrupos de dois ou mais espaços ganham um cabeçalho; um espaço sozinho mostra o nome do subgrupo antes do título.",
+    "namePattern": "Padrão do nome do grupo",
+    "namePatternHint": "Opcional. Seu primeiro grupo de captura, ou a correspondência inteira, nomeia o grupo de cada workspace (testado no título e depois no branch); os que não correspondem ficam de fora. Vazio: os padrões da regra nomeiam os grupos.",
     "groupByNameHint": "Nomeado pelo primeiro grupo de captura do padrão do título; senão, pelo do branch; senão, pelo título exato. Se um padrão tem um grupo de captura, só são incluídos os espaços dos quais ele capturou algo; seus espaços filhos os acompanham.",
     "orderHint": "Os espaços incluídos sempre seguem esta ordem, seja qual for a Ordem da lista, e não podem ser reordenados arrastando. Arraste um acima do divisor para colocá-lo no grupo, onde você o organiza livremente.",
     "exclude": "Ocultar os espaços incluídos de",

@@ -392,6 +392,8 @@
     "groupByProjectHint": "Sous-groupés par projet (le même projet sur plusieurs hôtes n’en fait qu’un). Les sous-groupes de deux espaces de travail ou plus reçoivent l’en-tête du projet ; un espace de travail seul reste une ligne simple.",
     "groupByPullRequestHint": "Seuls les espaces ayant une pull request sont inclus ; leurs espaces enfants les suivent. Une pull request d'une pile rejoint le sous-groupe de sa pile ; les autres ont le leur. Les sous-groupes de deux espaces ou plus ont un en-tête ; un espace seul affiche le numéro de sa pull request devant son titre.",
     "groupByStackHint": "Seuls les espaces dont la pull request fait partie d’une pile sont inclus ; leurs espaces enfants les suivent. Les sous-groupes de deux espaces ou plus ont un en-tête ; un espace seul affiche le nom du sous-groupe devant son titre.",
+    "namePattern": "Motif du nom de groupe",
+    "namePatternHint": "Facultatif. Son premier groupe de capture, ou la correspondance entière, nomme le groupe d’un espace de travail (essayé sur le titre, puis la branche) ; ceux qui ne correspondent pas sont exclus. Vide : les motifs de la règle nomment les groupes.",
     "groupByNameHint": "Nommé par le premier groupe de capture du motif du titre, sinon celui de la branche, sinon le titre exact. Si un motif a un groupe de capture, seuls les espaces dont il a capturé quelque chose sont inclus ; leurs espaces enfants les suivent.",
     "orderHint": "Les espaces inclus suivent toujours cet ordre, quel que soit l'Ordre de la liste, et ne peuvent pas être réordonnés par glisser-déposer. Faites-en glisser un au-dessus du séparateur pour le placer dans le groupe, où vous l'organisez librement.",
     "exclude": "Masquer les espaces inclus dans",

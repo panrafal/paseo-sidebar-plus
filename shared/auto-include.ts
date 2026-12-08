@@ -36,6 +36,8 @@ export interface CompiledInclude {
   readonly sections: readonly (readonly CompiledCondition[])[];
   /** A stored pattern does not compile: the rule matches nothing rather than everything. */
   readonly invalid: boolean;
+  /** Group by Name's own naming pattern (`GroupInclude.namePattern`); null when unset. */
+  readonly namePattern: RegExp | null;
 }
 
 /** A pattern as matched: case-insensitive and unanchored. Null for an empty source; throws when invalid. */
@@ -85,7 +87,8 @@ export function includeHasPatternErrors(include: GroupInclude): boolean {
     include.enabled &&
     include.sections.some((section) =>
       section.some((condition) => isPatternField(condition.field) && patternError(patternOf(condition)) !== null),
-    )
+    ) ||
+    (include.enabled && include.groupBy === "name" && patternError(include.namePattern) !== null)
   );
 }
 
@@ -106,7 +109,14 @@ export function compileInclude(include: GroupInclude): CompiledInclude | null {
       return { field: condition.field, values: new Set(condition.values), pattern, not: condition.not };
     }),
   );
-  return { sections, invalid };
+  let namePattern: RegExp | null = null;
+  if (include.groupBy === "name")
+    try {
+      namePattern = compilePattern(include.namePattern);
+    } catch {
+      invalid = true;
+    }
+  return { sections, invalid, namePattern };
 }
 
 /** The title a rule matches: the workspace title, else its name (as the row shows it by default). */
@@ -223,6 +233,15 @@ function firstCapture(pattern: RegExp | null, text: string | null): string | nul
   return captured !== undefined && captured.trim() !== "" ? captured.trim() : null;
 }
 
+/** A naming pattern on a text: capture group 1 when it took part, else the whole match; null when it does not match. */
+function namedBy(pattern: RegExp, text: string | null): string | null {
+  if (text === null) return null;
+  const match = pattern.exec(text);
+  if (!match) return null;
+  const name = (match[1] ?? match[0]).trim();
+  return name === "" ? null : name;
+}
+
 /** The first non-null result of `read` over `items`. */
 function firstOf<T, R>(items: readonly T[], read: (item: T) => R | null): R | null {
   for (const item of items) {
@@ -268,6 +287,11 @@ export function bucketOf(
     case "pullRequestStack":
       return identity?.stack ? stackBucket(identity.stack) : null;
     case "name": {
+      if (rule.namePattern) {
+        // The group's own naming pattern: its first capture group, else its whole match, on the title then the branch.
+        const named = namedBy(rule.namePattern, displayTitleOf(subject)) ?? namedBy(rule.namePattern, subject.branch);
+        return named === null ? null : { key: `name:${named.toLowerCase()}`, name: named };
+      }
       // The sections the workspace matched name it (any section when it matched none: it follows its parent).
       const matched = rule.sections.filter((section) => sectionMatches(subject, section));
       const sections = matched.length > 0 ? matched : rule.sections;
