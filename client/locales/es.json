@@ -454,5 +454,16 @@
     "hidden": "Espacio de trabajo oculto",
     "unhidden": "Espacio de trabajo visible de nuevo",
     "hideFailed": "No se pudo ocultar ni mostrar el espacio de trabajo. Inténtalo de nuevo."
+  },
+  "selection": {
+    "title": "Selección",
+    "count": "{{count}} seleccionados",
+    "done": "Listo",
+    "doneA11y": "Salir de la selección",
+    "selectWorkspace": "Seleccionar espacio de trabajo",
+    "selectGroup": "Seleccionar grupo",
+    "selectProject": "Seleccionar proyecto",
+    "selectPinned": "Seleccionar los fijados",
+    "selectAllIn": "Seleccionar todo en {{name}}"
   }
 }

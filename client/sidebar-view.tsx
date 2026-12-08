@@ -70,6 +70,7 @@ import {
   foldIconSize,
   groupColorValue,
   HeadingTitle,
+  headingArrow,
   headingNameColor,
 } from "./group-editor";
 import { type MessageKey, useT } from "./i18n";
@@ -108,6 +109,8 @@ import { workspaceReadMarks } from "./fork-sdk";
 import { WorkspaceDescriptorFeed, useDescriptorStore, usePullRequestIdentities } from "./workspace-descriptors";
 import { type RowProject, type RowTree, WorkspaceRow } from "./workspace-row";
 import { SearchBox } from "./search-box";
+import { type HeadingCheck, RowSelectionContext, checkStateOf } from "./selection-checkbox";
+import { SelectionPanel } from "./selection-panel";
 import { type JumpTracker, JumpPills, jumpPillsClearance, useJumpToRow } from "./jump-to-active";
 import { useSectionReveal } from "./reveal";
 import { useMinuteNow } from "./snapshot-fields";
@@ -151,6 +154,7 @@ function ProjectHeader({
   touch,
   iconFold,
   inset = 0,
+  check = null,
   theme,
   fontSize,
   lineHeight,
@@ -192,16 +196,21 @@ function ProjectHeader({
   iconFold: boolean;
   /** Nesting shift of the content (inside groups); the heading itself, and its hover fill, span the full width. */
   inset?: number;
+  /**
+   * Selection mode: a checkbox in the fold slot selects the project's workspaces; the name only folds (it opens
+   * nothing), the arrow after it. No buttons, menu, editor or drag meanwhile.
+   */
+  check?: HeadingCheck | null;
   theme: PluginSidebarViewProps["theme"];
   fontSize: number;
   lineHeight: number;
 }) {
   const t = useT();
   const reveal = useHoverReveal(menuOpen);
-  const contextMenuRef = useContextMenu(onMenu);
+  const contextMenuRef = useContextMenu(check ? null : onMenu);
   /** Nothing to open (empty project or all rows pinned) falls back to plain toggling, chevron included. */
-  const openMode = onOpenTop ? openTopMode : "off";
-  const onTogglePress = useDoublePress(onToggle, touch ? null : () => {
+  const openMode = onOpenTop && !check ? openTopMode : "off";
+  const onTogglePress = useDoublePress(onToggle, touch || check ? null : () => {
     onToggle();
     onEdit();
   });
@@ -232,6 +241,7 @@ function ProjectHeader({
       appearance={appearance}
       fallbackIcon={foldIcon}
       iconFold={iconFold}
+      check={check}
       revealed={reveal.revealed}
       touch={touch}
       theme={theme}
@@ -241,7 +251,7 @@ function ProjectHeader({
   /** Everything after the chevron: mark, title, host tag, count (tinted by status while collapsed), and the row's own buttons. */
   const heading = (
     <>
-      <HeadingMark appearance={appearance} fallbackIcon={defaultIcon} iconFold={iconFold} theme={theme} fontSize={fontSize} />
+      <HeadingMark appearance={appearance} fallbackIcon={defaultIcon} iconFold={iconFold && !check} theme={theme} fontSize={fontSize} />
       <HeadingTitle
         title={title}
         // A project's name reads as the row titles do unless a color is set.
@@ -249,7 +259,7 @@ function ProjectHeader({
         fontSize={fontSize}
         lineHeight={lineHeight}
         // A project always has an icon (its own or the default one), so with the option it folds on it.
-        arrow={iconFold ? { collapsed, revealed: reveal.revealed && !touch } : null}
+        arrow={headingArrow(check, iconFold, collapsed, reveal.revealed && !touch)}
       />
       {hostTag ? (
         <View
@@ -295,6 +305,7 @@ function ProjectHeader({
             : []),
           { id: "menu", icon: "EllipsisVertical", label: t("a11y.projectActions", { name: title }), onPress: onMenu },
         ]}
+        inert={check !== null}
         touch={touch}
         reveal={reveal}
         countColumn={false}
@@ -320,7 +331,7 @@ function ProjectHeader({
         accessibilityState={{ expanded: !collapsed }}
         {...(touch ? null : reveal.handlers("heading"))}
         onPress={onTogglePress}
-        {...pressProps}
+        {...(check ? null : pressProps)}
         style={{ ...rowStyle, ...padY }}
       >
         <HoverFill visible={reveal.revealed} top={padY.paddingTop - padY.paddingBottom} theme={theme} />
@@ -460,6 +471,7 @@ function PinnedHeader({
   menuOpen,
   touch,
   iconFold,
+  check = null,
   theme,
   fontSize,
   lineHeight,
@@ -478,13 +490,15 @@ function PinnedHeader({
   touch: boolean;
   /** "Show icons instead of arrows": the Pinned icon takes the chevron's slot (see `HeadingFold`). */
   iconFold: boolean;
+  /** Selection mode: a checkbox in the fold slot selects the pinned workspaces; no menu meanwhile. */
+  check?: HeadingCheck | null;
   theme: PluginSidebarViewProps["theme"];
   fontSize: number;
   lineHeight: number;
 }) {
   const t = useT();
   const reveal = useHoverReveal(menuOpen);
-  const contextMenuRef = useContextMenu(onMenu);
+  const contextMenuRef = useContextMenu(check ? null : onMenu);
   return (
     <Pressable
       ref={contextMenuRef}
@@ -509,24 +523,26 @@ function PinnedHeader({
         collapsed={collapsed}
         appearance={appearance}
         iconFold={iconFold}
+        check={check}
         revealed={reveal.revealed}
         touch={touch}
         theme={theme}
         fontSize={fontSize}
       />
-      <HeadingMark appearance={appearance} iconFold={iconFold} theme={theme} fontSize={fontSize} />
+      <HeadingMark appearance={appearance} iconFold={iconFold && !check} theme={theme} fontSize={fontSize} />
       <HeadingTitle
         title={t("pinned.title")}
         color={headingNameColor(appearance, theme, theme.colors.foregroundMuted)}
         fontSize={fontSize}
         lineHeight={lineHeight}
-        arrow={iconFold && appearance.icon !== null ? { collapsed, revealed: reveal.revealed && !touch } : null}
+        arrow={headingArrow(check, iconFold && appearance.icon !== null, collapsed, reveal.revealed && !touch)}
       />
       <HeadingTrailing
         count={count}
         statusCounts={collapsed ? statusCounts : null}
         expanded={!collapsed}
         actions={[{ id: "menu", icon: "EllipsisVertical", label: t("pinned.edit"), onPress: onMenu }]}
+        inert={check !== null}
         touch={touch}
         reveal={reveal}
         theme={theme}
@@ -558,6 +574,7 @@ function SectionHeader({
   inset = 0,
   small = false,
   project = null,
+  check = null,
   theme,
   fontSize,
   lineHeight,
@@ -590,6 +607,8 @@ function SectionHeader({
    * `icon`, in the fold slot or before the name as a project heading's, and its name in the project's color.
    */
   project?: RowProject | null;
+  /** Selection mode: a checkbox in the fold slot selects the section's workspaces; no drag meanwhile. */
+  check?: HeadingCheck | null;
   theme: PluginSidebarViewProps["theme"];
   fontSize: number;
   lineHeight: number;
@@ -610,7 +629,7 @@ function SectionHeader({
         color={project.appearance.color ? groupColorValue(project.appearance.color, theme) : undefined}
       />
     ) : null;
-  const foldsIcon = iconFold && iconAppearance !== null;
+  const foldsIcon = iconFold && iconAppearance !== null && !check;
   const statusChip = useStatusChip(collapsed ? status : null, count, theme);
   const perStatus = useStatusCountChips(statusCounts ?? {}, theme);
   return (
@@ -620,7 +639,7 @@ function SectionHeader({
       accessibilityState={{ expanded: !collapsed }}
       {...(touch ? null : reveal.handlers("heading"))}
       onPress={onToggle}
-      {...pressProps}
+      {...(check ? null : pressProps)}
       style={{
         flexDirection: "row",
         alignItems: "center",
@@ -641,6 +660,7 @@ function SectionHeader({
         fallbackIcon={projectIcon(foldIconSize(fontSize, small))}
         iconFold={iconFold}
         small={small}
+        check={check}
         revealed={reveal.revealed}
         touch={touch}
         theme={theme}
@@ -657,7 +677,7 @@ function SectionHeader({
               <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: indicatorColor(theme, indicator) }} />
             </View>
           ) : project ? (
-            <HeadingMark appearance={project.appearance} fallbackIcon={projectIcon(fontSize)} iconFold={iconFold} theme={theme} fontSize={fontSize} />
+            <HeadingMark appearance={project.appearance} fallbackIcon={projectIcon(fontSize)} iconFold={iconFold && !check} theme={theme} fontSize={fontSize} />
           ) : foldsIcon ? null : (
             <Icon name={icon} color={theme.colors.foregroundMuted} size={fontSize} />
           )}
@@ -666,7 +686,7 @@ function SectionHeader({
             color={project ? headingNameColor(project.appearance, theme, theme.colors.foregroundMuted) : theme.colors.foregroundMuted}
             fontSize={fontSize}
             lineHeight={lineHeight}
-            arrow={foldsIcon ? { collapsed, revealed: reveal.revealed && !touch } : null}
+            arrow={headingArrow(check, foldsIcon, collapsed, reveal.revealed && !touch)}
           />
         </>
       )}
@@ -877,6 +897,58 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
     setMenuFor(null);
     rowMenus.setOwner(null);
   };
+  /**
+   * Selection mode: the selected workspace keys, or null when the list is not selecting. In memory only (this device,
+   * this view); leaving the mode drops it. One workspace shown in several places is one selection.
+   */
+  const [selection, setSelection] = useState<ReadonlySet<string> | null>(null);
+  const selecting = selection !== null;
+  /** Enters selection mode with `keys` selected (what the menu was opened on), closing every menu. */
+  const enterSelection = (keys: readonly string[]) => {
+    closeWorkspaceMenu();
+    setGroupMenuId(null);
+    setProjectMenu(null);
+    setPinnedMenuOpen(false);
+    setSelection(new Set(keys));
+  };
+  const exitSelection = useCallback(() => setSelection(null), []);
+  /** Selects every one of `keys` unless all are selected already, else deselects them all. */
+  const toggleSelected = useCallback(
+    (keys: readonly string[]) =>
+      setSelection((current) => {
+        if (!current) return current;
+        const next = new Set(current);
+        const all = keys.length > 0 && keys.every((key) => current.has(key));
+        for (const key of keys) {
+          if (all) next.delete(key);
+          else next.add(key);
+        }
+        return next;
+      }),
+    [],
+  );
+  const deselect = useCallback(
+    (keys: readonly string[]) =>
+      setSelection((current) => {
+        if (!current || !keys.some((key) => current.has(key))) return current;
+        const next = new Set(current);
+        for (const key of keys) next.delete(key);
+        return next;
+      }),
+    [],
+  );
+  const rowSelection = useMemo(
+    () => (selection ? { selected: selection, toggle: (key: string) => toggleSelected([key]) } : null),
+    [selection, toggleSelected],
+  );
+  /**
+   * A heading's checkbox in selection mode, over the workspaces under it (`keys`: what the list holds under it now,
+   * filters and search applied, folded and capped ones included); null outside selection mode.
+   */
+  const headingCheck = (keys: readonly string[], name: string): HeadingCheck | null =>
+    selection
+      ? { state: checkStateOf(keys, selection), onPress: () => toggleSelected(keys), label: t("selection.selectAllIn", { name }) }
+      : null;
   /** The heading whose Sidebar+ icon and color are being edited, or null when the editor is closed. */
   const [editingAppearance, setEditingAppearance] = useState<{ kind: "project"; project: ProjectTarget } | { kind: "pinned" } | null>(null);
   const {
@@ -899,6 +971,13 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
   );
   const { prune: pruneArchives } = archiveUndo;
   useEffect(() => pruneArchives(source.refs), [pruneArchives, source.refs]);
+  // Archived (or otherwise gone) workspaces leave the selection.
+  useEffect(() => {
+    setSelection((current) => {
+      if (!current || [...current].every((key) => source.refs.has(key))) return current;
+      return new Set([...current].filter((key) => source.refs.has(key)));
+    });
+  }, [source.refs]);
   const { filters, filterOptions, hostLabels } = source;
   const filtersActive = source.filtersActive;
   /** Filters or a search narrow the list. */
@@ -1147,6 +1226,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
       );
     },
     rowIds: (scope) => rowScopes.get(scope) ?? [],
+    disabled: selecting,
     autoOnly: (groupId) => {
       const node = model.groupNodes.get(groupId);
       return (
@@ -1545,6 +1625,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
           count={group.rows.keys.length}
           onToggle={() => void toggle("sections", group.collapseId)}
           pressProps={reorderable ? pressProps : undefined}
+          check={headingCheck(group.rows.keys, group.name)}
           touch={touch}
           iconFold={settings.iconInsteadOfChevron}
           inset={inset}
@@ -1700,6 +1781,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
         menuOpen={projectMenu?.key === key}
         onEdit={() => setEditingAppearance({ kind: "project", project: { key, title, fallbackKeys: project.fallbackKeys } })}
         pressProps={pressProps}
+        check={headingCheck(projectKeysOf(project), title)}
         touch={touch}
         iconFold={settings.iconInsteadOfChevron}
         inset={inset}
@@ -1817,6 +1899,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
             menuOpen={groupMenuId === node.id}
             onEdit={() => editGroup(node)}
             pressProps={pressProps}
+            check={headingCheck(groupKeysOf(node), group.name)}
             touch={touch}
             iconFold={settings.iconInsteadOfChevron}
             inset={inset}
@@ -1892,6 +1975,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
             menuOpen={groupMenuId === subgroup.id}
             onEdit={() => editGroup(node)}
             pressProps={pressProps}
+            check={headingCheck(groupKeysOf(node), subgroup.name)}
             touch={touch}
             iconFold={settings.iconInsteadOfChevron}
             inset={inset}
@@ -1945,6 +2029,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
             menuOpen={groupMenuId === group.id}
             onEdit={() => editGroup(node)}
             pressProps={pressProps}
+            check={headingCheck(groupKeysOf(node), group.name)}
             touch={touch}
             iconFold={settings.iconInsteadOfChevron}
             theme={theme}
@@ -2097,6 +2182,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
         <HostAppearanceContext.Provider value={hostAppearance}>
         <RowSurfaceContext.Provider value={surface}>
         <RowMenuContext.Provider value={rowMenus}>
+        <RowSelectionContext.Provider value={rowSelection}>
           <View ref={viewportRef} collapsable={false} style={{ flex: 1 }}>
             <ScrollView
               ref={drag.scrollRef}
@@ -2161,6 +2247,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
                         setPinnedMenuOpen(true);
                       }}
                       menuOpen={pinnedMenuOpen}
+                      check={headingCheck(pinned.rows.keys, t("pinned.title"))}
                       touch={touch}
                       iconFold={settings.iconInsteadOfChevron}
                       theme={theme}
@@ -2216,6 +2303,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
                         count={rows.keys.length}
                         statusCounts={byStatus ? section.statusCounts : null}
                         onToggle={() => void toggle("sections", section.key)}
+                        check={headingCheck(rows.keys, title)}
                         touch={touch}
                         iconFold={settings.iconInsteadOfChevron}
                         theme={theme}
@@ -2281,6 +2369,18 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
               onHeight={setUndoBarHeight}
             />
           </View>
+          {selecting ? (
+            // Docked under the list rather than floating over it: the list (and the undo bar and jump pills at its
+            // bottom) ends above it, so it never covers the last rows.
+            <SelectionPanel
+              count={selection.size}
+              onExit={exitSelection}
+              theme={theme}
+              fontSize={metrics.primaryFontSize}
+              lineHeight={metrics.primaryLineHeight}
+            />
+          ) : null}
+        </RowSelectionContext.Provider>
         </RowMenuContext.Provider>
         </RowSurfaceContext.Provider>
         </HostAppearanceContext.Provider>
@@ -2311,6 +2411,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
           collapse={collapseControls}
           onSort={projectGrouping && settings.manualOrder && menuGroupNode ? (key) => sortGroup(menuGroupNode, key) : null}
           onMarkRead={menuGroupNode ? markAllRead(groupKeysOf(menuGroupNode)) : null}
+          onSelect={menuGroupNode ? () => enterSelection(groupKeysOf(menuGroupNode)) : null}
           anchor={menuAnchor}
           touch={touch}
           onEdit={(group) => {
@@ -2333,6 +2434,10 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
           onMarkRead={(() => {
             const node = projectMenu ? model.projects.get(projectMenu.key) : undefined;
             return node ? markAllRead(projectKeysOf(node)) : null;
+          })()}
+          onSelect={(() => {
+            const node = projectMenu ? model.projects.get(projectMenu.key) : undefined;
+            return node ? () => enterSelection(projectKeysOf(node)) : null;
           })()}
           onEdit={(target) => {
             setProjectMenu(null);
@@ -2375,6 +2480,14 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
             }}
             theme={theme}
           />
+          {pinned ? (
+            <MenuItem
+              label={t("selection.selectPinned")}
+              icon="SquareCheck"
+              onPress={() => enterSelection(pinned.rows.keys)}
+              theme={theme}
+            />
+          ) : null}
         </ActionMenu>
         <BulkArchiveModal
           project={archivingMany}
@@ -2433,6 +2546,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
           projectGroups={menuFor && projectGrouping ? projectGroupChoices(menuFor.reference.key) : []}
           projectPin={menuFor ? model.projectPinOf(menuFor.reference.key) : null}
           onMarkAllRead={menuFor ? markFamilyRead(menuFor.reference.key) : null}
+          onSelect={menuFor ? () => enterSelection([menuFor.reference.key]) : null}
           onProjectPin={(pinned) => (menuFor ? pinToProject(menuFor.reference.key, pinned) : Promise.resolve(false))}
           hide={menuFor ? { hidden: model.hiddenKeys.has(menuFor.reference.key) } : null}
           onHide={(hidden) => (menuFor ? hideWorkspace(menuFor.reference.key, hidden) : Promise.resolve(false))}

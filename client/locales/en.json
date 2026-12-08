@@ -454,5 +454,16 @@
     "hidden": "Workspace hidden",
     "unhidden": "Workspace unhidden",
     "hideFailed": "Couldn't hide or unhide the workspace. Try again."
+  },
+  "selection": {
+    "title": "Selection",
+    "count": "{{count}} selected",
+    "done": "Done",
+    "doneA11y": "Leave selection",
+    "selectWorkspace": "Select workspace",
+    "selectGroup": "Select group",
+    "selectProject": "Select project",
+    "selectPinned": "Select pinned workspaces",
+    "selectAllIn": "Select all in {{name}}"
   }
 }

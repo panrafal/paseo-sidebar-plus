@@ -84,6 +84,7 @@ export function ProjectMenu({
   onNewProjectGroup,
   onArchiveMany,
   onMarkRead = null,
+  onSelect = null,
   onClose,
   theme,
 }: {
@@ -93,6 +94,8 @@ export function ProjectMenu({
   onNewWorkspace(reference: ProjectRef): void;
   /** Marks every unread workspace under the project read; null hides the item (none unread, or the app cannot). */
   onMarkRead?: (() => Promise<boolean>) | null;
+  /** Enters the list's selection mode with every workspace under the project selected; null hides the item. */
+  onSelect?: (() => void) | null;
   /** Opens the Sidebar++ project appearance editor (icon and color). */
   onEdit(project: ProjectTarget): void;
   /** "New group…" on the move page: opens the group editor. */
@@ -234,6 +237,9 @@ export function ProjectMenu({
               }}
               theme={theme}
             />
+          ) : null}
+          {onSelect ? (
+            <MenuItem label={t("selection.selectProject")} icon="SquareCheck" disabled={busy} onPress={onSelect} theme={theme} />
           ) : null}
           <MenuSeparator theme={theme} />
           <MenuItem

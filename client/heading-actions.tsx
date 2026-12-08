@@ -35,15 +35,19 @@ function HeadingButton({
   action,
   visible,
   reveal,
+  inert = false,
   theme,
 }: {
   action: HeadingAction;
   visible: boolean;
   reveal?: HoverReveal;
+  /** Selection mode: an empty slot of the button's size, so the count stays where it was. */
+  inert?: boolean;
   theme: PluginTheme;
 }) {
   useClearOnUnmount(reveal, action.id);
   const ref = useRef<View>(null);
+  if (inert) return <View style={{ width: HEADING_BUTTON, height: HEADING_BUTTON, marginVertical: HEADING_BUTTON_INSET }} />;
   return (
     <Pressable
       ref={ref}
@@ -91,8 +95,14 @@ export function HeadingTrailing({
   status = null,
   statusCounts = null,
   expanded = false,
+  inert = false,
   theme,
 }: {
+  /**
+   * Selection mode: the buttons are left out (their slots kept, so the count stays in its column) and the count shows
+   * as when the heading is not hovered.
+   */
+  inert?: boolean;
   /** null: the heading shows no count. */
   count: number | null;
   /** Status the count chip is tinted with; null leaves it neutral. */
@@ -109,6 +119,7 @@ export function HeadingTrailing({
   theme: PluginTheme;
 }) {
   const chip = { ...useStatusChip(status, count ?? 0, theme), outlined: expanded };
+  if (inert) reveal = { ...reveal, revealed: false };
   const perStatus = useStatusCountChips(statusCounts ?? {}, theme);
   const byStatus = count !== null && statusCounts !== null;
   if (touch)
@@ -122,7 +133,7 @@ export function HeadingTrailing({
           <CountChip count={count} {...chip} theme={theme} />
         )}
         {actions.map((action) => (
-          <HeadingButton key={action.id} action={action} visible theme={theme} />
+          <HeadingButton key={action.id} action={action} visible inert={inert} theme={theme} />
         ))}
       </View>
     );
@@ -133,7 +144,7 @@ export function HeadingTrailing({
       <View style={{ alignItems: "flex-end" }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: BUTTON_GAP }}>
           {actions.map((action) => (
-            <HeadingButton key={action.id} action={action} visible={reveal.revealed} reveal={reveal} theme={theme} />
+            <HeadingButton key={action.id} action={action} visible={reveal.revealed} reveal={reveal} inert={inert} theme={theme} />
           ))}
         </View>
         <View pointerEvents="none" style={{ marginTop: -BUTTON_ROW_HEIGHT, height: BUTTON_ROW_HEIGHT, justifyContent: "center" }}>
@@ -149,7 +160,7 @@ export function HeadingTrailing({
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: BUTTON_GAP }}>
       {actions.map((action) => (
-        <HeadingButton key={action.id} action={action} visible={reveal.revealed} reveal={reveal} theme={theme} />
+        <HeadingButton key={action.id} action={action} visible={reveal.revealed} reveal={reveal} inert={inert} theme={theme} />
       ))}
       {count !== null && !reveal.revealed ? (
         <View

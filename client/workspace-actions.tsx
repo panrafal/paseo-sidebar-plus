@@ -83,7 +83,7 @@ const byLabel = (workspace: PluginWorkspaceSnapshot) => workspace.labels;
 
 /**
  * A workspace's ⋮ actions: copy path, copy branch name, rename, mark as unread / read (forked app), pin, pin to
- * its project, labels, move to group, hide / unhide, archive. Labels and the archive
+ * its project, labels, move to group, hide / unhide, select (the list's selection mode), archive. Labels and the archive
  * confirmation open as pages inside the same menu (popover on pointer layouts, sheet on touch, see
  * `ActionMenu`). Rename edits the row title in place on pointer layouts (`onRenameInline`), and is a page with
  * a field otherwise. `initialPage` "archive" opens on the confirmation, whose Cancel then closes the menu. With
@@ -104,6 +104,7 @@ export function WorkspaceActionsMenu({
   onHide,
   onArchiveNow = null,
   onMarkAllRead = null,
+  onSelect = null,
   onClose,
   theme,
 }: {
@@ -141,6 +142,8 @@ export function WorkspaceActionsMenu({
    * it and archives it after its undo bar (see `client/archive-undo.tsx`). Null keeps the confirmation page.
    */
   onArchiveNow?: (() => void) | null;
+  /** Enters the list's selection mode with this workspace selected; null hides the item. */
+  onSelect?: (() => void) | null;
   /** Starts the row's inline title editor; null keeps rename as a page of the menu. */
   onRenameInline: (() => void) | null;
   onClose(): void;
@@ -361,6 +364,9 @@ export function WorkspaceActionsMenu({
               }
               theme={theme}
             />
+          ) : null}
+          {onSelect ? (
+            <MenuItem label={t("selection.selectWorkspace")} icon="SquareCheck" disabled={busy} onPress={onSelect} theme={theme} />
           ) : null}
           <MenuSeparator theme={theme} />
           <MenuItem

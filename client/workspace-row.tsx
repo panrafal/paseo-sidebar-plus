@@ -33,6 +33,7 @@ import { STATUS_SLOT_GAP, STATUS_SLOT_SIZE, StatusIndicator, doneDotTone, indica
 import { lastActivityText, selectSnapshotFields, snapshotFieldText, useMinuteNow } from "./snapshot-fields";
 import { type MenuAnchor, measureAnchor } from "./popover-menu";
 import { useRowMenu } from "./row-menu";
+import { SelectionCheckbox, useRowSelection } from "./selection-checkbox";
 import { useContextMenu } from "./web";
 import type { WorkspaceMenuRequest } from "./workspace-actions";
 
@@ -552,9 +553,16 @@ export const WorkspaceRow = memo(function WorkspaceRow({
   const lastActivity = settings.showLastActivity && snapshot ? lastActivityText(snapshot, now, t) : null;
   const runningAgents = useRunningAgentCount(reference, settings.showRunningAgents);
   const archiving = workspace?.archiving ?? false;
+  /**
+   * Selection mode (see `client/selection-panel.tsx`): the row is a checkbox. A press toggles it (it opens nothing), the
+   * leading slot shows the checkbox, a checked row takes the selected fill (the open workspace does not), and there
+   * are no row buttons, right-click menu, rename or drag meanwhile.
+   */
+  const selection = useRowSelection();
+  const checked = selection?.selected.has(reference.key) ?? false;
   const openMenu = (page: WorkspaceMenuRequest["page"], anchor: MenuAnchor | null) =>
     onMenu({ reference, page, anchor, owner: rowMenu.id });
-  const contextMenuRef = useContextMenu(archiving ? null : (anchor) => openMenu("menu", anchor));
+  const contextMenuRef = useContextMenu(archiving || selection ? null : (anchor) => openMenu("menu", anchor));
   /**
    * Pointer layouts: a double click on the row renames it in place when the row shows the title or name
    * (a branch is not renamed here). The first click opens the workspace at once, as a single click does.
@@ -581,8 +589,9 @@ export const WorkspaceRow = memo(function WorkspaceRow({
    * Pointer layouts show the actions on hover (or keyboard focus) in place of the last activity, as in
    * Paseo's sidebar; the running agents chip stays. Touch shows the ⋮ always, after the last activity.
    */
-  const actionsShown = !archiving && (touch || reveal.revealed);
-  const timeShown = !archiving && lastActivity !== null && (touch || !reveal.revealed);
+  const actionsShown = !archiving && !selection && (touch || reveal.revealed);
+  const timeShown = !archiving && lastActivity !== null && (touch || selection !== null || !reveal.revealed);
+  const highlighted = selection ? checked : active;
   const buttonSize = touch ? BUTTON_TOUCH : BUTTON_POINTER;
   const fieldsOutside = outsideProject || project !== null;
   const line2Fields = rowFieldsOnLine(settings, "line2", fieldsOutside);
@@ -594,16 +603,23 @@ export const WorkspaceRow = memo(function WorkspaceRow({
   return (
     <Pressable
       ref={contextMenuRef}
-      accessibilityRole="button"
-      accessibilityLabel={t(archiving ? "a11y.archivingWorkspace" : "a11y.openWorkspace", {
-        name: titlePrefix ? `${titlePrefix}${BUCKET_PREFIX_SEPARATOR}${workspace.label}` : workspace.label,
-      })}
-      accessibilityState={{ disabled: archiving, busy: archiving }}
+      accessibilityRole={selection ? "checkbox" : "button"}
+      accessibilityLabel={
+        selection
+          ? titlePrefix
+            ? `${titlePrefix}${BUCKET_PREFIX_SEPARATOR}${workspace.label}`
+            : workspace.label
+          : t(archiving ? "a11y.archivingWorkspace" : "a11y.openWorkspace", {
+              name: titlePrefix ? `${titlePrefix}${BUCKET_PREFIX_SEPARATOR}${workspace.label}` : workspace.label,
+            })
+      }
+      accessibilityState={selection ? { checked, disabled: archiving } : { disabled: archiving, busy: archiving }}
+      aria-checked={selection ? checked : undefined}
       // While renaming, clicks in the field must not open the workspace.
       disabled={archiving || editingTitle}
-      onPress={onPress}
+      onPress={selection ? () => selection.toggle(reference.key) : onPress}
       {...(touch ? null : reveal.handlers("row"))}
-      {...pressProps}
+      {...(selection ? null : pressProps)}
       style={{
         minHeight: metrics.rowMinHeight,
         paddingVertical: metrics.rowPaddingVertical,
@@ -611,17 +627,21 @@ export const WorkspaceRow = memo(function WorkspaceRow({
         paddingLeft: indent ?? (outsideProject ? LIST_INSET + 4 : metrics.rowIndent),
         justifyContent: "center",
         gap: metrics.lineGap,
-        backgroundColor: active ? sidebarColors(theme).selected : "transparent",
+        backgroundColor: highlighted ? sidebarColors(theme).selected : "transparent",
         opacity: archiving ? 0.6 : 1,
       }}
     >
-      <HoverFill visible={!active && !archiving && reveal.revealed} theme={theme} />
+      <HoverFill visible={!highlighted && !archiving && reveal.revealed} theme={theme} />
       {tree ? <TreeLines tree={tree} metrics={metrics} theme={theme} /> : null}
       <View style={{ flexDirection: "row", alignItems: "center", gap: DOT_GAP }}>
         {archiving ? (
           <View style={{ width: STATUS_SLOT_SIZE, height: metrics.primaryLineHeight, alignItems: "center", justifyContent: "center" }}>
             {/* The smallest native spinner is 20pt; scale it to the status slot. */}
             <ActivityIndicator size="small" color={theme.colors.foregroundMuted} style={{ transform: [{ scale: 0.6 }] }} />
+          </View>
+        ) : selection ? (
+          <View style={{ width: STATUS_SLOT_SIZE, height: metrics.primaryLineHeight, alignItems: "center", justifyContent: "center" }}>
+            <SelectionCheckbox state={checked ? "checked" : "unchecked"} touch={touch} theme={theme} />
           </View>
         ) : leadingProject && !(tree?.children && (touch || reveal.revealed)) ? (
           <ProjectSlot

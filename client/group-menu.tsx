@@ -43,6 +43,7 @@ export function GroupMenu({
   collapse,
   onSort,
   onMarkRead = null,
+  onSelect = null,
   anchor,
   touch,
   onEdit,
@@ -64,6 +65,8 @@ export function GroupMenu({
   onSort: ((key: OneTimeSort) => Promise<boolean>) | null;
   /** Marks every unread workspace under the group read; null hides the item (none unread, or the app cannot). */
   onMarkRead?: (() => Promise<boolean>) | null;
+  /** Enters the list's selection mode with every workspace under the group selected; null hides the item. */
+  onSelect?: (() => void) | null;
   anchor: MenuAnchor | null;
   touch: boolean;
   onEdit(group: Group): void;
@@ -106,9 +109,14 @@ export function GroupMenu({
   const sortItem = onSort ? (
     <MenuItem label={t("groupMenu.sortBy")} icon="ArrowUpDown" disabled={busy || !ready} onPress={() => setPage("sort")} theme={theme} />
   ) : null;
-  const markReadItem = onMarkRead ? (
-    <MenuItem label={t("common.markAllRead")} icon="CircleCheck" disabled={busy} onPress={() => void run(onMarkRead)} theme={theme} />
-  ) : null;
+  const markReadItem = (
+    <>
+      {onMarkRead ? (
+        <MenuItem label={t("common.markAllRead")} icon="CircleCheck" disabled={busy} onPress={() => void run(onMarkRead)} theme={theme} />
+      ) : null}
+      {onSelect ? <MenuItem label={t("selection.selectGroup")} icon="SquareCheck" disabled={busy} onPress={onSelect} theme={theme} /> : null}
+    </>
+  );
 
   return (
     <ActionMenu

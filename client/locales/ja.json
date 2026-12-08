@@ -454,5 +454,16 @@
     "hidden": "ワークスペースを非表示にしました",
     "unhidden": "ワークスペースを再表示しました",
     "hideFailed": "ワークスペースの表示を変更できませんでした。もう一度お試しください。"
+  },
+  "selection": {
+    "title": "選択",
+    "count": "{{count}}件を選択中",
+    "done": "完了",
+    "doneA11y": "選択を終了",
+    "selectWorkspace": "ワークスペースを選択",
+    "selectGroup": "グループを選択",
+    "selectProject": "プロジェクトを選択",
+    "selectPinned": "ピン留めを選択",
+    "selectAllIn": "{{name}}内をすべて選択"
   }
 }

@@ -29,6 +29,7 @@ import { IncludeFields } from "./include-editor";
 import { LIST_INSET } from "../shared/display-settings";
 import { ROW_PROJECT_ICON_SIZE, STATUS_SLOT_GAP, STATUS_SLOT_SIZE } from "./status-indicator";
 import { useT } from "./i18n";
+import { type HeadingCheck, HeadingCheckButton } from "./selection-checkbox";
 import type { MenuAnchor } from "./popover-menu";
 import { APPLE_EMOJI_FONT, useContextMenu } from "./web";
 
@@ -742,11 +743,15 @@ export function HeadingFold({
   iconFold,
   small = false,
   muted = false,
+  check = null,
+  touch = false,
   theme,
   fontSize,
 }: {
   /** A muted heading: pass the appearance greyed (`mutedAppearance`); an emoji icon then fades too. */
   muted?: boolean;
+  /** Selection mode: the heading's checkbox takes the slot, in place of the chevron or icon. */
+  check?: HeadingCheck | null;
   collapsed: boolean;
   appearance: Appearance;
   /** The icon where the appearance has none (a project's default icon, drawn at `foldIconSize`); it takes the slot as a set icon would. */
@@ -756,6 +761,7 @@ export function HeadingFold({
   small?: boolean;
   /** Unused since the arrow of an icon heading moved after its name (`HeadingTitle`); kept for callers. */
   revealed?: boolean;
+  /** Touch layout: the larger checkbox (`check`). */
   touch?: boolean;
   theme: PluginTheme;
   fontSize: number;
@@ -763,6 +769,12 @@ export function HeadingFold({
   const hasIcon = iconFold && (appearance.icon !== null || fallbackIcon !== null);
   const showIcon = hasIcon;
   const iconSize = foldIconSize(fontSize, small);
+  if (check)
+    return (
+      <View style={{ width: FOLD_SLOT_WIDTH, marginRight: FOLD_SLOT_TRAIL, alignItems: "center", justifyContent: "center" }}>
+        <HeadingCheckButton check={check} width={FOLD_SLOT_WIDTH} touch={touch} theme={theme} />
+      </View>
+    );
   return (
     <View style={{ width: FOLD_SLOT_WIDTH, marginRight: FOLD_SLOT_TRAIL, alignItems: "center", justifyContent: "center" }}>
       {!showIcon ? (
@@ -822,6 +834,20 @@ export function HeadingTitle({
   );
 }
 
+/**
+ * Where a heading's fold arrow stands after its name (`HeadingTitle`'s `arrow`): in selection mode (`check`) always,
+ * the checkbox having taken the fold slot; else for a heading folding on its icon (`foldsIcon`); else nowhere.
+ */
+export function headingArrow(
+  check: HeadingCheck | null | undefined,
+  foldsIcon: boolean,
+  collapsed: boolean,
+  revealed: boolean,
+): { collapsed: boolean; revealed: boolean } | null {
+  if (check) return { collapsed, revealed: true };
+  return foldsIcon ? { collapsed, revealed } : null;
+}
+
 /** A heading name's color: the set color, else `fallback`. */
 export function headingNameColor(appearance: Appearance, theme: PluginTheme, fallback: string): string {
   return appearance.color ? groupColorValue(appearance.color, theme) : fallback;
@@ -848,6 +874,7 @@ export function GroupHeader({
   iconFold,
   inset = 0,
   small = false,
+  check = null,
   theme,
   fontSize,
   lineHeight,
@@ -876,15 +903,20 @@ export function GroupHeader({
   inset?: number;
   /** A subgroup: a fold-slot icon is drawn smaller than a top-level group's (see `foldIconSize`). */
   small?: boolean;
+  /**
+   * Selection mode: a checkbox in the fold slot selects the group's workspaces; the name still folds, the arrow
+   * after it. No menu, editor or drag meanwhile.
+   */
+  check?: HeadingCheck | null;
   theme: PluginTheme;
   fontSize: number;
   lineHeight: number;
 }) {
   const t = useT();
   const reveal = useHoverReveal(menuOpen);
-  const contextMenuRef = useContextMenu(onMenu);
+  const contextMenuRef = useContextMenu(check ? null : onMenu);
   // The first click already toggled: toggle back, then edit.
-  const onPress = useDoublePress(onToggle, touch ? null : () => {
+  const onPress = useDoublePress(onToggle, touch || check ? null : () => {
     onToggle();
     onEdit();
   });
@@ -900,7 +932,7 @@ export function GroupHeader({
       accessibilityState={{ expanded: !collapsed }}
       {...(touch ? null : reveal.handlers("heading"))}
       onPress={onPress}
-      {...pressProps}
+      {...(check ? null : pressProps)}
       style={{
         flexDirection: "row",
         alignItems: "center",
@@ -919,19 +951,20 @@ export function GroupHeader({
         muted={muted}
         iconFold={iconFold}
         small={small}
+        check={check}
         revealed={reveal.revealed}
         touch={touch}
         theme={theme}
         fontSize={fontSize}
       />
-      <HeadingMark appearance={appearance} muted={muted} iconFold={iconFold} theme={theme} fontSize={fontSize} />
+      <HeadingMark appearance={appearance} muted={muted} iconFold={iconFold && !check} theme={theme} fontSize={fontSize} />
       <HeadingTitle
         title={group.name}
         // The group color tints the name too; no color keeps the default text color; muted, it is grey.
         color={appearance.color ? color : muted ? theme.colors.foregroundMuted : theme.colors.foreground}
         fontSize={fontSize}
         lineHeight={lineHeight}
-        arrow={iconFold && appearance.icon !== null ? { collapsed, revealed: reveal.revealed && !touch } : null}
+        arrow={headingArrow(check, iconFold && appearance.icon !== null, collapsed, reveal.revealed && !touch)}
       />
       <HeadingTrailing
         count={count}
@@ -939,6 +972,7 @@ export function GroupHeader({
         statusCounts={collapsed ? statusCounts : null}
         expanded={!collapsed}
         actions={[{ id: "menu", icon: "EllipsisVertical", label: t("a11y.groupActions", { name: group.name }), onPress: onMenu }]}
+        inert={check !== null}
         touch={touch}
         reveal={reveal}
         theme={theme}

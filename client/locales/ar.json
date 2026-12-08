@@ -522,5 +522,16 @@
     "hidden": "تم إخفاء مساحة العمل",
     "unhidden": "تم إلغاء إخفاء مساحة العمل",
     "hideFailed": "تعذّر إخفاء مساحة العمل أو إظهارها. حاول مرة أخرى."
+  },
+  "selection": {
+    "title": "التحديد",
+    "count": "تم تحديد {{count}}",
+    "done": "تم",
+    "doneA11y": "إنهاء التحديد",
+    "selectWorkspace": "تحديد مساحة العمل",
+    "selectGroup": "تحديد المجموعة",
+    "selectProject": "تحديد المشروع",
+    "selectPinned": "تحديد المثبتة",
+    "selectAllIn": "تحديد الكل في {{name}}"
   }
 }

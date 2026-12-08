@@ -454,5 +454,16 @@
     "hidden": "워크스페이스를 숨겼습니다",
     "unhidden": "워크스페이스 숨기기를 해제했습니다",
     "hideFailed": "워크스페이스를 숨기거나 다시 표시하지 못했습니다. 다시 시도하세요."
+  },
+  "selection": {
+    "title": "선택",
+    "count": "{{count}}개 선택됨",
+    "done": "완료",
+    "doneA11y": "선택 종료",
+    "selectWorkspace": "워크스페이스 선택",
+    "selectGroup": "그룹 선택",
+    "selectProject": "프로젝트 선택",
+    "selectPinned": "고정된 항목 선택",
+    "selectAllIn": "{{name}}의 모든 항목 선택"
   }
 }

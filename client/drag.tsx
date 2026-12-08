@@ -266,6 +266,7 @@ export function useDragController({
   rowIds,
   autoOnly,
   onDrop,
+  disabled = false,
 }: {
   /**
    * Arranged entries of the top level (null) or a group or subgroup, as rendered, in display order (empty while
@@ -284,6 +285,8 @@ export function useDragController({
    */
   autoOnly(groupId: string): boolean;
   onDrop(item: DragItem, target: DropTarget): void;
+  /** No drag starts (selection mode): rows and headings only press. */
+  disabled?: boolean;
 }) {
   const scrollRef = useRef<ScrollView>(null);
   const translate = useRef(new Animated.Value(0)).current;
@@ -294,6 +297,8 @@ export function useDragController({
   live.current = { entries, groupElements, projectGroups, rowIds, autoOnly, onDrop };
   const session = useRef<Session | null>(null);
   const armedRef = useRef(false);
+  const disabledRef = useRef(disabled);
+  disabledRef.current = disabled;
   const layout = useRef({
     /** Offset and height of each element inside its parent element. */
     spans: new Map<string, Span>(),
@@ -735,11 +740,12 @@ export function useDragController({
       /** Lock scrolling while a touch drag is armed or running. */
       locked: armed || dragging !== null,
       canStart(gesture: PanResponderGestureState): boolean {
-        if (session.current) return false;
+        if (session.current || disabledRef.current) return false;
         if (IS_WEB) return Math.abs(gesture.dy) > MOVE_THRESHOLD || Math.abs(gesture.dx) > MOVE_THRESHOLD;
         return armedRef.current;
       },
       arm() {
+        if (disabledRef.current) return;
         armedRef.current = true;
         setArmed(true);
       },

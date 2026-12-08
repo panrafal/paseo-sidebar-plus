@@ -454,5 +454,16 @@
     "hidden": "已隐藏工作区",
     "unhidden": "已取消隐藏工作区",
     "hideFailed": "无法隐藏或取消隐藏工作区，请重试。"
+  },
+  "selection": {
+    "title": "选择",
+    "count": "已选择 {{count}} 个",
+    "done": "完成",
+    "doneA11y": "退出选择",
+    "selectWorkspace": "选择工作区",
+    "selectGroup": "选择分组",
+    "selectProject": "选择项目",
+    "selectPinned": "选择已固定的工作区",
+    "selectAllIn": "选择 {{name}} 中的全部"
   }
 }
