@@ -240,6 +240,7 @@
     "noIcon": "없음",
     "orEmoji": "또는 이모지",
     "emojiIcon": "이모지 아이콘",
+    "childTree": "하위 워크스페이스 묶기",
     "muteWhenEmpty": "비어 있으면 흐리게 표시",
     "projectNote": "이 프로젝트의 이름을 바꾸거나 제거하려면 설정 > 사이드바에서 Paseo 기본 사이드바로 전환하세요. Paseo는 아직 플러그인에서 이 작업을 허용하지 않습니다.",
     "newProjectGroup": "{{name}}에 새 그룹"
@@ -274,6 +275,8 @@
     "clearAll": "필터 모두 지우기"
   },
   "options": {
+    "always": "항상",
+    "never": "안 함",
     "preferences": "표시 설정",
     "show": "표시",
     "filter": "필터",

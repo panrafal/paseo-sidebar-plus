@@ -240,6 +240,7 @@
     "noIcon": "Ninguno",
     "orEmoji": "O emoji",
     "emojiIcon": "Icono emoji",
+    "childTree": "Agrupar espacios de trabajo hijos",
     "muteWhenEmpty": "Atenuar cuando esté vacío",
     "projectNote": "Para renombrar o quitar este proyecto, cambia a la barra lateral predeterminada de Paseo en Ajustes > Barra lateral. Paseo aún no permite que los plugins lo hagan.",
     "newProjectGroup": "Nuevo grupo en {{name}}"
@@ -274,6 +275,8 @@
     "clearAll": "Borrar filtros"
   },
   "options": {
+    "always": "Siempre",
+    "never": "Nunca",
     "preferences": "Preferencias de vista",
     "show": "Mostrar",
     "filter": "Filtrar",

@@ -240,6 +240,7 @@
     "noIcon": "なし",
     "orEmoji": "または絵文字",
     "emojiIcon": "絵文字アイコン",
+    "childTree": "子ワークスペースをまとめる",
     "muteWhenEmpty": "空のときは控えめに表示",
     "projectNote": "このプロジェクトの名前変更や削除は、「設定 > サイドバー」で Paseo の標準サイドバーに切り替えて行ってください。Paseo はまだプラグインにこの操作を許可していません。",
     "newProjectGroup": "{{name}} に新規グループ"
@@ -274,6 +275,8 @@
     "clearAll": "フィルターをすべてクリア"
   },
   "options": {
+    "always": "常に",
+    "never": "しない",
     "preferences": "表示設定",
     "show": "表示",
     "filter": "フィルター",

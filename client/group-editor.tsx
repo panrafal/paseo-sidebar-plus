@@ -10,6 +10,7 @@ import {
   BASE_GROUP_COLORS,
   CONDITION_FIELDS,
   type BaseGroupColor,
+  type ChildTree,
   type Condition,
   DEFAULT_INCLUDE,
   MUTED_GROUP_COLORS,
@@ -21,7 +22,7 @@ import {
 import type { IncludeChoices, StatusCounts } from "../shared/list-model";
 import { type GroupDraft, useGroups } from "./groups";
 import { useDoublePress } from "./double-press";
-import { SwitchRow, placeholderColor } from "./form-controls";
+import { type Option, Segmented, SwitchRow, placeholderColor } from "./form-controls";
 import { HeadingTrailing } from "./heading-actions";
 import { HoverFill, useHoverReveal } from "./hover-reveal";
 import { includeHasPatternErrors, normalizeSections } from "../shared/auto-include";
@@ -206,7 +207,13 @@ export function GroupIconView({
   );
 }
 
-const EMPTY_DRAFT: GroupDraft = { name: "", color: null, icon: null, include: DEFAULT_INCLUDE, muteWhenEmpty: false };
+/** The group's own "Group child workspaces": default follows its parent group, else the display preference. */
+const CHILD_TREE_OPTIONS: readonly Option<ChildTree>[] = [
+  { label: "options.default", value: "default" },
+  { label: "options.always", value: "always" },
+  { label: "options.never", value: "never" },
+];
+const EMPTY_DRAFT: GroupDraft = { name: "", color: null, icon: null, include: DEFAULT_INCLUDE, muteWhenEmpty: false, childTree: "default" };
 const SWATCH = 24;
 const ICON_CELL = 32;
 
@@ -532,7 +539,7 @@ export function GroupEditorModal({
   useEffect(() => {
     if (!open) return;
     const initial = group
-      ? { name: group.name, color: group.color, icon: group.icon, include: group.include, muteWhenEmpty: group.muteWhenEmpty }
+      ? { name: group.name, color: group.color, icon: group.icon, include: group.include, muteWhenEmpty: group.muteWhenEmpty, childTree: group.childTree }
       : EMPTY_DRAFT;
     setDraft(initial);
     setEmoji(initial.icon?.kind === "emoji" ? initial.icon.value : "");
@@ -628,6 +635,20 @@ export function GroupEditorModal({
         disabled={false}
         theme={theme}
       />
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <Text numberOfLines={1} style={{ flex: 1, color: theme.colors.foreground, fontSize: 13 }}>
+          {t("editor.childTree")}
+        </Text>
+        <Segmented
+          label={t("editor.childTree")}
+          options={CHILD_TREE_OPTIONS}
+          value={draft.childTree}
+          onChange={(childTree) => setDraft((current) => ({ ...current, childTree }))}
+          disabled={false}
+          width={228}
+          theme={theme}
+        />
+      </View>
 
       <View style={{ borderTopWidth: 1, borderTopColor: theme.colors.border, paddingTop: 8 }}>
         <IncludeFields

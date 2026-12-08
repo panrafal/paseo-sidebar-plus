@@ -1564,7 +1564,8 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
     const renderRow = (row: RowNode, scope: string): ReactNode => {
       const reference = refs.get(row.key);
       if (!reference) return null;
-      const tree: RowTree | undefined = settings.showChildWorkspaces
+      // A group can nest children with the display preference off (and the reverse): a row in a tree is one.
+      const tree: RowTree | undefined = settings.showChildWorkspaces || row.depth > 0 || row.children.length > 0
         ? {
             depth: row.depth,
             guides: row.guides,

@@ -837,10 +837,12 @@ function buildListModelOnce(input: ListModelInput): ListModel {
     prefixes?: ReadonlyMap<string, string>,
     arrangedIn: string | null = null,
     pinsOf: string | null = null,
+    /** Nest child workspaces under their parent; the display preference unless a group overrides it. */
+    nest: boolean = input.showChildren,
   ): RowContainer => {
     const inContainer = new Set(keys);
     const directParent = (key: string): string | null => {
-      if (!input.showChildren) return null;
+      if (!nest) return null;
       const parent = parentKeys.get(key);
       return parent && inContainer.has(parent) ? parent : null;
     };
@@ -1220,8 +1222,18 @@ function buildListModelOnce(input: ListModelInput): ListModel {
       if (rule) rules.set(group.id, rule);
     }
     const childKeys = new Map<string, string[]>();
-    if (input.showChildren)
-      for (const [child, parent] of parentKeys) {
+    /**
+     * A group nests child workspaces (`Group.childTree`): "always" / "never", else its parent group's choice (a
+     * subgroup), else the display preference. Its rows, included rows and virtual groups follow it, and so does
+     * inclusion through a parent (a parent it includes brings its children only when it nests them).
+     */
+    const groupNests = (group: Group, depth = 0): boolean => {
+      if (group.childTree === "always") return true;
+      if (group.childTree === "never") return false;
+      const parent = depth < 4 ? groupById.get(group.parentId ?? "") : undefined;
+      return parent && !isProjectGroup(group) ? groupNests(parent, depth + 1) : input.showChildren;
+    };
+    for (const [child, parent] of parentKeys) {
         const list = childKeys.get(parent);
         if (list) list.push(child);
         else childKeys.set(parent, [child]);
@@ -1256,7 +1268,7 @@ function buildListModelOnce(input: ListModelInput): ListModel {
           qualifiesForGroupBy(record, rule, groupBy, input.pullRequests.get(record.key))
         )
           included.add(record.key);
-      const queue = [...included];
+      const queue = groupNests(group) ? [...included] : [];
       while (queue.length > 0) {
         for (const child of childKeys.get(queue.pop() ?? "") ?? []) {
           if (included.has(child) || own.has(child) || !available.has(child)) continue;
@@ -1333,7 +1345,7 @@ function buildListModelOnce(input: ListModelInput): ListModel {
       /** A workspace as a block sort item, named `name` (its title by default). */
       const workspaceItem = (key: string, name?: string): SortItem => {
         const record = recordOf.get(key);
-        const parent = input.showChildren ? (parentKeys.get(key) ?? null) : null;
+        const parent = groupNests(group) ? (parentKeys.get(key) ?? null) : null;
         const times = record ? workspaceTimes(record) : { last: null, created: null };
         return { token: key, parent, name: name ?? (record ? labelOf(record) : key), projectRank: null, ...times };
       };
@@ -1352,7 +1364,7 @@ function buildListModelOnce(input: ListModelInput): ListModel {
       const rootOf = (key: string): string => {
         let current = key;
         const seen = new Set([key]);
-        while (input.showChildren) {
+        while (groupNests(group)) {
           const parent = parentKeys.get(current);
           if (!parent || !included.has(parent) || seen.has(parent)) break;
           seen.add(parent);
@@ -1808,7 +1820,8 @@ function buildListModelOnce(input: ListModelInput): ListModel {
       const id = groupContainerId(nodeId);
       const placed = (shownGroupRows.get(group.id) ?? []).filter((key) => !scope || homes.get(key) === scope.key);
       // The arrangement orders the group's own rows, "Manual order" or not (see `shared/arrangement.ts`).
-      const rows = container(id, inArrangedOrder(group.id, placed), id, true, true, undefined, group.id);
+      const nest = groupNests(group);
+      const rows = container(id, inArrangedOrder(group.id, placed), id, true, true, undefined, group.id, null, nest);
       const rule = rules.get(group.id);
       let auto: AutoNode | null = null;
       if (rule) {
@@ -1826,7 +1839,7 @@ function buildListModelOnce(input: ListModelInput): ListModel {
         const layout = layoutAuto(group, rule, [...matched, ...stray]);
         // A predefined order keeps them still (they can still be placed in the group, above its divider).
         const reorderable = manualAuto(group);
-        const plainRows = container(autoId, layout.plain, autoContainerId(group.id), reorderable, true, layout.prefixes);
+        const plainRows = container(autoId, layout.plain, autoContainerId(group.id), reorderable, true, layout.prefixes, null, null, nest);
         const virtualGroups = layout.buckets.map(({ bucket, keys: members }): VirtualGroupNode => {
           const vgId = virtualGroupContainerId(nodeId, bucket.key);
           const collapseId = virtualGroupCollapseId(group.id, bucket.key);
@@ -1836,7 +1849,7 @@ function buildListModelOnce(input: ListModelInput): ListModel {
             name: bucket.name,
             collapseId,
             collapsed: isCollapsed("sections", collapseId),
-            rows: container(vgId, members, virtualGroupContainerId(group.id, bucket.key), reorderable, true),
+            rows: container(vgId, members, virtualGroupContainerId(group.id, bucket.key), reorderable, true, undefined, null, null, nest),
             urgent: mostUrgent(members, indicators),
             statusCounts: statusCountsOf(members, indicators),
           };

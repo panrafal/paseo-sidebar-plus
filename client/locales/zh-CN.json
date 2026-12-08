@@ -240,6 +240,7 @@
     "noIcon": "无",
     "orEmoji": "或表情",
     "emojiIcon": "表情图标",
+    "childTree": "分组子工作区",
     "muteWhenEmpty": "为空时淡化显示",
     "projectNote": "要重命名或移除此项目，请在“设置 > 侧栏”中切换到 Paseo 默认侧栏。Paseo 目前不允许插件执行此操作。",
     "newProjectGroup": "在 {{name}} 中新建分组"
@@ -274,6 +275,8 @@
     "clearAll": "清除所有筛选"
   },
   "options": {
+    "always": "始终",
+    "never": "从不",
     "preferences": "显示偏好",
     "show": "显示",
     "filter": "筛选",

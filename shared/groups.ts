@@ -47,6 +47,10 @@ export type GroupOrder = (typeof GROUP_ORDERS)[number];
 export const GROUP_EXCLUDES = ["nowhere", "projects", "groups", "parent"] as const;
 export type GroupExclude = (typeof GROUP_EXCLUDES)[number];
 
+/** A group's own "Group child workspaces" (see `Group.childTree`). */
+export const CHILD_TREES = ["default", "always", "never"] as const;
+export type ChildTree = (typeof CHILD_TREES)[number];
+
 /** What a rule condition tests: a choice field (any of its values) or a pattern field (one regular expression). */
 export const CONDITION_FIELDS = ["host", "project", "label", "status", "title", "branch"] as const;
 export type ConditionField = (typeof CONDITION_FIELDS)[number];
@@ -172,6 +176,11 @@ const group = z.object({
   include: groupInclude.default(DEFAULT_INCLUDE),
   /** While the group shows no workspaces (its heading's count is 0), its heading is drawn in muted grey, not its color. */
   muteWhenEmpty: z.boolean().default(false),
+  /**
+   * Whether its rows nest child workspaces under their parent: "default" follows the parent group's setting (a
+   * subgroup) or the display preference "Group child workspaces"; "always" and "never" override it.
+   */
+  childTree: z.enum(CHILD_TREES).catch("default").default("default"),
 });
 export type Group = z.output<typeof group>;
 
