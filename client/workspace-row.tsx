@@ -451,6 +451,7 @@ export const WorkspaceRow = memo(function WorkspaceRow({
   indent,
   tree,
   titlePrefix = null,
+  hidden = false,
   project = null,
   pressProps,
   touch,
@@ -474,6 +475,8 @@ export const WorkspaceRow = memo(function WorkspaceRow({
    * Display only: renaming edits the real title.
    */
   titlePrefix?: string | null;
+  /** Hidden from the ⋮ menu (shown after "Show more", or while open): the title is muted. */
+  hidden?: boolean;
   /**
    * Shown outside its project's heading (Pinned, placed in or included by a group, status and label sections):
    * the project's icon leads the row, carrying the status dot. A parent row (child workspaces) shows its fold
@@ -656,7 +659,7 @@ export const WorkspaceRow = memo(function WorkspaceRow({
             style={{
               flex: 1,
               minWidth: 0,
-              color: theme.colors.foreground,
+              color: hidden ? theme.colors.foregroundMuted : theme.colors.foreground,
               fontSize: metrics.primaryFontSize,
               lineHeight: metrics.primaryLineHeight,
             }}

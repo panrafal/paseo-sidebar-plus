@@ -6,6 +6,7 @@ import type { CollapseKind } from "../shared/collapse";
 import type { DisplaySettings } from "../shared/display-settings";
 import { type Filters, hasActiveFilters, resolveFilters } from "../shared/filters";
 import type { GroupsDocument } from "../shared/groups";
+import type { HiddenStamps } from "../shared/hidden-workspaces";
 import {
   type ContainerId,
   type FilterOptions,
@@ -167,6 +168,8 @@ export interface ListModelOptions {
   activeKey: string | null;
   /** Section age cutoff in epoch ms, or null when off. */
   cutoff: number | null;
+  /** When each hidden workspace was hidden (`useHiddenWorkspaces`). */
+  hidden: HiddenStamps;
   /** PR identities (`usePullRequestIdentities`), for groups sub-grouping by pull request or stack. */
   pullRequests: ReadonlyMap<string, PullRequestIdentity>;
 }
@@ -175,7 +178,10 @@ export interface ListModelOptions {
 export function useListModel(source: ListSource, options: ListModelOptions): ListModel {
   const { settings, search } = options;
   const filtered = search !== "" || source.filtersActive;
-  /** Section caps are off while searching or filtering, and never apply to status sections. */
+  /**
+   * Section caps are off while searching or filtering, and never apply to status sections; hidden workspaces then
+   * show too.
+   */
   const capOff = filtered || settings.grouping === "status";
   const capCount = capOff ? 0 : settings.sectionRowLimit;
   const capCutoff = capOff ? null : options.cutoff;
@@ -198,7 +204,8 @@ export function useListModel(source: ListSource, options: ListModelOptions): Lis
         isCollapsed: options.isCollapsed,
         foldOverride: options.foldOverride,
         pinnedCollapsed: options.pinnedCollapsed,
-        cap: { count: capCount, cutoff: capCutoff },
+        cap: { count: capCount, cutoff: capCutoff, hiding: !capOff },
+        hidden: options.hidden,
         isRevealed: options.isRevealed,
         activeKey: options.activeKey,
         showChildren: settings.showChildWorkspaces,
@@ -222,6 +229,8 @@ export function useListModel(source: ListSource, options: ListModelOptions): Lis
       options.pinnedCollapsed,
       capCount,
       capCutoff,
+      capOff,
+      options.hidden,
       options.isRevealed,
       options.activeKey,
       options.pullRequests,

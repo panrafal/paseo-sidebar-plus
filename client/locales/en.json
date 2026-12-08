@@ -175,6 +175,8 @@
     "unpin": "Unpin",
     "pinToProject": "Pin to project",
     "unpinFromProject": "Unpin from project",
+    "hide": "Hide",
+    "unhide": "Unhide",
     "labels": "Labels",
     "archive": "Archive",
     "archiveEllipsis": "Archive…",
@@ -446,6 +448,11 @@
     "unpinFromProject": "Unpin workspace from its project",
     "pinnedToProject": "Pinned to its project",
     "unpinnedFromProject": "Unpinned from its project",
-    "pinFailed": "Couldn't change the workspace's pin. Try again."
+    "pinFailed": "Couldn't change the workspace's pin. Try again.",
+    "hide": "Hide workspace",
+    "unhide": "Unhide workspace",
+    "hidden": "Workspace hidden",
+    "unhidden": "Workspace unhidden",
+    "hideFailed": "Couldn't hide or unhide the workspace. Try again."
   }
 }

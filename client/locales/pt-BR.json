@@ -175,6 +175,8 @@
     "unpin": "Desafixar",
     "pinToProject": "Fixar no projeto",
     "unpinFromProject": "Desafixar do projeto",
+    "hide": "Ocultar",
+    "unhide": "Reexibir",
     "labels": "Rótulos",
     "archive": "Arquivar",
     "archiveEllipsis": "Arquivar…",
@@ -446,6 +448,11 @@
     "unpinFromProject": "Desafixar o espaço de trabalho do seu projeto",
     "pinnedToProject": "Fixado no seu projeto",
     "unpinnedFromProject": "Desafixado do seu projeto",
-    "pinFailed": "Não foi possível alterar a fixação do espaço de trabalho. Tente novamente."
+    "pinFailed": "Não foi possível alterar a fixação do espaço de trabalho. Tente novamente.",
+    "hide": "Ocultar espaço de trabalho",
+    "unhide": "Reexibir espaço de trabalho",
+    "hidden": "Espaço de trabalho oculto",
+    "unhidden": "Espaço de trabalho reexibido",
+    "hideFailed": "Não foi possível ocultar ou reexibir o espaço de trabalho. Tente novamente."
   }
 }

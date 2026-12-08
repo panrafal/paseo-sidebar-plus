@@ -102,7 +102,8 @@ import { useStatusChip, useStatusCountChips } from "./urgent-status";
 import { STATUS_SLOT_GAP, STATUS_TITLES, dividerTone, indicatorColor } from "./status-indicator";
 import { ViewOptionsHeader } from "./view-options";
 import { WorkspaceActionsMenu, type WorkspaceMenuRequest } from "./workspace-actions";
-import { useMoveCommands, useProjectPinCommands } from "./move-commands";
+import { useHideCommands, useMoveCommands, useProjectPinCommands } from "./move-commands";
+import { useHiddenWorkspaces } from "./hidden-workspaces";
 import { workspaceReadMarks } from "./fork-sdk";
 import { WorkspaceDescriptorFeed, useDescriptorStore, usePullRequestIdentities } from "./workspace-descriptors";
 import { type RowProject, type RowTree, WorkspaceRow } from "./workspace-row";
@@ -891,6 +892,11 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
   /** Workspaces archived without asking: hidden at once, archived when their undo bar runs out. */
   const archiveUndo = useArchiveUndo();
   const source = useListSource(settings, storedFilters, archiveUndo.hidden);
+  const recordsByKey = useMemo(() => new Map(source.records.map((record) => [record.key, record])), [source.records]);
+  /** Workspaces hidden from the ⋮ menu: behind "Show more" until they have new activity. */
+  const { hidden: hiddenStamps, setHidden } = useHiddenWorkspaces(
+    useCallback((workspaceKey: string) => recordsByKey.get(workspaceKey) ?? null, [recordsByKey]),
+  );
   const { prune: pruneArchives } = archiveUndo;
   useEffect(() => pruneArchives(source.refs), [pruneArchives, source.refs]);
   const { filters, filterOptions, hostLabels } = source;
@@ -947,6 +953,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
     isRevealed: reveal.has,
     activeKey,
     cutoff: cutoffOf(settings.sectionAgeLimitDays, now),
+    hidden: hiddenStamps,
     pullRequests,
   });
   const { refs } = source;
@@ -1070,6 +1077,15 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
   // Command Center: pin the workspace on screen to its project, or unpin it, as the ⋮ menu does.
   useProjectPinCommands({
     pin: (workspace, pinned) => pinToProject(workspace.ref.key, pinned),
+    confirm: (message) => toast.show(message, { variant: "success" }),
+    translate: (key) => t(key),
+  });
+  /** Hides a workspace behind its sections' "Show more" (true) or unhides it. Resolves false when the save failed. */
+  const hideWorkspace = (workspaceKey: string, hidden: boolean): Promise<boolean> =>
+    hidden === model.hiddenKeys.has(workspaceKey) ? Promise.resolve(true) : setHidden(workspaceKey, hidden, isGone);
+  // Command Center: hide the workspace on screen, or unhide it, as the ⋮ menu does.
+  useHideCommands({
+    hide: (workspace, hidden) => hideWorkspace(workspace.ref.key, hidden),
     confirm: (message) => toast.show(message, { variant: "success" }),
     translate: (key) => t(key),
   });
@@ -1328,7 +1344,6 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
    */
   const endsBeforeRow = (entries: readonly { readonly kind: string }[], index: number): boolean =>
     settings.indentation === "none" && entries[index + 1]?.kind === "row";
-  const recordsByKey = useMemo(() => new Map(source.records.map((record) => [record.key, record])), [source.records]);
   archiveWithoutAsking.current = settings.confirmArchive
     ? null
     : (reference) => {
@@ -1413,6 +1428,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
           indent={row.depth > 0 ? baseIndent + row.depth * childStep : options.indent}
           tree={tree}
           titlePrefix={row.titlePrefix}
+          hidden={model.hiddenKeys.has(row.key)}
           project={options.projectIcons && !sameProject ? rowProjectOf(row.key) : null}
           pressProps={draggable ? pressProps : undefined}
           touch={touch}
@@ -2418,6 +2434,8 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
           projectPin={menuFor ? model.projectPinOf(menuFor.reference.key) : null}
           onMarkAllRead={menuFor ? markFamilyRead(menuFor.reference.key) : null}
           onProjectPin={(pinned) => (menuFor ? pinToProject(menuFor.reference.key, pinned) : Promise.resolve(false))}
+          hide={menuFor ? { hidden: model.hiddenKeys.has(menuFor.reference.key) } : null}
+          onHide={(hidden) => (menuFor ? hideWorkspace(menuFor.reference.key, hidden) : Promise.resolve(false))}
           onArchiveNow={
             menuFor && archiveWithoutAsking.current
               ? () => archiveWithoutAsking.current?.(menuFor.reference)

@@ -52,6 +52,7 @@ import {
   resolveProjectGroup,
   resolveWorkspaceOrder,
 } from "./project-identity";
+import { type HiddenStamps, lastActivityOf, stillHides } from "./hidden-workspaces";
 import { resolveProjectPins } from "./project-pins";
 import { searchScore } from "./search";
 import { type WorkspaceActivity, capSectionItems } from "./section-cap";
@@ -437,6 +438,11 @@ export interface ListModel {
   readonly containers: ReadonlyMap<ContainerId, RowContainer>;
   /** Live status per workspace key. */
   readonly indicators: ReadonlyMap<string, WorkspaceIndicator>;
+  /**
+   * Workspaces hidden from the ⋮ menu with no activity since (see `shared/hidden-workspaces.ts`), whether a cap
+   * hides them right now or not (revealed, open, uncapped containers, filtered): the menu offers "Unhide" for them.
+   */
+  readonly hiddenKeys: ReadonlySet<string>;
   /** Project groupings: the project node a workspace belongs to (where "back to its project" sends it). */
   homeProjectOf(key: string): string | null;
   /** Project groupings: the group a workspace was placed in directly (moved out of its project); null when none. */
@@ -515,8 +521,13 @@ export interface ListModelInput {
    */
   foldOverride?(kind: CollapseKind, id: string): boolean | undefined;
   readonly pinnedCollapsed: boolean;
-  /** Section cap limits; the caller turns them off while filtered and in status grouping. */
-  readonly cap: { readonly count: number; readonly cutoff: number | null };
+  /**
+   * Section cap limits; the caller turns them off while filtered and in status grouping. `hiding`: hidden
+   * workspaces (`hidden`) go behind "Show more" (off with the limits).
+   */
+  readonly cap: { readonly count: number; readonly cutoff: number | null; readonly hiding?: boolean };
+  /** When each hidden workspace was hidden, by workspace key (see `shared/hidden-workspaces.ts`). */
+  readonly hidden?: HiddenStamps;
   /** The container is revealed past its cap. */
   isRevealed(containerId: ContainerId): boolean;
   /** The open workspace: always shows, even past a cap. */
@@ -766,10 +777,18 @@ function buildListModelOnce(input: ListModelInput): ListModel {
 
   const indicators = new Map<string, WorkspaceIndicator>();
   const activity = new Map<string, WorkspaceActivity>();
+  /** Last activity for hiding (prompt, status change or creation), see `lastActivityOf`. */
+  const lastActivity = new Map<string, number>();
+  const hiddenStamps = input.hidden ?? {};
+  const hiddenKeys = new Set<string>();
   for (const record of listed) {
     indicators.set(record.key, record.indicator);
     activity.set(record.key, { lastPromptAt: record.lastPromptAt, createdAt: record.createdAt });
+    const last = lastActivityOf(record);
+    lastActivity.set(record.key, last);
+    if (stillHides(hiddenStamps[record.key], last)) hiddenKeys.add(record.key);
   }
+  const hiding = input.cap.hiding === true && hiddenKeys.size > 0;
   const alwaysVisible = new Set(input.activeKey ? [input.activeKey] : []);
   const fullOrders = new Map<ContainerId, readonly string[]>();
   /** Per group node id, `autoBucketOf`'s entries. */
@@ -854,20 +873,30 @@ function buildListModelOnce(input: ListModelInput): ListModel {
     // The cap counts top-level rows: a family shows when any member is recent or open.
     const familyActivity = new Map<string, WorkspaceActivity>();
     const familyVisible = new Set<string>();
+    // Hiding works on top-level rows too: a hidden top-level row hides its family, until any member has activity
+    // newer than the hide. A hidden child under its parent follows the parent, as children do under the limits.
+    const familyHidden = new Set<string>();
     for (const [root, members] of families) {
       let latest = root;
+      let newest = Number.NEGATIVE_INFINITY;
       for (const key of members) {
         if (activityTime(key) > activityTime(latest)) latest = key;
         if (alwaysVisible.has(key)) familyVisible.add(root);
+        newest = Math.max(newest, lastActivity.get(key) ?? Number.NEGATIVE_INFINITY);
       }
       const entry = activity.get(latest);
       if (entry) familyActivity.set(root, entry);
+      if (hiding && hiddenKeys.has(root) && stillHides(hiddenStamps[root], newest)) familyHidden.add(root);
     }
+    // Containers that never cap (Pinned, a project's pinned block, search results, status sections) show hidden
+    // workspaces as any other.
     const cut = capped
       ? capSectionItems(roots, (key) => key, {
-          ...input.cap,
+          count: input.cap.count,
+          cutoff: input.cap.cutoff,
           activity: familyActivity,
           alwaysVisible: familyVisible,
+          hidden: familyHidden,
           revealed: input.isRevealed(id),
         })
       : { visible: roots, hidden: 0 };
@@ -2127,6 +2156,7 @@ function buildListModelOnce(input: ListModelInput): ListModel {
     groupNodes,
     containers,
     indicators,
+    hiddenKeys,
     homeProjectOf: (key) => homes.get(key) ?? null,
     workspaceGroupOf: (key) => placedIn.get(key) ?? null,
     workspaceGroupNodeOf: (key) => {

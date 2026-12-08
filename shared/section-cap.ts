@@ -1,4 +1,5 @@
 const DAY_MS = 86_400_000;
+const EMPTY: ReadonlySet<string> = new Set();
 
 /** Last activity of a workspace: when it was last prompted, or when it was created. */
 export interface WorkspaceActivity {
@@ -19,6 +20,11 @@ export interface SectionCapOptions {
   readonly activity: ReadonlyMap<string, WorkspaceActivity>;
   /** Keys that always show, even past the count and the age limit (the open workspace). */
   readonly alwaysVisible: ReadonlySet<string>;
+  /**
+   * Keys hidden from the ⋮ menu (see `shared/hidden-workspaces.ts`): treated as past the age limit, so they go behind
+   * "Show more" without counting toward `count`, even when both limits are off. Always-visible keys still show.
+   */
+  readonly hidden?: ReadonlySet<string>;
   /** The section is revealed past its cap. */
   readonly revealed: boolean;
 }
@@ -39,7 +45,7 @@ function activityTime(activity: WorkspaceActivity | undefined): number | null {
 
 /**
  * The rows of one section the view renders, given the count and age limits. A row shows when it is
- * always visible or passes the age limit, and within the count; always-visible rows past the count are
+ * always visible or passes the age limit and is not hidden, and within the count; always-visible rows past the count are
  * appended in order. An unparseable or missing stamp keeps the row visible rather than hiding it.
  */
 export function capSectionItems<T>(
@@ -48,10 +54,12 @@ export function capSectionItems<T>(
   options: SectionCapOptions,
 ): CappedSection<T> {
   const { count, cutoff, activity, alwaysVisible, revealed } = options;
-  if (revealed || (count <= 0 && cutoff === null)) return { visible: items, hidden: 0 };
+  const hidden = options.hidden ?? EMPTY;
+  if (revealed || (count <= 0 && cutoff === null && hidden.size === 0)) return { visible: items, hidden: 0 };
   const survivors = items.filter((item) => {
     const key = keyOf(item);
     if (alwaysVisible.has(key)) return true;
+    if (hidden.has(key)) return false;
     if (cutoff === null) return true;
     const time = activityTime(activity.get(key));
     return time === null || time >= cutoff;

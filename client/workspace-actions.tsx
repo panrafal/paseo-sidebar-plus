@@ -83,7 +83,7 @@ const byLabel = (workspace: PluginWorkspaceSnapshot) => workspace.labels;
 
 /**
  * A workspace's ⋮ actions: copy path, copy branch name, rename, mark as unread / read (forked app), pin, pin to
- * its project, labels, archive. Labels and the archive
+ * its project, labels, move to group, hide / unhide, archive. Labels and the archive
  * confirmation open as pages inside the same menu (popover on pointer layouts, sheet on touch, see
  * `ActionMenu`). Rename edits the row title in place on pointer layouts (`onRenameInline`), and is a page with
  * a field otherwise. `initialPage` "archive" opens on the confirmation, whose Cancel then closes the menu. With
@@ -100,6 +100,8 @@ export function WorkspaceActionsMenu({
   projectGroups = [],
   projectPin,
   onProjectPin,
+  hide = null,
+  onHide,
   onArchiveNow = null,
   onMarkAllRead = null,
   onClose,
@@ -127,6 +129,13 @@ export function WorkspaceActionsMenu({
   onMarkAllRead?: (() => Promise<boolean>) | null;
   /** Pins the workspace to its project (true, at the end of its pinned block) or unpins it; false when the save failed. */
   onProjectPin(pinned: boolean): Promise<boolean>;
+  /**
+   * Whether the workspace is hidden behind "Show more" (see `shared/hidden-workspaces.ts`): "Unhide" then, else
+   * "Hide". Null leaves the item out.
+   */
+  hide?: { readonly hidden: boolean } | null;
+  /** Hides the workspace (true) or unhides it; false when the save failed. */
+  onHide(hidden: boolean): Promise<boolean>;
   /**
    * "Confirm before archiving" off: Archive skips the confirmation and hands the workspace to the view, which hides
    * it and archives it after its undo bar (see `client/archive-undo.tsx`). Null keeps the confirmation page.
@@ -337,6 +346,19 @@ export function WorkspaceActionsMenu({
               icon="FolderInput"
               disabled={busy}
               onPress={() => goTo("move")}
+              theme={theme}
+            />
+          ) : null}
+          {hide ? (
+            <MenuItem
+              label={hide.hidden ? t("workspaceMenu.unhide") : t("workspaceMenu.hide")}
+              icon={hide.hidden ? "Eye" : "EyeOff"}
+              disabled={busy}
+              onPress={() =>
+                void run(async () => {
+                  if (!(await onHide(!hide.hidden))) throw new Error(t("commands.hideFailed"));
+                }, true)
+              }
               theme={theme}
             />
           ) : null}

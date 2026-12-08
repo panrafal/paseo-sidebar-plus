@@ -185,3 +185,43 @@ export function useProjectPinCommands(handlers: ProjectPinCommandHandlers): void
     };
   }, []);
 }
+
+/** What a hide command does once picked: the view's own hide, and its feedback. */
+export interface HideCommandHandlers {
+  /** Hides the workspace (true) or unhides it. Resolves false when the save failed. */
+  hide(workspace: PluginWorkspaceSnapshot, hidden: boolean): Promise<boolean>;
+  /** Shows a success toast. */
+  confirm(message: string): void;
+  translate(key: "commands.hidden" | "commands.unhidden" | "commands.hideFailed"): string;
+}
+
+/**
+ * Command Center items "Hide workspace" and "Unhide workspace" (behind its section's "Show more" until it has new
+ * activity, see `shared/hidden-workspaces.ts`) for the workspace on screen, while the view is mounted.
+ */
+export function useHideCommands(handlers: HideCommandHandlers): void {
+  const latest = useRef(handlers);
+  latest.current = handlers;
+  useEffect(() => {
+    const client = commandClient;
+    if (!client) return;
+    const item = (hidden: boolean) =>
+      client.addCommandCenterItem({
+        id: hidden ? "hide-workspace" : "unhide-workspace",
+        title: messages.message(hidden ? "commands.hide" : "commands.unhide"),
+        icon: hidden ? "EyeOff" : "Eye",
+        keywords: hidden ? ["hide", "show more", "clean up"] : ["unhide", "show"],
+        context: "workspace",
+        async onSelect({ workspace }) {
+          const { hide, confirm, translate } = latest.current;
+          // A rejected promise shows as an error toast.
+          if (!(await hide(workspace, hidden))) throw new Error(translate("commands.hideFailed"));
+          confirm(translate(hidden ? "commands.hidden" : "commands.unhidden"));
+        },
+      });
+    const removers = [item(true), item(false)];
+    return () => {
+      for (const remove of removers) remove();
+    };
+  }, []);
+}

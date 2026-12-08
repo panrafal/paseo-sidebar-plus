@@ -175,6 +175,8 @@
     "unpin": "Désépingler",
     "pinToProject": "Épingler dans le projet",
     "unpinFromProject": "Désépingler du projet",
+    "hide": "Masquer",
+    "unhide": "Afficher à nouveau",
     "labels": "Libellés",
     "archive": "Archiver",
     "archiveEllipsis": "Archiver…",
@@ -446,6 +448,11 @@
     "unpinFromProject": "Désépingler l'espace de travail de son projet",
     "pinnedToProject": "Épinglé dans son projet",
     "unpinnedFromProject": "Désépinglé de son projet",
-    "pinFailed": "Impossible de modifier l'épinglage de l'espace de travail. Réessayez."
+    "pinFailed": "Impossible de modifier l'épinglage de l'espace de travail. Réessayez.",
+    "hide": "Masquer l'espace de travail",
+    "unhide": "Afficher à nouveau l'espace de travail",
+    "hidden": "Espace de travail masqué",
+    "unhidden": "Espace de travail de nouveau affiché",
+    "hideFailed": "Impossible de masquer ou d'afficher l'espace de travail. Réessayez."
   }
 }
