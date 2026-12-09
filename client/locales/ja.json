@@ -497,5 +497,11 @@
     "selectPinned": "ピン留めを選択",
     "selectSection": "セクションを選択",
     "selectAllIn": "{{name}}内をすべて選択"
+  },
+  "errorView": {
+    "title": "Sidebar++ で問題が発生しました",
+    "retry": "再試行",
+    "copy": "詳細をコピー",
+    "copied": "コピーしました"
   }
 }

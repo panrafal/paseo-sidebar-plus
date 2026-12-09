@@ -535,5 +535,11 @@
     "selectPinned": "Выбрать закреплённые",
     "selectSection": "Выбрать раздел",
     "selectAllIn": "Выбрать всё в {{name}}"
+  },
+  "errorView": {
+    "title": "В Sidebar++ произошла ошибка",
+    "retry": "Повторить",
+    "copy": "Копировать сведения",
+    "copied": "Скопировано"
   }
 }

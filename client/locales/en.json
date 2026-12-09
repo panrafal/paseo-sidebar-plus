@@ -497,5 +497,11 @@
     "selectPinned": "Select pinned workspaces",
     "selectSection": "Select section",
     "selectAllIn": "Select all in {{name}}"
+  },
+  "errorView": {
+    "title": "Sidebar++ ran into a problem",
+    "retry": "Retry",
+    "copy": "Copy details",
+    "copied": "Copied"
   }
 }

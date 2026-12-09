@@ -497,5 +497,11 @@
     "selectPinned": "选择已固定的工作区",
     "selectSection": "选择分区",
     "selectAllIn": "选择 {{name}} 中的全部"
+  },
+  "errorView": {
+    "title": "Sidebar++ 遇到问题",
+    "retry": "重试",
+    "copy": "复制详情",
+    "copied": "已复制"
   }
 }

@@ -573,5 +573,11 @@
     "selectPinned": "تحديد المثبتة",
     "selectSection": "تحديد القسم",
     "selectAllIn": "تحديد الكل في {{name}}"
+  },
+  "errorView": {
+    "title": "واجه Sidebar++ مشكلة",
+    "retry": "إعادة المحاولة",
+    "copy": "نسخ التفاصيل",
+    "copied": "تم النسخ"
   }
 }

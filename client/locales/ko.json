@@ -497,5 +497,11 @@
     "selectPinned": "고정된 항목 선택",
     "selectSection": "섹션 선택",
     "selectAllIn": "{{name}}의 모든 항목 선택"
+  },
+  "errorView": {
+    "title": "Sidebar++에 문제가 발생했습니다",
+    "retry": "다시 시도",
+    "copy": "세부 정보 복사",
+    "copied": "복사됨"
   }
 }

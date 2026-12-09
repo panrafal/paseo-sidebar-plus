@@ -497,5 +497,11 @@
     "selectPinned": "Seleccionar los fijados",
     "selectSection": "Seleccionar sección",
     "selectAllIn": "Seleccionar todo en {{name}}"
+  },
+  "errorView": {
+    "title": "Sidebar++ tuvo un problema",
+    "retry": "Reintentar",
+    "copy": "Copiar detalles",
+    "copied": "Copiado"
   }
 }
