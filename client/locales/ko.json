@@ -167,6 +167,8 @@
     "fallbackTitle": "워크스페이스",
     "renameTitle": "워크스페이스 이름 변경",
     "archiveTitle": "워크스페이스 보관",
+    "copyDetails": "세부 정보 복사",
+    "copiedDetails": "워크스페이스 세부 정보를 복사했습니다",
     "copyBranch": "브랜치 이름 복사",
     "copiedBranch": "브랜치 이름을 복사했습니다",
     "rename": "이름 변경",

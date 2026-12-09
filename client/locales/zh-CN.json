@@ -167,6 +167,8 @@
     "fallbackTitle": "工作区",
     "renameTitle": "重命名工作区",
     "archiveTitle": "归档工作区",
+    "copyDetails": "复制详情",
+    "copiedDetails": "已复制工作区详情",
     "copyBranch": "复制分支名",
     "copiedBranch": "已复制分支名",
     "rename": "重命名",

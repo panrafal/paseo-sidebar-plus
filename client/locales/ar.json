@@ -203,6 +203,8 @@
     "fallbackTitle": "مساحة العمل",
     "renameTitle": "إعادة تسمية مساحة العمل",
     "archiveTitle": "أرشفة مساحة العمل",
+    "copyDetails": "نسخ التفاصيل",
+    "copiedDetails": "تم نسخ تفاصيل مساحة العمل",
     "copyBranch": "نسخ اسم الفرع",
     "copiedBranch": "تم نسخ اسم الفرع",
     "rename": "إعادة تسمية",

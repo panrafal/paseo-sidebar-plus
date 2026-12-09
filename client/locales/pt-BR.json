@@ -167,6 +167,8 @@
     "fallbackTitle": "Espaço de trabalho",
     "renameTitle": "Renomear espaço",
     "archiveTitle": "Arquivar espaço",
+    "copyDetails": "Copiar detalhes",
+    "copiedDetails": "Detalhes do workspace copiados",
     "copyBranch": "Copiar nome do branch",
     "copiedBranch": "Nome do branch copiado",
     "rename": "Renomear",

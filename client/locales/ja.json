@@ -167,6 +167,8 @@
     "fallbackTitle": "ワークスペース",
     "renameTitle": "ワークスペース名を変更",
     "archiveTitle": "ワークスペースをアーカイブ",
+    "copyDetails": "詳細をコピー",
+    "copiedDetails": "ワークスペースの詳細をコピーしました",
     "copyBranch": "ブランチ名をコピー",
     "copiedBranch": "ブランチ名をコピーしました",
     "rename": "名前を変更",

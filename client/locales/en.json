@@ -167,6 +167,8 @@
     "fallbackTitle": "Workspace",
     "renameTitle": "Rename workspace",
     "archiveTitle": "Archive workspace",
+    "copyDetails": "Copy details",
+    "copiedDetails": "Copied the workspace's details",
     "copyBranch": "Copy branch name",
     "copiedBranch": "Copied branch name",
     "rename": "Rename",

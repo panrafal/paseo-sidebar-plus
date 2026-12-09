@@ -1,6 +1,8 @@
 import type { PluginTheme, PluginWorkspaceSnapshot } from "@getpaseo/plugin";
 import type { WorkspaceRef } from "@getpaseo/plugin/client";
-import { usePaseo, useWorkspace, useWorkspaces } from "@getpaseo/plugin/client";
+import { useHosts, usePaseo, useWorkspace, useWorkspaces } from "@getpaseo/plugin/client";
+import { workspaceDetailsText } from "./workspace-details";
+import { useWorkspaceDescriptor } from "./workspace-descriptors";
 import { Icon, copyText, useToast } from "@getpaseo/plugin/client/ui";
 import { useEffect, useMemo, useState } from "react";
 import { Text, View } from "react-native";
@@ -42,6 +44,8 @@ interface MenuTarget {
   directory: string;
   branch: string | null;
   hostId: string;
+  id: string;
+  project: string;
   pinned: boolean;
   labels: readonly string[];
   indicator: PluginWorkspaceSnapshot["indicator"];
@@ -54,6 +58,8 @@ function selectTarget(workspace: PluginWorkspaceSnapshot): MenuTarget {
     directory: workspace.directory,
     branch: workspace.branch,
     hostId: workspace.hostId,
+    id: workspace.id,
+    project: workspace.projectDisplayName,
     pinned: workspace.pinnedAt !== null,
     labels: workspace.labels,
     indicator: workspace.indicator,
@@ -69,6 +75,8 @@ function sameTarget(left: MenuTarget | null, right: MenuTarget | null): boolean 
     left.directory === right.directory &&
     left.branch === right.branch &&
     left.hostId === right.hostId &&
+    left.id === right.id &&
+    left.project === right.project &&
     left.pinned === right.pinned &&
     left.indicator === right.indicator &&
     left.labels.join("\n") === right.labels.join("\n")
@@ -214,6 +222,9 @@ export function WorkspaceActionsMenu({
     }
   };
 
+  const hosts = useHosts();
+  const descriptor = useWorkspaceDescriptor(reference ?? { kind: "workspace", hostId: "", id: "", key: "" });
+  const pullRequest = reference ? (descriptor?.githubRuntime?.pullRequest ?? null) : null;
   const copy = (text: string, message: string) =>
     void run(async () => {
       await copyText(text);
@@ -270,6 +281,27 @@ export function WorkspaceActionsMenu({
             icon="Copy"
             disabled={busy}
             onPress={() => copy(target.directory, t("common.copiedPath"))}
+            theme={theme}
+          />
+          <MenuItem
+            label={t("workspaceMenu.copyDetails")}
+            icon="ClipboardList"
+            disabled={busy}
+            onPress={() =>
+              copy(
+                workspaceDetailsText({
+                  name: target.title,
+                  project: target.project,
+                  host: hosts.find((host) => host.serverId === target.hostId)?.label ?? target.hostId,
+                  path: target.directory,
+                  pullRequest: pullRequest
+                    ? { number: pullRequest.number ?? null, url: pullRequest.url || null }
+                    : null,
+                  id: target.id,
+                }),
+                t("workspaceMenu.copiedDetails"),
+              )
+            }
             theme={theme}
           />
           {target.branch ? (

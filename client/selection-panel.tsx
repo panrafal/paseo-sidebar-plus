@@ -1,6 +1,7 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import { type WorkspaceRef, usePaseo, useWorkspaces } from "@getpaseo/plugin/client";
 import { Icon, copyText, useToast } from "@getpaseo/plugin/client/ui";
+import { workspaceDetailsText } from "./workspace-details";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import type { WorkspaceRecord } from "../shared/list-model";
@@ -197,21 +198,16 @@ export function SelectionPanel({
     [directoryGroups],
   );
   const copy = async () => {
-    const blocks = selected.map(({ record }) => {
-      const pr = pullRequestOf(record);
-      const fields: [string, string | null | undefined][] = [
-        ["Name", titleOf(record)],
-        ["Project", record.projectName],
-        ["Host", hostLabel(record.hostId)],
-        ["Path", directories.get(record.key)],
-        ["PR", pr ? [pr.number !== null ? `#${pr.number}` : null, pr.url].filter(Boolean).join(" ") : null],
-        ["ID", record.id],
-      ];
-      return fields
-        .filter((field): field is [string, string] => typeof field[1] === "string" && field[1].length > 0)
-        .map(([name, value]) => `${name}: ${value}`)
-        .join("\n");
-    });
+    const blocks = selected.map(({ record }) =>
+      workspaceDetailsText({
+        name: titleOf(record),
+        project: record.projectName,
+        host: hostLabel(record.hostId),
+        path: directories.get(record.key) ?? null,
+        pullRequest: pullRequestOf(record),
+        id: record.id,
+      }),
+    );
     try {
       await copyText(blocks.join("\n\n"));
       toast.show(t("selection.copied", { count: blocks.length }), { variant: "success" });

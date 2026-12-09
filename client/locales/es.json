@@ -167,6 +167,8 @@
     "fallbackTitle": "Espacio de trabajo",
     "renameTitle": "Renombrar espacio",
     "archiveTitle": "Archivar espacio",
+    "copyDetails": "Copiar detalles",
+    "copiedDetails": "Se copiaron los detalles del espacio de trabajo",
     "copyBranch": "Copiar nombre de rama",
     "copiedBranch": "Nombre de rama copiado",
     "rename": "Renombrar",
