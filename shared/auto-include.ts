@@ -128,7 +128,9 @@ export function compileInclude(include: GroupInclude): CompiledInclude | null {
             invalid = true;
           }
         }
-        return { field: condition.field, values: new Set(condition.values), pattern, not: condition.not };
+        // Labels match case-insensitively (and with spaces collapsed), as label keys do; "" stays Unlabelled.
+      const values = condition.field === "label" ? condition.values.map((value) => (value === UNLABELLED_KEY ? value : labelKey(value))) : condition.values;
+      return { field: condition.field, values: new Set(values), pattern, not: condition.not };
       }),
       name: section.name,
     }),
