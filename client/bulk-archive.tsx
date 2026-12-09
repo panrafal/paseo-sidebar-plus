@@ -12,6 +12,7 @@ import { useMinuteNow } from "./snapshot-fields";
 import { StatusIndicator } from "./status-indicator";
 import { BackButton } from "./popover-menu";
 import { descriptorKey, useDescriptorLookup } from "./workspace-descriptors";
+import { normalizeIndicator } from "../shared/indicator";
 
 type Snapshot = PluginWorkspaceSnapshot;
 
@@ -44,7 +45,7 @@ function byTimeDesc(a: string | null, b: string | null): number {
 const byStatusTime = (a: Snapshot, b: Snapshot) =>
   byTimeDesc(a.statusEnteredAt, b.statusEnteredAt) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
 const perWorkspace = (workspace: Snapshot) => ({ key: workspace.ref.key, title: workspace.title ?? workspace.name });
-const byIndicator = (workspace: Snapshot) => workspace.indicator;
+const byIndicator = (workspace: Snapshot) => normalizeIndicator(workspace.indicator);
 
 function isIdle(workspace: Snapshot, now: number): boolean {
   const last = workspace.lastPromptAt ?? workspace.createdAt;
@@ -70,7 +71,7 @@ interface RowData {
 const selectRow = (workspace: Snapshot): RowData => ({
   title: workspace.title ?? workspace.name,
   branch: workspace.branch,
-  indicator: workspace.indicator,
+  indicator: normalizeIndicator(workspace.indicator),
   kind: workspace.kind,
 });
 const sameRow = (left: RowData | null, right: RowData | null) =>

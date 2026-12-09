@@ -23,6 +23,7 @@ import {
   menuRowMetrics,
   useMenuPresentation,
 } from "./popover-menu";
+import { normalizeIndicator } from "../shared/indicator";
 
 type Page = "menu" | "rename" | "labels" | "archive" | "move";
 /** Pages the menu can open on: the menu, or straight on the archive confirmation (a row's archive button). */
@@ -62,7 +63,7 @@ function selectTarget(workspace: PluginWorkspaceSnapshot): MenuTarget {
     project: workspace.projectDisplayName,
     pinned: workspace.pinnedAt !== null,
     labels: workspace.labels,
-    indicator: workspace.indicator,
+    indicator: normalizeIndicator(workspace.indicator),
   };
 }
 

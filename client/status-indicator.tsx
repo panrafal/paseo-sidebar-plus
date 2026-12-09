@@ -4,6 +4,7 @@ import { memo, useEffect } from "react";
 import { Animated, Easing, Platform, View } from "react-native";
 import { sidebarColors, themeScheme } from "./fork-sdk";
 import { type MessageKey, useT } from "./i18n";
+import { normalizeIndicator } from "../shared/indicator";
 
 /** Status section names, as in Paseo's sidebar (`sidebar.statusBucket.*`). */
 export const STATUS_TITLES: Record<WorkspaceIndicator, MessageKey> = {
@@ -205,7 +206,7 @@ export const StatusIndicator = memo(function StatusIndicator({
   }
   return (
     <View
-      accessibilityLabel={t("a11y.status", { status: t(`status.${indicator}`) })}
+      accessibilityLabel={t("a11y.status", { status: t(`status.${normalizeIndicator(indicator)}`) })}
       style={{ width: STATUS_SLOT_SIZE, height, flexShrink: 0, alignItems: "center", justifyContent: "center" }}
     >
       {content}

@@ -15,6 +15,7 @@ import {
   buildListModel,
   filterOptionsOf,
 } from "../shared/list-model";
+import { normalizeIndicator } from "../shared/indicator";
 
 type Snapshot = PluginWorkspaceSnapshot;
 
@@ -35,7 +36,7 @@ function recordFields(workspace: Snapshot) {
     workspace.createdAt,
     workspace.lastPromptAt,
     workspace.statusEnteredAt,
-    workspace.indicator,
+    normalizeIndicator(workspace.indicator),
     workspace.background,
   ] as const;
 }

@@ -36,6 +36,7 @@ import { useRowMenu } from "./row-menu";
 import { SelectionCheckbox, pressOrSelect, useModifierSelect, useRowSelection, RowIdContext } from "./selection-checkbox";
 import { useContextMenu } from "./web";
 import type { WorkspaceMenuRequest } from "./workspace-actions";
+import { normalizeIndicator } from "../shared/indicator";
 
 type Navigation = PluginSidebarViewProps["navigation"];
 
@@ -175,7 +176,7 @@ function ChildrenToggle({
       accessibilityRole="button"
       accessibilityLabel={`${t(toggle.collapsed ? "a11y.expandChildren" : "a11y.collapseChildren", { name })}, ${t(
         "a11y.status",
-        { status: t(`status.${indicator}`) },
+        { status: t(`status.${normalizeIndicator(indicator)}`) },
       )}`}
       accessibilityState={{ expanded: !toggle.collapsed }}
       {...reveal?.handlers("childrenToggle")}
@@ -236,7 +237,7 @@ function ProjectSlot({
     : { surface, overlay: hovered ? sidebarColors(theme).hover : null };
   return (
     <View
-      accessibilityLabel={t("a11y.status", { status: t(`status.${indicator}`) })}
+      accessibilityLabel={t("a11y.status", { status: t(`status.${normalizeIndicator(indicator)}`) })}
       style={{ width: STATUS_SLOT_SIZE, height, flexShrink: 0, alignItems: "center", justifyContent: "center" }}
     >
       <ProjectStatusIcon
@@ -517,7 +518,7 @@ export const WorkspaceRow = memo(function WorkspaceRow({
         : titleSource === "branch"
           ? (item.branch ?? item.title ?? item.name)
           : (item.title ?? item.name),
-    indicator: item.indicator,
+    indicator: normalizeIndicator(item.indicator),
     kind: item.kind,
     additions: item.diffStat?.additions ?? 0,
     deletions: item.diffStat?.deletions ?? 0,

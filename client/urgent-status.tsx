@@ -2,6 +2,7 @@ import type { PluginTheme, WorkspaceIndicator } from "@getpaseo/plugin";
 import { useT } from "./i18n";
 import type { StatusCounts } from "../shared/list-model";
 import { indicatorColor } from "./status-indicator";
+import { normalizeIndicator } from "../shared/indicator";
 
 /**
  * A collapsed heading's count chip, tinted with its most urgent status (attention green, needs input yellow,
@@ -16,7 +17,7 @@ export function useStatusChip(
   if (!status || status === "done") return {};
   return {
     color: indicatorColor(theme, status),
-    accessibilityLabel: `${count}, ${t("a11y.status", { status: t(`status.${status}`) })}`,
+    accessibilityLabel: `${count}, ${t("a11y.status", { status: t(`status.${normalizeIndicator(status)}`) })}`,
   };
 }
 
