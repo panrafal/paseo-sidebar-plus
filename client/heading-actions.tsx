@@ -143,6 +143,8 @@ export function HeadingTrailing({
       // width, so the chips stay drawn (transparent) while the buttons show, and nothing moves on hover.
       <View style={{ alignItems: "flex-end" }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: BUTTON_GAP }}>
+          {/* Hovered, the chips stay, before the buttons (the same tree, so the buttons keep their hover). */}
+          {reveal.revealed ? <StatusCountColumn {...perStatus} theme={theme} /> : null}
           {actions.map((action) => (
             <HeadingButton key={action.id} action={action} visible={reveal.revealed} reveal={reveal} inert={inert} theme={theme} />
           ))}
@@ -151,6 +153,7 @@ export function HeadingTrailing({
           <StatusCountColumn
             {...perStatus}
             accessibilityLabel={reveal.revealed ? undefined : perStatus.accessibilityLabel}
+            // The column's width while not hovered; hovered, the chips show before the buttons instead.
             style={{ opacity: reveal.revealed ? 0 : 1 }}
             theme={theme}
           />
@@ -159,6 +162,8 @@ export function HeadingTrailing({
     );
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: BUTTON_GAP }}>
+      {/* Hovered, the count stays, before the buttons (the same tree, so the buttons keep their hover). */}
+      {count !== null && reveal.revealed ? <CountChip count={count} {...chip} theme={theme} /> : null}
       {actions.map((action) => (
         <HeadingButton key={action.id} action={action} visible={reveal.revealed} reveal={reveal} inert={inert} theme={theme} />
       ))}
