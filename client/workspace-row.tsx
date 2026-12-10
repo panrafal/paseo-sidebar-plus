@@ -37,6 +37,7 @@ import { SelectionCheckbox, pressOrSelect, useModifierSelect, useRowSelection, R
 import { useContextMenu } from "./web";
 import type { WorkspaceMenuRequest } from "./workspace-actions";
 import { normalizeIndicator } from "../shared/indicator";
+import { useFirstAgentTitle } from "./agent-titles";
 
 type Navigation = PluginSidebarViewProps["navigation"];
 
@@ -509,15 +510,17 @@ export const WorkspaceRow = memo(function WorkspaceRow({
   // While its menu is open the row keeps its actions and hover fill: the popover covers the row.
   const reveal = useHoverReveal(rowMenu.menuOpen);
   const titleSource = settings.title;
+  // No title of its own: its first agent's title rather than its name (often just its branch).
+  const agentTitle = useFirstAgentTitle(reference.key);
   const workspace = useWorkspace(reference, (item) => ({
-    title: item.title ?? item.name,
+    title: item.title ?? agentTitle ?? item.name,
     name: item.name,
     label:
       titleSource === "name"
         ? item.name
         : titleSource === "branch"
-          ? (item.branch ?? item.title ?? item.name)
-          : (item.title ?? item.name),
+          ? (item.branch ?? item.title ?? agentTitle ?? item.name)
+          : (item.title ?? agentTitle ?? item.name),
     indicator: normalizeIndicator(item.indicator),
     kind: item.kind,
     additions: item.diffStat?.additions ?? 0,

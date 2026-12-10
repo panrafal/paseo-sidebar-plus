@@ -104,6 +104,7 @@ import { WorkspaceActionsMenu, type WorkspaceMenuRequest } from "./workspace-act
 import { useHideCommands, useMoveCommands, useProjectPinCommands } from "./move-commands";
 import { useHiddenWorkspaces } from "./hidden-workspaces";
 import { workspaceReadMarks } from "./fork-sdk";
+import { AgentTitlesContext } from "./agent-titles";
 import { WorkspaceDescriptorFeed, descriptorKey, useDescriptorStore, usePullRequestIdentities } from "./workspace-descriptors";
 import { type RowProject, type RowTree, WorkspaceRow } from "./workspace-row";
 import { SearchBox } from "./search-box";
@@ -2322,6 +2323,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
         <RowSurfaceContext.Provider value={surface}>
         <RowMenuContext.Provider value={rowMenus}>
         <RowSelectionContext.Provider value={rowSelection}>
+        <AgentTitlesContext.Provider value={source.agentTitles}>
         <ModifierSelectContext.Provider value={stableSelectByModifier}>
           <View ref={viewportRef} collapsable={false} style={{ flex: 1 }}>
             <ScrollView
@@ -2542,6 +2544,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
             />
           ) : null}
         </ModifierSelectContext.Provider>
+        </AgentTitlesContext.Provider>
         </RowSelectionContext.Provider>
         </RowMenuContext.Provider>
         </RowSurfaceContext.Provider>

@@ -3,6 +3,7 @@ import type { WorkspaceRef } from "@getpaseo/plugin/client";
 import { useHosts, usePaseo, useWorkspace, useWorkspaces } from "@getpaseo/plugin/client";
 import { workspaceDetailsText } from "./workspace-details";
 import { useWorkspaceDescriptor } from "./workspace-descriptors";
+import { useFirstAgentTitle } from "./agent-titles";
 import { Icon, copyText, useToast } from "@getpaseo/plugin/client/ui";
 import { useEffect, useMemo, useState } from "react";
 import { Text, View } from "react-native";
@@ -41,6 +42,8 @@ export interface WorkspaceMenuRequest {
 
 interface MenuTarget {
   title: string;
+  /** The workspace has a title of its own (not its name standing in). */
+  hasTitle: boolean;
   name: string;
   directory: string;
   branch: string | null;
@@ -55,6 +58,7 @@ interface MenuTarget {
 function selectTarget(workspace: PluginWorkspaceSnapshot): MenuTarget {
   return {
     title: workspace.title ?? workspace.name,
+    hasTitle: workspace.title !== null,
     name: workspace.name,
     directory: workspace.directory,
     branch: workspace.branch,
@@ -76,6 +80,7 @@ function sameTarget(left: MenuTarget | null, right: MenuTarget | null): boolean 
     left.directory === right.directory &&
     left.branch === right.branch &&
     left.hostId === right.hostId &&
+    left.hasTitle === right.hasTitle &&
     left.id === right.id &&
     left.project === right.project &&
     left.pinned === right.pinned &&
@@ -162,7 +167,13 @@ export function WorkspaceActionsMenu({
   const paseo = usePaseo();
   const toast = useToast();
   // A hook needs a ref every render; the snapshot of an unknown ref is null.
-  const target = useWorkspace(reference ?? "", selectTarget, sameTarget);
+  const ownTarget = useWorkspace(reference ?? "", selectTarget, sameTarget);
+  // Without a title of its own, the menu names it by its first agent's title, as its row does.
+  const agentTitle = useFirstAgentTitle(reference?.key ?? "");
+  const target = useMemo(
+    () => (ownTarget && !ownTarget.hasTitle && agentTitle ? { ...ownTarget, title: agentTitle } : ownTarget),
+    [ownTarget, agentTitle],
+  );
   const [page, setPage] = useState<Page>("menu");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

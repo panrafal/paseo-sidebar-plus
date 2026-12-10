@@ -16,6 +16,7 @@ import {
   filterOptionsOf,
 } from "../shared/list-model";
 import { normalizeIndicator } from "../shared/indicator";
+import { useFirstAgentTitles } from "./agent-titles";
 
 type Snapshot = PluginWorkspaceSnapshot;
 
@@ -125,6 +126,8 @@ export interface ListSource {
   readonly hostOrder: readonly string[];
   /** Filters narrow the list. */
   readonly filtersActive: boolean;
+  /** Per workspace key, its first agent's title (see `useFirstAgentTitles`), for rows without a title. */
+  readonly agentTitles: ReadonlyMap<string, string>;
 }
 
 /**
@@ -133,7 +136,19 @@ export interface ListSource {
  */
 export function useListSource(settings: DisplaySettings, storedFilters: Filters, pendingArchive: ReadonlySet<string>): ListSource {
   const hosts = useHosts();
-  const { records: allRecords, refs } = useWorkspaceRecords();
+  const { records: listedRecords, refs } = useWorkspaceRecords();
+  const agentTitles = useFirstAgentTitles();
+  // A workspace without a title of its own goes by its first agent's title (search, sorting, rules and rows alike).
+  const allRecords = useMemo(
+    () =>
+      agentTitles.size === 0
+        ? listedRecords
+        : listedRecords.map((record) => {
+            const agentTitle = record.title ? undefined : agentTitles.get(record.key);
+            return agentTitle ? { ...record, title: agentTitle } : record;
+          }),
+    [listedRecords, agentTitles],
+  );
   const records = useMemo(
     () => (pendingArchive.size === 0 ? allRecords : allRecords.filter((record) => !pendingArchive.has(record.key))),
     [allRecords, pendingArchive],
@@ -150,8 +165,8 @@ export function useListSource(settings: DisplaySettings, storedFilters: Filters,
       labels: new Set(filterOptions.labels.map((label) => label.key)),
     });
     const filtersActive = hasActiveFilters(filters);
-    return { records, refs, pendingArchive, filters, filterOptions, hostLabels, hostOrder, filtersActive };
-  }, [hostOrder, hostLabels, storedFilters, records, refs, pendingArchive, settings.showBackground]);
+    return { records, refs, pendingArchive, filters, filterOptions, hostLabels, hostOrder, filtersActive, agentTitles };
+  }, [hostOrder, hostLabels, storedFilters, records, refs, pendingArchive, settings.showBackground, agentTitles]);
 }
 
 export interface ListModelOptions {
