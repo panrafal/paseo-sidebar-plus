@@ -211,6 +211,7 @@
   },
   "groupMenu": {
     "fallbackTitle": "Группа",
+    "moveGroup": "Переместить группу…",
     "editGroup": "Изменить группу…",
     "editSubgroup": "Изменить подгруппу…",
     "newSubgroup": "Новая подгруппа…",
@@ -246,7 +247,8 @@
   },
   "move": {
     "title": "Переместить {{name}}",
-    "makeTopLevel": "Сделать группой верхнего уровня"
+    "topLevel": "Верхний уровень",
+    "hasSubgroups": "Есть подгруппы"
   },
   "editor": {
     "newGroup": "Новая группа",

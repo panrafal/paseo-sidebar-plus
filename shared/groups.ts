@@ -1,5 +1,6 @@
 import { defineSettings } from "@getpaseo/plugin";
 import { z } from "zod";
+import { type ArrangedGrouping, arrangementKey, groupToken, withGroupOrder } from "./arrangement";
 import { projectNameKey } from "./project-identity";
 
 /** The palette's full-strength colors. */
@@ -308,6 +309,60 @@ export function topLevelGroups(doc: GroupsDocument): Group[] {
 /** A top-level group's subgroups, in display order. */
 export function subgroupsOf(doc: GroupsDocument, groupId: string): Group[] {
   return doc.groups.filter((entry) => entry.parentId === groupId && parentOf(doc, entry)?.id === groupId);
+}
+
+/**
+ * The group can move under the top-level group `parentId`, or to the top level (null): not a project group (it stays
+ * in its project), and, to become a subgroup, without subgroups of its own (groups nest one level) and under another
+ * top-level group.
+ */
+export function canMoveGroup(doc: GroupsDocument, id: string, parentId: string | null): boolean {
+  const moved = doc.groups.find((entry) => entry.id === id);
+  if (!moved || isProjectGroup(moved)) return false;
+  if (parentId === null) return true;
+  const parent = doc.groups.find((entry) => entry.id === parentId);
+  return (
+    parent !== undefined &&
+    parent.id !== id &&
+    !isProjectGroup(parent) &&
+    parentOf(doc, parent) === null &&
+    subgroupsOf(doc, id).length === 0
+  );
+}
+
+/**
+ * The document with the group moved under `parentId` (null: to the top level), its contents (projects, placed
+ * workspaces, rule, own arrangements) unchanged; unchanged when it cannot move there (`canMoveGroup`). Its token
+ * leaves the old container's lists in both project groupings. With `placement`, the new container's list in that
+ * grouping becomes `placement.order` (which names the group), and the groups array follows it (as a drag does);
+ * without it, and in the other grouping, the group takes its default slot: last among the container's groups.
+ */
+export function withGroupMoved(
+  doc: GroupsDocument,
+  id: string,
+  parentId: string | null,
+  placement?: { readonly grouping: ArrangedGrouping; readonly order: readonly string[] },
+): GroupsDocument {
+  if (!canMoveGroup(doc, id, parentId)) return doc;
+  const moved = doc.groups.find((entry) => entry.id === id) as Group;
+  const from = parentOf(doc, moved)?.id ?? null;
+  const token = groupToken(id);
+  const arrangement = { ...doc.arrangement };
+  let groups = doc.groups;
+  if (from === parentId && !placement) return doc;
+  if (from !== parentId) {
+    for (const grouping of ["project", "projectName"] as const) {
+      const key = arrangementKey(grouping, from);
+      const list = arrangement[key];
+      if (list?.includes(token)) arrangement[key] = list.filter((entry) => entry !== token);
+    }
+    groups = [...doc.groups.filter((entry) => entry.id !== id), { ...moved, parentId }];
+  }
+  if (placement) {
+    groups = withGroupOrder(groups, placement.order);
+    arrangement[arrangementKey(placement.grouping, parentId)] = [...placement.order];
+  }
+  return { ...doc, groups, arrangement };
 }
 
 /** The top-level group a project shows under (its group, or that group's parent), or null when ungrouped. */

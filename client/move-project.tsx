@@ -1,6 +1,6 @@
 import type { PluginTheme } from "@getpaseo/plugin";
-import { useEffect, useState } from "react";
-import { View } from "react-native";
+import { type ReactNode, useEffect, useState } from "react";
+import { Text, View } from "react-native";
 import { type Group, parentOf, subgroupsOf, topLevelGroups } from "../shared/groups";
 import { resolveProjectGroup } from "../shared/project-identity";
 import { GroupIconView, groupColorValue } from "./group-editor";
@@ -32,6 +32,7 @@ function GroupChoice({
   selected,
   disabled,
   indent,
+  trailing,
   onPress,
   theme,
 }: {
@@ -41,6 +42,8 @@ function GroupChoice({
   selected: boolean;
   disabled: boolean;
   indent?: number;
+  /** After the label (a note on a disabled choice). */
+  trailing?: ReactNode;
   onPress(): void;
   theme: PluginTheme;
 }) {
@@ -55,6 +58,7 @@ function GroupChoice({
       checked={selected}
       disabled={disabled}
       indent={indent}
+      trailing={trailing}
       onPress={onPress}
       theme={theme}
       leading={
@@ -230,49 +234,71 @@ export function MoveWorkspaceChoices({
 }
 
 /**
- * "Move to group" page of a subgroup's menu: the other top-level groups, and Make top-level. Picking an option
- * saves and closes the menu (`onDone`).
+ * "Move group" page of a group's menu: Top level (for a subgroup), then every other top-level group as its parent.
+ * A top-level group with subgroups cannot become a subgroup (groups nest one level): its choices are disabled, with
+ * a note. Picking an option moves it there (`onMove`: last in that container), saves and closes the menu (`onDone`).
  */
-export function MoveGroupChoices({ group, onDone, theme }: { group: Group; onDone(): void; theme: PluginTheme }) {
+export function MoveGroupChoices({
+  group,
+  onMove,
+  onDone,
+  theme,
+}: {
+  group: Group;
+  /** Moves the group under a top-level group, or to the top level (null); resolves false when the save failed. */
+  onMove(parentId: string | null): Promise<boolean>;
+  onDone(): void;
+  theme: PluginTheme;
+}) {
   const t = useT();
-  const { state, groups, moveGroup } = useGroups();
+  const { state, groups } = useGroups();
   const [busy, setBusy] = useState(false);
   useEffect(() => setBusy(false), [group.id]);
 
   const current = parentOf(groups, group)?.id ?? null;
+  const hasSubgroups = current === null && subgroupsOf(groups, group.id).length > 0;
   const disabled = state.status !== "ready" || busy;
   const choose = async (parentId: string | null) => {
     if (parentId === current) return onDone();
     setBusy(true);
-    const ok = await moveGroup(group.id, parentId);
+    const ok = await onMove(parentId);
     setBusy(false);
     if (ok) onDone();
   };
+  const parents = topLevelGroups(groups).filter((entry) => entry.id !== group.id);
+  const note = hasSubgroups ? (
+    <Text numberOfLines={1} style={{ color: theme.colors.foregroundMuted, fontSize: 12, lineHeight: 16, marginLeft: 8 }}>
+      {t("move.hasSubgroups")}
+    </Text>
+  ) : undefined;
 
   return (
     <>
-      {topLevelGroups(groups)
-        .filter((entry) => entry.id !== group.id)
-        .map((entry) => (
-          <GroupChoice
-            key={entry.id}
-            group={entry}
-            selected={current === entry.id}
+      {current !== null ? (
+        <>
+          <MenuItem
+            label={t("move.topLevel")}
+            icon="FolderUp"
+            role="radio"
+            checked={false}
             disabled={disabled}
-            onPress={() => void choose(entry.id)}
+            onPress={() => void choose(null)}
             theme={theme}
           />
-        ))}
-      <MenuSeparator theme={theme} />
-      <MenuItem
-        label={t("move.makeTopLevel")}
-        icon="FolderUp"
-        role="radio"
-        checked={current === null}
-        disabled={disabled}
-        onPress={() => void choose(null)}
-        theme={theme}
-      />
+          {parents.length > 0 ? <MenuSeparator theme={theme} /> : null}
+        </>
+      ) : null}
+      {parents.map((entry) => (
+        <GroupChoice
+          key={entry.id}
+          group={entry}
+          selected={current === entry.id}
+          disabled={disabled || hasSubgroups}
+          trailing={note}
+          onPress={() => void choose(entry.id)}
+          theme={theme}
+        />
+      ))}
       <MenuError message={state.saveError} theme={theme} />
     </>
   );

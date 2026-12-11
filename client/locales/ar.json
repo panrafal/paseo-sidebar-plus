@@ -229,6 +229,7 @@
   },
   "groupMenu": {
     "fallbackTitle": "المجموعة",
+    "moveGroup": "نقل المجموعة…",
     "editGroup": "تعديل المجموعة…",
     "editSubgroup": "تعديل المجموعة الفرعية…",
     "newSubgroup": "مجموعة فرعية جديدة…",
@@ -264,7 +265,8 @@
   },
   "move": {
     "title": "نقل {{name}}",
-    "makeTopLevel": "جعلها مجموعة رئيسية"
+    "topLevel": "المستوى الأعلى",
+    "hasSubgroups": "بها مجموعات فرعية"
   },
   "editor": {
     "newGroup": "مجموعة جديدة",

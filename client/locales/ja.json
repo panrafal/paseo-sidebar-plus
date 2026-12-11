@@ -193,6 +193,7 @@
   },
   "groupMenu": {
     "fallbackTitle": "グループ",
+    "moveGroup": "グループを移動…",
     "editGroup": "グループを編集…",
     "editSubgroup": "サブグループを編集…",
     "newSubgroup": "新規サブグループ…",
@@ -228,7 +229,8 @@
   },
   "move": {
     "title": "{{name}} を移動",
-    "makeTopLevel": "トップレベルのグループにする"
+    "topLevel": "トップレベル",
+    "hasSubgroups": "サブグループあり"
   },
   "editor": {
     "newGroup": "新規グループ",

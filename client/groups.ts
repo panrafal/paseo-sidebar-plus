@@ -8,6 +8,7 @@ import {
   isProjectGroup,
   parentOf,
   projectGroupToken,
+  withGroupMoved,
 } from "../shared/groups";
 import { withProjectMembership, withWorkspaceMembership } from "../shared/project-identity";
 import { withProjectPins } from "../shared/project-pins";
@@ -96,23 +97,16 @@ export function useGroups() {
     [update],
   );
   /**
-   * Makes a group a subgroup of the top-level group `parentId` (last among its subgroups), or top-level
-   * (last among top-level groups) when null. Only a group without subgroups can become a subgroup.
+   * Makes a group a subgroup of the top-level group `parentId`, or top-level when null (see `withGroupMoved`): at
+   * `placement.order` in that grouping's list of the new container, else last among its groups. Only a group
+   * without subgroups can become a subgroup; a project group stays in its project.
    */
   const moveGroup = useCallback(
-    (id: string, parentId: string | null): Promise<boolean> =>
-      update((doc) => {
-        const moved = doc.groups.find((entry) => entry.id === id);
-        // A project group stays in its project.
-        if (!moved || moved.parentId === parentId || isProjectGroup(moved)) return doc;
-        if (parentId !== null) {
-          const parent = doc.groups.find((entry) => entry.id === parentId);
-          if (!parent || parent.id === id || isProjectGroup(parent) || parentOf(doc, parent) !== null) return doc;
-          if (doc.groups.some((entry) => entry.parentId === id && parentOf(doc, entry)?.id === id)) return doc;
-        }
-        const others = doc.groups.filter((entry) => entry.id !== id);
-        return { ...doc, groups: [...others, { ...moved, parentId }] };
-      }),
+    (
+      id: string,
+      parentId: string | null,
+      placement?: { readonly grouping: ArrangedGrouping; readonly order: readonly string[] },
+    ): Promise<boolean> => update((doc) => withGroupMoved(doc, id, parentId, placement)),
     [update],
   );
   /**

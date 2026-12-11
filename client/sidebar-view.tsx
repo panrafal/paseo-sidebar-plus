@@ -866,7 +866,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
   const settings = useMemo(() => effectiveSettings(storedSettings, wide), [storedSettings, wide]);
   /** "Count workspaces by status": headings get their per-status counts (shown while collapsed). */
   const byStatus = settings.countByStatus;
-  const { state: groupsState, groups: groupsDoc, moveProject, moveWorkspace, moveWorkspaces, arrange, setProjectPins } = useGroups();
+  const { state: groupsState, groups: groupsDoc, moveGroup, moveProject, moveWorkspace, moveWorkspaces, arrange, setProjectPins } = useGroups();
   const collapse = useCollapse();
   /** Search query, kept in memory only (not saved). */
   const [query, setQuery] = useState("");
@@ -1233,6 +1233,16 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
   /** The group id of a group node (its instance id, see `GroupNode.id`). */
   const groupIdOf = (nodeId: string): string => model.groupNodes.get(nodeId)?.group.id ?? nodeId;
   /**
+   * Makes a group a subgroup of the top-level group `parentId`, or top-level (null), last in that container (in the
+   * project groupings, after its projects and placed workspaces too); see `withGroupMoved`.
+   */
+  const moveGroupTo = (id: string, parentId: string | null): Promise<boolean> => {
+    if (!projectGrouping) return moveGroup(id, parentId);
+    const token = groupToken(id);
+    const order = [...model.arrangementOf(parentId).filter((entry) => entry !== token), token];
+    return moveGroup(id, parentId, { grouping: grouping as ArrangedGrouping, order });
+  };
+  /**
    * Pins a workspace to its project (at the end of its pinned block), or unpins it, under its project's key in this
    * grouping (the host project's in status and label grouping). Resolves false when the save failed.
    */
@@ -1393,6 +1403,12 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
               : workspaceToken(item.key);
         const visible = arrangedSlots(target.groupId).map((entry) => entry.token);
         const next = arrangeVisible(model.arrangementOf(groupId), moveKey(visible, token, index));
+        // A group or subgroup moving to another container: its parent and both containers' lists in one save.
+        const from = item.kind === "subgroup" ? item.parentId : null;
+        if ((item.kind === "group" || item.kind === "subgroup") && from !== groupId) {
+          reportDrop(moveGroup(item.id, groupId, { grouping: grouping as ArrangedGrouping, order: next }));
+          return;
+        }
         let patch: ((doc: GroupsDocument) => GroupsDocument) | undefined;
         if (item.kind === "project" && item.groupId !== groupId) {
           const fallbackKeys = model.projects.get(item.key)?.fallbackKeys ?? [];
@@ -1407,6 +1423,8 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
         }
         reportDrop(arrange(grouping as ArrangedGrouping, groupId, next, patch));
       }
+      if ((item.kind === "group" || item.kind === "subgroup") && target.kind === "group" && projectGrouping)
+        reportDrop(moveGroupTo(item.id, groupIdOf(target.groupId)));
       if (item.kind === "row" && target.kind === "group") reportDrop(placeWorkspace(item.key, groupIdOf(target.groupId)));
       if (item.kind === "row" && target.kind === "home") reportDrop(placeWorkspace(item.key, null));
       if (item.kind === "project" && target.kind === "group")
@@ -2102,7 +2120,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
   const renderGroupSection = (node: GroupNode) => {
     const group = node.group;
     const collapsed = node.collapsed;
-    const item: DragItem = { kind: "group", id: group.id };
+    const item: DragItem = { kind: "group", id: group.id, parent: subgroupsOf(groupsDoc, group.id).length > 0 };
     return (
       <DragBlock
         key={`group:${group.id}`}
@@ -2588,6 +2606,7 @@ export function SidebarPlusView({ active, navigation, theme, layout }: PluginSid
             setGroupMenuId(null);
             newGroup(group.id);
           }}
+          onMove={moveGroupTo}
           onClose={() => setGroupMenuId(null)}
           theme={theme}
         />

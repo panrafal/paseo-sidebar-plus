@@ -193,6 +193,7 @@
   },
   "groupMenu": {
     "fallbackTitle": "Group",
+    "moveGroup": "Move group…",
     "editGroup": "Edit group…",
     "editSubgroup": "Edit subgroup…",
     "newSubgroup": "New subgroup…",
@@ -228,7 +229,8 @@
   },
   "move": {
     "title": "Move {{name}}",
-    "makeTopLevel": "Make top-level group"
+    "topLevel": "Top level",
+    "hasSubgroups": "Has subgroups"
   },
   "editor": {
     "newGroup": "New group",

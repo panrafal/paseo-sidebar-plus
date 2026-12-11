@@ -26,10 +26,11 @@ export interface ProjectGroupMenu {
 }
 
 /**
- * A group's ⋮ actions. Top-level group: edit, new subgroup, collapse or expand all its projects
- * (device-scoped, subgroups included), and delete with a confirm page. Subgroup: edit, move to group (a page
- * listing the groups), and delete with a confirm page. Project group (`projectGroup`): edit, pin to or unpin from
- * its project, collapse or expand it, and delete with a confirm page (its workspaces go back to the project).
+ * A group's ⋮ actions. Top-level group: edit, new subgroup, move group (a page listing the other top-level groups
+ * as its parent), collapse or expand all its projects (device-scoped, subgroups included), and delete with a confirm
+ * page. Subgroup: edit, move group (a page: Top level and the other top-level groups), and delete with a confirm
+ * page. Project group (`projectGroup`): edit, pin to or unpin from its project, collapse or expand it, and delete
+ * with a confirm page (its workspaces go back to the project).
  * `projectKeys` are the group's projects as shown in the view. With "Manual order" on (`onSort`), every kind also
  * offers "Sort by" (a page: name, project, last activity, created), a one-time sort of the group's stored orders (see
  * `shared/one-time-sort.ts`). A popover on pointer layouts, a sheet on touch (see `ActionMenu`).
@@ -48,6 +49,7 @@ export function GroupMenu({
   touch,
   onEdit,
   onNewSubgroup,
+  onMove,
   onClose,
   theme,
 }: {
@@ -71,6 +73,8 @@ export function GroupMenu({
   touch: boolean;
   onEdit(group: Group): void;
   onNewSubgroup(group: Group): void;
+  /** Moves a group under a top-level group, or to the top level (null); resolves false when the save failed. */
+  onMove(groupId: string, parentId: string | null): Promise<boolean>;
   onClose(): void;
   theme: PluginTheme;
 }) {
@@ -109,6 +113,9 @@ export function GroupMenu({
   const sortItem = onSort ? (
     <MenuItem label={t("groupMenu.sortBy")} icon="ArrowUpDown" disabled={busy || !ready} onPress={() => setPage("sort")} theme={theme} />
   ) : null;
+  const moveItem = (
+    <MenuItem label={t("groupMenu.moveGroup")} icon="FolderInput" disabled={busy || !ready} onPress={() => setPage("move")} theme={theme} />
+  );
   const markReadItem = (
     <>
       {onMarkRead ? (
@@ -162,7 +169,7 @@ export function GroupMenu({
       {group && page === "menu" && parent && !projectGroup ? (
         <>
           <MenuItem label={t("groupMenu.editSubgroup")} icon="Pencil" disabled={busy} onPress={() => onEdit(group)} theme={theme} />
-          <MenuItem label={t("common.moveToGroup")} icon="FolderInput" disabled={busy} onPress={() => setPage("move")} theme={theme} />
+          {moveItem}
           {sortItem}
           {markReadItem}
           <MenuSeparator theme={theme} />
@@ -187,6 +194,7 @@ export function GroupMenu({
             onPress={() => onNewSubgroup(group)}
             theme={theme}
           />
+          {moveItem}
           <MenuItem
             label={t("groupMenu.collapseAll")}
             icon="ChevronsDownUp"
@@ -228,7 +236,7 @@ export function GroupMenu({
           ))
         : null}
 
-      {group && page === "move" ? <MoveGroupChoices group={group} onDone={onClose} theme={theme} /> : null}
+      {group && page === "move" ? <MoveGroupChoices group={group} onMove={(parentId) => onMove(group.id, parentId)} onDone={onClose} theme={theme} /> : null}
 
       {group && page === "delete" ? (
         <MenuConfirm

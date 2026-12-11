@@ -25,17 +25,18 @@ const isDomNode = (value: unknown): value is DomNode =>
   typeof value === "object" && value !== null && typeof (value as DomNode).getBoundingClientRect === "function";
 
 /**
- * What is being dragged: a group (to another slot of the top level), a subgroup (to another slot of its parent
- * group), a project (to any slot of the top level, a group or a subgroup, or into a group), or a workspace row
- * (reorder among its siblings when its container keeps a manual order; in project groupings, to a slot of a group
- * or subgroup, into one, or back to its project; a row a group includes automatically reorders below the group's
- * divider and is placed in the group at a slot above it; a project's top-level row pins to the project above the
- * project's divider, and unpins below it). Slots are among a container's arranged entries (see
+ * What is being dragged: a group or subgroup (to a slot of the top level, or into a top-level group: on its heading's
+ * into-zone, or at a slot among its entries, where it becomes that group's subgroup; a group with subgroups of its
+ * own stays at the top level, as groups nest one level), a project (to any slot of the top level, a group or a
+ * subgroup, or into a group), or a workspace row (reorder among its siblings when its container keeps a manual
+ * order; in project groupings, to a slot of a group or subgroup, into one, or back to its project; a row a group
+ * includes automatically reorders below the group's divider and is placed in the group at a slot above it; a
+ * project's top-level row pins to the project above the project's divider, and unpins below it). Slots are among a container's arranged entries (see
  * `shared/arrangement.ts`): groups and projects at the top level; placed workspaces, subgroups and projects in a
  * group. A project's `groupId` is the group or subgroup the project sits in directly.
  */
 export type DragItem =
-  | { kind: "group"; id: string }
+  | { kind: "group"; id: string; /** It has subgroups: it cannot become a subgroup itself. */ parent: boolean }
   | { kind: "subgroup"; id: string; parentId: string }
   | { kind: "project"; key: string; groupId: string | null }
   | ProjectGroupDragItem
@@ -413,12 +414,13 @@ export function useDragController({
 
     /**
      * Where the pointer lands among a container's entries: a slot by the entries' midpoints; over a group heading,
-     * before, into or after it (see `FOLDED_EDGE`); over an expanded group's body, somewhere in that group. Without
-     * `descend` it keeps to this container's slots (groups and subgroups move among their siblings only).
+     * before, into or after it (see `FOLDED_EDGE`); over an expanded group's body, somewhere in that group. `depth`
+     * is how many levels of groups it may go into (groups and subgroups: one, the top-level groups); at 0 it keeps
+     * to this container's slots.
      */
-    const landing = (groupId: string | null, self: string | null, pointer: number, descend: boolean): Landing => {
+    const landing = (groupId: string | null, self: string | null, pointer: number, depth: number): Landing => {
       const others = othersIn(groupId, self);
-      if (descend)
+      if (depth > 0)
         for (let index = 0; index < others.length; index += 1) {
           const entry = others[index];
           if (entry.groupId === null) continue;
@@ -437,7 +439,7 @@ export function useDragController({
             return { kind: "slot", groupId, index: index + 1 };
           const body = containerElement(entry.groupId);
           return body && inside(body, pointer)
-            ? landing(entry.groupId, self, pointer, true)
+            ? landing(entry.groupId, self, pointer, depth - 1)
             : { kind: "group", groupId: entry.groupId };
         }
       return { kind: "slot", groupId, index: indexAt(others.map((entry) => entry.element), null, pointer) };
@@ -448,8 +450,14 @@ export function useDragController({
       // A row over the heading of a group showing only included rows takes the group's first slot (its body top).
       if (land.kind === "group" && item.kind === "row" && live.current.autoOnly(land.groupId))
         return accept(item, { kind: "slot", groupId: land.groupId, index: 0 });
-      if (land.kind === "group")
+      if (land.kind === "group") {
+        // A group goes into another one only without subgroups of its own; a subgroup into another group than its own.
+        if (item.kind === "group") return item.parent ? null : land;
+        if (item.kind === "subgroup") return land.groupId !== item.parentId ? land : null;
         return (item.kind === "project" || item.kind === "row") && land.groupId !== item.groupId ? land : null;
+      }
+      // A group with subgroups stays at the top level.
+      if (item.kind === "group" && item.parent && land.groupId !== null) return null;
       // Workspaces sit in projects and groups, not at the top level.
       if (item.kind === "row" && land.groupId === null) return null;
       const own = ownEntry(item);
@@ -517,7 +525,7 @@ export function useDragController({
         return accept(item, { kind: "group", groupId: group.groupId });
       }
       if (!group.collapsed && inside(group.body, pointer))
-        return accept(item, landing(group.groupId, ownEntry(item)?.element ?? null, pointer, true));
+        return accept(item, landing(group.groupId, ownEntry(item)?.element ?? null, pointer, Infinity));
       return accept(item, { kind: "group", groupId: group.groupId });
     };
 
@@ -559,7 +567,7 @@ export function useDragController({
       }
       // Over its own project block it goes back there.
       if (item.home && withinProject(item.home)) return { kind: "home" };
-      return accept(item, landing(null, ownEntry(item)?.element ?? null, pointer, true));
+      return accept(item, landing(null, ownEntry(item)?.element ?? null, pointer, Infinity));
     };
 
     /** A project group: see `ProjectGroupDragItem`. */
@@ -590,8 +598,8 @@ export function useDragController({
       if (item.kind === "projectGroup") return projectGroupTarget(item, pointer);
       const own = ownEntry(item);
       if (!own) return null;
-      // Projects go anywhere (from the top level down); groups and subgroups stay among their siblings.
-      return accept(item, item.kind === "project" ? landing(null, own.element, pointer, true) : landing(own.container, own.element, pointer, false));
+      // Projects go anywhere (from the top level down); groups and subgroups to the top level or one level into it.
+      return accept(item, landing(null, own.element, pointer, item.kind === "project" ? Infinity : 1));
     };
 
     const update = () => {

@@ -42,7 +42,7 @@ You can switch back to the default sidebar in that same setting.
 ## Organize
 
 - **Groups and subgroups**, one level deep, each with a color and an icon or emoji.
-- **Drag and drop** groups, subgroups, projects, and Pinned. Long-press on touch.
+- **Drag and drop** groups, subgroups, projects, and Pinned; drop a group into another to make it a subgroup, or a subgroup out to the top level. Long-press on touch.
 - **Manual order** for workspaces, saved per project.
 - **Pinned** section with its own color and icon.
 - **Collapse** groups and projects. They show a count, colored by status when work needs attention or is running. Or, with Count workspaces by status, one colored count per status.
@@ -76,7 +76,7 @@ You can switch back to the default sidebar in that same setting.
 ## Act
 
 - **Workspace menu:** copy path or branch, rename, pin, labels, archive.
-- **Group menu:** edit, new subgroup, collapse or expand all, delete.
+- **Group menu:** edit, new subgroup, move group, collapse or expand all, delete.
 - **Project:** start a workspace with the **+** button. Open its menu to move or style the project, copy its path, or archive workspaces.
 - **Select many:** **Select** in a workspace, group, project, or Pinned menu turns the list into checkboxes, with everything under a heading preselected. A heading's checkbox selects or clears its workspaces (a dash when only some are selected; it counts the workspaces the list holds under it, so filters and search narrow it). A panel at the bottom archives, adds or removes labels, moves to a group, hides, marks read or unread, or copies the name, project, host, path, PR, and ID of every selected workspace. **Done** or Escape leaves.
 

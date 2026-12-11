@@ -193,6 +193,7 @@
   },
   "groupMenu": {
     "fallbackTitle": "分组",
+    "moveGroup": "移动分组…",
     "editGroup": "编辑分组…",
     "editSubgroup": "编辑子分组…",
     "newSubgroup": "新建子分组…",
@@ -228,7 +229,8 @@
   },
   "move": {
     "title": "移动 {{name}}",
-    "makeTopLevel": "设为顶级分组"
+    "topLevel": "顶级",
+    "hasSubgroups": "含子分组"
   },
   "editor": {
     "newGroup": "新建分组",
