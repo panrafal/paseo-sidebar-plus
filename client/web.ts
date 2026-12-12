@@ -34,6 +34,7 @@ declare const window: {
   removeEventListener(type: "focusin", listener: (event: FocusInEvent) => void, capture: boolean): void;
   addEventListener(type: "pagehide" | "beforeunload", listener: () => void): void;
   removeEventListener(type: "pagehide" | "beforeunload", listener: () => void): void;
+  addEventListener(type: "pointerup" | "mouseup" | "pointercancel" | "blur", listener: () => void, capture?: boolean): void;
 };
 interface FocusInEvent {
   readonly target: unknown;
@@ -224,6 +225,32 @@ export async function openExternal(url: string): Promise<void> {
     return;
   }
   await Linking.openURL(url);
+}
+
+/**
+ * Web: a mouse or pointer press that started inside the list, held until it is released anywhere. A drag may only
+ * start from such a press, so entering the sidebar with the button already held (from a drag elsewhere, a text
+ * selection) moves nothing. `begin` records it; the release, even outside the window, clears it. Native: no-op
+ * (touch drags arm by long-press).
+ */
+let pressHeld = false;
+let pressListening = false;
+export function beginListPress(): void {
+  if (!IS_WEB) return;
+  pressHeld = true;
+  if (pressListening) return;
+  pressListening = true;
+  const release = () => {
+    pressHeld = false;
+  };
+  window.addEventListener("pointerup", release, true);
+  window.addEventListener("mouseup", release, true);
+  window.addEventListener("pointercancel", release, true);
+  window.addEventListener("blur", release);
+}
+/** A press began inside the list and is still held (web); always true on native. */
+export function isListPressHeld(): boolean {
+  return !IS_WEB || pressHeld;
 }
 
 /**

@@ -12,7 +12,7 @@ import {
   View,
   type ViewStyle,
 } from "react-native";
-import { swallowNextClick } from "./web";
+import { beginListPress, isListPressHeld, swallowNextClick } from "./web";
 
 // This plugin typechecks without the DOM library. Declare only what this module uses.
 interface DomNode {
@@ -749,7 +749,8 @@ export function useDragController({
       locked: armed || dragging !== null,
       canStart(gesture: PanResponderGestureState): boolean {
         if (session.current || disabledRef.current) return false;
-        if (IS_WEB) return Math.abs(gesture.dy) > MOVE_THRESHOLD || Math.abs(gesture.dx) > MOVE_THRESHOLD;
+        // Only a press that began on a draggable item (not one carried in from outside the list) starts a drag.
+        if (IS_WEB) return isListPressHeld() && (Math.abs(gesture.dy) > MOVE_THRESHOLD || Math.abs(gesture.dx) > MOVE_THRESHOLD);
         return armedRef.current;
       },
       arm() {
@@ -833,6 +834,11 @@ export function DragHandle({
   const responder = useMemo(
     () =>
       PanResponder.create({
+        // Never claims the press itself; notes that it began here, so a later move may start a drag (`canStart`).
+        onStartShouldSetPanResponderCapture: () => {
+          beginListPress();
+          return false;
+        },
         onMoveShouldSetPanResponderCapture: (_event, gesture) => live.current.drag.canStart(gesture),
         onPanResponderGrant: (event) => live.current.drag.start(live.current.item, event.nativeEvent.pageY),
         onPanResponderMove: (_event, gesture) => live.current.drag.move(gesture.dy),
